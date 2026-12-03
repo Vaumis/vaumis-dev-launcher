@@ -190,7 +190,7 @@ namespace VaumisDevLauncher
             var routes=NewPage("Connection","Connection","");
             var summaryCard=Card();AddTitle(summaryCard,"Connection summary");AddWide(summaryCard,selectedClient);AddWide(summaryCard,routeSummary);AddWide(summaryCard,phase);AddWide(summaryCard,sessionStatus);
             ConfigureLabel(diagnosticStatus,"Check the selected environment to begin.");AddWide(summaryCard,diagnosticStatus);
-            cancelDetails.Click+=delegate{Invalidate("Cancelled.");};cancelDetails.Visible=false;
+            cancelDetails.Click+=delegate{CancelCurrentCheck();};cancelDetails.Visible=false;
             AddWide(summaryCard,Actions(scan,launch,cancelDetails));AddWide(routes,summaryCard);
             var details=Card();AddTitle(details,"Diagnostic details");
             log.Multiline=true;log.ReadOnly=true;log.ScrollBars=RichTextBoxScrollBars.Vertical;log.Height=280;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
@@ -260,7 +260,7 @@ namespace VaumisDevLauncher
             folder.AccessibleName = "Project directory"; theme.AccessibleName = "Color theme";
             launch.Enabled = cancel.Enabled = false;desktop.Enabled=DesktopAvailable();
             scan.Click += delegate { if(scanOverride!=null)scanOverride(false);else BeginScan(); }; daily.Click += delegate { if(active!=null||updating||launchPending)return;tool.SelectedIndex=0;if(scanOverride!=null)scanOverride(false);else BeginScan(); };
-            save.Click += delegate { SavePreferences(); }; forget.Click += delegate { ForgetPreferences(); }; cancel.Click += delegate { Invalidate("Cancelled."); };
+            save.Click += delegate { SavePreferences(); }; forget.Click += delegate { ForgetPreferences(); }; cancel.Click += delegate { CancelCurrentCheck(); };
             launch.Click += delegate { if(launchOverride!=null)launchOverride();else Launch(); };
             desktop.Click += delegate { OpenDesktop(false); };
             browse.Click += delegate { using (var d = new FolderBrowserDialog()) { if (d.ShowDialog(this) == DialogResult.OK) folder.Text = d.SelectedPath; } };
@@ -429,17 +429,14 @@ namespace VaumisDevLauncher
             try
             {
                 bool codex=inventoryCodex,claude=inventoryClaude;
-                if(verifiedRoute!=null&&guard.IsFresh()&&verifiedExe!=null){if(tool.Text=="Codex CLI")codex=true;else if(tool.Text=="Claude Code")claude=true;}
+                if(codexState.Route!=null&&codexState.Guard.IsFresh()&&codexState.Exe!=null)codex=true;
+                if(claudeState.Route!=null&&claudeState.Guard.IsFresh()&&claudeState.Exe!=null)claude=true;
                 codexCard.Text=codex?"Installed • sign-in and service access not verified":inventoryKnown?"Not found • review official setup":"Installation not checked.";
                 claudeCard.Text=claude?"Installed • sign-in and service access not verified":inventoryKnown?"Not found • review official setup":"Installation not checked.";
-                if(verifiedRoute!=null&&guard.IsFresh())
-                {
-                    string auth=verifiedAuth?"Local sign-in configured":"Local sign-in not confirmed";
-                    if(tool.Text=="Codex CLI")
-                        codexCard.Text="Installed • "+auth+" • "+(verifiedDoctor?"Network checks passed":"Network readiness not confirmed")+" • Model access not tested";
-                    else
-                        claudeCard.Text="Installed • "+auth+" • HTTPS checks passed • Model access not tested";
-                }
+                if(codexState.Route!=null&&codexState.Guard.IsFresh())
+                    codexCard.Text="Installed • "+(codexState.Auth?"Local sign-in configured":"Local sign-in not confirmed")+" • "+(codexState.Doctor?"Network checks passed":"Network readiness not confirmed")+" • Model access not tested";
+                if(claudeState.Route!=null&&claudeState.Guard.IsFresh())
+                    claudeCard.Text="Installed • "+(claudeState.Auth?"Local sign-in configured":"Local sign-in not confirmed")+" • HTTPS checks passed • Model access not tested";
                 Control current=tool.Text=="Codex CLI"?codexCard:claudeCard;
                 string canonical;
                 selectedClient.Text=sourceText.TryGetValue(current,out canonical)?canonical:current.Text;
@@ -948,6 +945,14 @@ namespace VaumisDevLauncher
             log.AppendText(DateTime.Now.ToString("HH:mm:ss")+"  "+line+Environment.NewLine);
             log.SelectionStart=log.TextLength;log.ScrollToCaret();
         }
+        private void CancelCurrentCheck()
+        {
+            if(active==null)return;
+            active.Cancel();
+            if(!desktopChecking&&!updating){CurrentCheck.Reset();status.Text="Check cancelled or invalidated. Verify again.";Stage(0,"Cancelled");}
+            Write("Cancellation requested. Other tool results and existing sessions retained.");
+            RenderUpdate();
+        }
         private void Invalidate(string reason,bool cancelOperation=true)
         {
             if(reason=="Route changed."||reason=="Proxy changed."||reason=="Network or power state changed. Recheck."){desktopRegistration=null;desktopTone="neutral";}
@@ -1131,7 +1136,7 @@ namespace VaumisDevLauncher
                     Write("["+selectedTool+"] "+(npmPackagePresent?"Possible incomplete npm installation. "+(allowRepair?"Recovery did not succeed.":"Enable repair consent in Settings and recheck."):"CLI not installed or not discovered in supported local locations. Use Clients > Official setup. No installation attempted."));
                     return;
                 }
-                Write("Installed CLI path selected (publisher not verified).");
+                Write("["+selectedTool+"] Installed CLI path selected (publisher not verified).");
                 RouteProfile profile = await Task.Run(delegate { return RouteProfile.Select(selectedMode, manual, endpoints); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 Stage(2, "2 / 6   Check selected network route");
@@ -1190,12 +1195,12 @@ namespace VaumisDevLauncher
                 }
                 if(version.TimedOut||version.ExitCode!=0||!version.OutputComplete)
                 {
-                    string detail=version.TimedOut?"CLI version check timed out.":"CLI version check failed; exit code "+version.ExitCode+".";
-                    if(selectedTool=="codex"&&version.OutputComplete&&(version.Output??"").IndexOf("Missing optional dependency @openai/codex-",StringComparison.Ordinal)>=0)
-                        detail="Codex installation incomplete: platform dependency missing. Repair using the official installation instructions.";
+                    string detail=version.TimedOut?"CLI version check timed out.":!version.OutputComplete?"CLI version output incomplete.":"CLI version check failed; exit code "+version.ExitCode+".";
+                    if(version.OutputComplete&&((selectedTool=="codex"&&MissingCodexDependency(version))||(selectedTool=="claude"&&(version.Output??"").IndexOf("Missing optional dependency @anthropic-ai/claude-code-",StringComparison.Ordinal)>=0)))
+                        detail="Official npm installation incomplete: platform dependency missing. Review repair consent or official setup.";
                     throw new InvalidOperationException(detail);
                 }
-                Write("CLI version command completed.");
+                Write("["+selectedTool+"] CLI version command completed.");
                 Stage(4, "4 / 6   Check local authentication");
                 string authCommand = selectedTool == "codex" ? "login status" : "auth status";
                 ProcessStartInfo authInfo = CliPathGuard.Create(exe, authCommand, false, Environment.SystemDirectory,searchPath);
@@ -1493,6 +1498,7 @@ namespace VaumisDevLauncher
                 d.launch.PerformClick();if(open!=1)return false;
                 d.ShowPage("Home");d.codexOpen.PerformClick();if(open!=2||d.claudeOpen.Enabled)return false;
                 d.claudeCheck.PerformClick();if(check!=3||open!=2||!d.codexOpen.Enabled||d.claudeOpen.Enabled)return false;
+                using(var pending=new CancellationTokenSource()){d.active=pending;d.CancelCurrentCheck();if(!pending.IsCancellationRequested||!d.codexState.Guard.IsFresh())return false;d.active=null;d.RenderUpdate();}
                 d.ShowPage("Connection");
                 if(!d.log.Visible||d.mode.Visible||d.folder.Visible)return false;
                 d.ShowPage("Settings");d.ShowSettingsSection("Privacy and diagnostics");
