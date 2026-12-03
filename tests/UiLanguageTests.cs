@@ -26,10 +26,10 @@ internal static class UiLanguageTests
             if(UiLanguage.Translate(code,"HTTP 403; curl exit 0")!="HTTP 403; curl exit 0")return 16;count++;
             if(code!="en"&&UiLanguage.Translate(code,"Version 2.4.7 found. Installation requires trusted publisher enrollment.")=="Version 2.4.7 found. Installation requires trusted publisher enrollment.")return 17;count++;
         }
-        if(UiLanguage.InternationalKeyCount!=122)return 18;count++;
+        if(UiLanguage.InternationalKeyCount!=128)return 18;count++;
         if(UiLanguage.Translate("fa","System route • Not verified")!="مسیر شبکه سیستم • تأیید نشده")return 19;count++;
         foreach(string code in codes){if(code!="en"&&UiLanguage.Translate(code,"Copy diagnostic report")=="Copy diagnostic report")return 20;count++;}
-        foreach(string code in codes)foreach(string key in new[]{"Ready to build.","Choose your tool and start developing.","Switch theme","Connection summary","Selected tool","Select this tool","Checking environment","Network settings need attention","Readiness checks passed","Review check results","Operation in progress"})
+        foreach(string code in codes)foreach(string key in new[]{"Ready to build.","Choose your tool and start developing.","Switch theme","Connection summary","Selected tool","Select this tool","Checking environment","Network settings need attention","Readiness checks passed","Review check results","Operation in progress","System: follows the configured Windows route.","System uses different routes for the required endpoints. One CLI environment cannot preserve them.","System route could not be determined.","Check & launch CLI","Desktop uses its own network settings. CLI checks are separate.","Desktop does not inherit the manual CLI proxy."})
         {if(code!="en"&&UiLanguage.Translate(code,key)==key)return 21;count++;}
         Console.WriteLine("PASS: "+count+" localization assertions");return 0;
     }
