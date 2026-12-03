@@ -22,8 +22,9 @@ namespace VaumisDevLauncher
         private CancellationTokenSource active;
         private RouteProfile verifiedRoute;
         private string verifiedExe, verifiedFolder;
-        private bool closing;
-        internal Dashboard()
+        private volatile bool closing;
+        internal Dashboard() : this(false) { }
+        private Dashboard(bool offline)
         {
             Text = "VAUMIS Dev Launcher | Development Preview";
             Size = new Size(920, 680); MinimumSize = new Size(660, 540);
@@ -68,11 +69,18 @@ namespace VaumisDevLauncher
             ApplyTheme(this, true);
             timer.Interval = 1000;
             timer.Tick += delegate { if (verifiedRoute != null && !guard.IsFresh()) Invalidate("Check expired. Verify again."); };
-            timer.Start();
-            NetworkChange.NetworkAddressChanged += NetworkChanged;
-            SystemEvents.PowerModeChanged += PowerChanged;
+            if (!offline)
+            {
+                timer.Start();
+                NetworkChange.NetworkAddressChanged += NetworkChanged;
+                SystemEvents.PowerModeChanged += PowerChanged;
+            }
             FormClosing += delegate { closing = true; guard.Invalidate(); if (active != null) active.Cancel(); timer.Stop(); };
-            FormClosed += delegate { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; timer.Dispose(); };
+            Disposed += delegate
+            {
+                if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
+                timer.Dispose();
+            };
         }
         private static void AddRow(TableLayoutPanel grid, int row, string label, Control control)
         {
@@ -136,10 +144,29 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if (version.TimedOut || version.ExitCode != 0) throw new InvalidOperationException("CLI version check failed.");
                 Write("CLI version command completed.");
+                string authCommand = selectedTool == "codex" ? "login status" : "auth status";
+                ProcessStartInfo authInfo = CliPathGuard.Create(exe, authCommand, false, Environment.SystemDirectory);
+                profile.Apply(authInfo);
+                ProbeResult auth = await Task.Run(delegate { return DiagnosticRunner.Run(authInfo, 15000, own.Token); }, own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                bool authOk = !auth.TimedOut && auth.ExitCode == 0;
+                Write(authOk ? "Official CLI reports local authentication configured." : "Local authentication not confirmed; sign in using the official client if needed.");
+                bool doctorOk = false;
+                if (selectedTool == "codex")
+                {
+                    Write("Running official Codex network diagnostics...");
+                    ProcessStartInfo doctorInfo = CliPathGuard.Create(exe, "doctor --network-only --summary --no-color", false, Environment.SystemDirectory);
+                    profile.Apply(doctorInfo);
+                    ProbeResult doctor = await Task.Run(delegate { return DiagnosticRunner.Run(doctorInfo, 65000, own.Token); }, own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    doctorOk = ProviderDiagnostics.CodexNetworkConfirmed(doctor);
+                    Write(doctorOk ? "Codex Doctor reports HTTP and WebSocket healthy." : "Codex Doctor did not confirm both HTTP and WebSocket. See official client diagnostics.");
+                }
                 if (!guard.TryComplete(generation)) throw new OperationCanceledException();
                 verifiedRoute = profile; verifiedExe = exe; verifiedFolder = full;
                 launch.Enabled = guard.IsFresh();
-                status.Text = "HTTPS reachable and CLI starts. Login, WebSocket and model readiness are NOT verified.";
+                status.Text = (selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
+                    (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
                 Write("Launch available for 120 seconds. No credentials were read.");
             }
             catch (OperationCanceledException) { if (!closing) status.Text = "Check cancelled or invalidated. Verify again."; }
@@ -148,6 +175,24 @@ namespace VaumisDevLauncher
             {
                 active = null; own.Dispose();
                 if (!closing) { scan.Enabled = true; cancel.Enabled = false; }
+            }
+        }
+        internal static bool OfflineSmokeTest()
+        {
+            using (Dashboard d = new Dashboard(true))
+            {
+                d.PerformLayout();
+                if (d.launch.Enabled || d.cancel.Enabled || d.proxy.Enabled) return false;
+                d.mode.SelectedIndex = 1;
+                if (!d.proxy.Enabled || d.launch.Enabled) return false;
+                d.mode.SelectedIndex = 2;
+                if (d.proxy.Enabled || d.launch.Enabled) return false;
+                d.theme.SelectedIndex = 1;
+                if (d.BackColor != Color.FromArgb(245,242,235)) return false;
+                d.theme.SelectedIndex = 0;
+                if (d.BackColor != Color.FromArgb(25,27,30)) return false;
+                d.Size = new Size(660,540); d.PerformLayout();
+                return !d.launch.Enabled && !d.cancel.Enabled;
             }
         }
         private void Launch()
@@ -174,7 +219,7 @@ namespace VaumisDevLauncher
             if (args.Length == 1 && args[0] == "--self-test")
             {
                 if (!RouteProfile.IsReachableStatus(401) || RouteProfile.IsReachableStatus(403)) return 1;
-                return 0;
+                return Dashboard.OfflineSmokeTest() ? 0 : 2;
             }
             Application.Run(new Dashboard());
             return 0;

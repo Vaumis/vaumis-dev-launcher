@@ -4,11 +4,12 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (!(Test-Path -LiteralPath $csc)) { throw 'Framework compiler not found' }
 $dist = Join-Path (Get-Location).Path 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
-$core = @((Resolve-Path 'src\core\RouteSessionGuard.cs').Path,(Resolve-Path 'src\core\CliPathGuard.cs').Path,(Resolve-Path 'src\core\RouteProfile.cs').Path,(Resolve-Path 'src\core\DiagnosticRunner.cs').Path)
+$core = @((Resolve-Path 'src\core\RouteSessionGuard.cs').Path,(Resolve-Path 'src\core\CliPathGuard.cs').Path,(Resolve-Path 'src\core\RouteProfile.cs').Path,(Resolve-Path 'src\core\DiagnosticRunner.cs').Path,(Resolve-Path 'src\core\ProviderDiagnostics.cs').Path)
 $tests = @(
     @($core[0],(Resolve-Path 'tests\RouteSessionGuardTests.cs').Path),
     @($core[1],(Resolve-Path 'tests\CliPathGuardTests.cs').Path),
-    @($core[2],(Resolve-Path 'tests\RouteProfileTests.cs').Path)
+    @($core[2],(Resolve-Path 'tests\RouteProfileTests.cs').Path),
+    @($core[3],$core[4],(Resolve-Path 'tests\DiagnosticRunnerTests.cs').Path)
 )
 foreach ($pair in $tests) {
     $out = Join-Path ([System.IO.Path]::GetTempPath()) ('vaumis-' + [guid]::NewGuid().ToString('N') + '.exe')

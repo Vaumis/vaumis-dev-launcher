@@ -11,6 +11,7 @@ namespace VaumisDevLauncher
         internal int ExitCode = -1;
         internal string Output = "";
         internal bool TimedOut;
+        internal bool OutputComplete;
     }
     internal static class DiagnosticRunner
     {
@@ -64,10 +65,16 @@ namespace VaumisDevLauncher
             psi.RedirectStandardError = true;
             StringBuilder output = new StringBuilder();
             object gate = new object();
+            int streamEnds = 0;
+            bool truncated = false;
             DataReceivedEventHandler append = delegate(object s, DataReceivedEventArgs e)
             {
-                if (e.Data == null) return;
-                lock (gate) { if (output.Length < 24000) output.AppendLine(e.Data.Substring(0, Math.Min(e.Data.Length, 2000))); }
+                if (e.Data == null) { Interlocked.Increment(ref streamEnds); return; }
+                lock (gate)
+                {
+                    if (e.Data.Length > 2000 || output.Length + e.Data.Length + 2 > 24000) { truncated = true; return; }
+                    output.AppendLine(e.Data);
+                }
             };
             IntPtr job = OpenJob();
             using (Process child = new Process())
@@ -93,8 +100,14 @@ namespace VaumisDevLauncher
                     }
                     // Do not wait indefinitely for descendants holding a pipe.
                     CloseHandle(job); job = IntPtr.Zero;
-                    child.CancelOutputRead(); child.CancelErrorRead();
-                    lock (gate) return new ProbeResult { ExitCode = child.ExitCode, Output = output.ToString() };
+                    Stopwatch drain = Stopwatch.StartNew();
+                    while (Interlocked.CompareExchange(ref streamEnds, 0, 0) < 2 && drain.ElapsedMilliseconds < 1500)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        Thread.Sleep(20);
+                    }
+                    lock (gate) return new ProbeResult { ExitCode = child.ExitCode, Output = output.ToString(),
+                        OutputComplete = !truncated && Interlocked.CompareExchange(ref streamEnds, 0, 0) == 2 };
                 }
                 finally
                 {
