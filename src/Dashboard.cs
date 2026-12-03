@@ -1424,7 +1424,7 @@ namespace VaumisDevLauncher
                     own.Token.ThrowIfCancellationRequested();
                     string diagnostic=ProviderDiagnostics.CodexJsonSummary(doctor,out doctorOk);
                     WriteActivity("[codex] Doctor: "+diagnostic);
-                    if(!doctorOk)WriteActivity("[codex] Readiness unconfirmed. Review official network diagnostics; no account or route change attempted.");
+                    if(!doctorOk){WriteActivity("[codex] "+ProviderDiagnostics.CodexFailureEvidence(doctor));WriteActivity("[codex] Readiness unconfirmed. Review official network diagnostics; no account or route change attempted.");}
                 }
                 if(websiteWarning&&(!authOk||!doctorOk))
                 {
