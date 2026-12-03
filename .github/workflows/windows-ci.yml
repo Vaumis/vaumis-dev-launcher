@@ -30,9 +30,9 @@ jobs:
         run: |
           $output = Join-Path (Get-Location).Path 'ui-preview'
           $p = Start-Process -FilePath ./dist/VAUMIS-Dev-Launcher.exe -ArgumentList ('--ui-preview "' + $output + '"') -PassThru
-          if (!$p.WaitForExit(120000)) { $p.Kill(); throw 'UI render timed out' }
+          if (!$p.WaitForExit(180000)) { $p.Kill(); throw 'UI render timed out' }
           if ($p.ExitCode -ne 0) { throw 'UI render failed' }
-          if (@(Get-ChildItem -LiteralPath $output -Filter '*.png').Count -ne 32) { throw 'UI render inventory mismatch' }
+          if (@(Get-ChildItem -LiteralPath $output -Filter '*.png').Count -ne 48) { throw 'UI render inventory mismatch' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: offline-workspace-render-review
