@@ -13,6 +13,7 @@ internal static class InteractiveLaunchTests
     private static void Check(bool yes,string message) { if(!yes) throw new Exception(message); count++; }
     private static int Main(string[] args)
     {
+        if(args.Length==1 && args[0]=="--synthetic-exit")return 17;
         if(args.Length==1 && args[0]=="--synthetic-child")
         {
             string target=Path.Combine(Environment.CurrentDirectory,"child-result.txt");
@@ -53,6 +54,10 @@ internal static class InteractiveLaunchTests
                     Check(child.WaitForExit(8000),"synthetic child exited");
             }
             catch(ArgumentException){Check(true,"synthetic child already exited");}
+            var early=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--synthetic-exit"){UseShellExecute=false,WorkingDirectory=dir};
+            System.Threading.Tasks.Task<int?> observation;
+            Check(DiagnosticRunner.StartInteractiveObserved(early,out observation)>0,"observed interactive process identity");
+            Check(observation.Wait(8000)&&observation.Result==17,"exact early exit status captured");
             Console.WriteLine("PASS: "+count+" interactive-launch assertions");
             return 0;
         }
