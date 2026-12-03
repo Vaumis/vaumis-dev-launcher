@@ -155,14 +155,14 @@ namespace VaumisDevLauncher
             var claudeGuide=new WorkspaceButton{Text="Official setup"};claudeGuide.Click+=delegate{OpenSetup("claude");};AddWide(claude,Actions(useClaude,claudeGuide));AddWide(clients,claude);
             refreshClients.Text="Refresh local inventory";refreshClients.Click+=delegate{RefreshClients();};AddWide(clients,Actions(refreshClients));
             var settings=NewPage("Settings","Settings","Personalize the workspace. Preferences are saved only on request.");
-            var tabs=Card();var tabButtons=new List<Button>();
+            var tabButtons=new List<Button>();
             foreach(string key in new[]{"Appearance","Software updates","Privacy and diagnostics","Install preview"})
             {
                 string section=key;
                 var tab=new WorkspaceButton{Text=key,Tag="nav",TextAlign=ContentAlignment.MiddleCenter};
                 tab.Click+=delegate{ShowSettingsSection(section);};settingsTabs.Add(section,tab);tabButtons.Add(tab);
             }
-            AddWide(tabs,Actions(tabButtons.ToArray()));AddWide(settings,tabs);
+            AddWide(settings,Actions(tabButtons.ToArray()));
             var appearance=Card();AddTitle(appearance,"Appearance");AddRow(appearance,1,"Theme",theme);
             language.DropDownStyle=ComboBoxStyle.DropDownList;language.Items.AddRange(UiLanguage.LanguageNames());language.SelectedIndex=0;
             AddRow(appearance,2,"Language",language);AddWide(settings,appearance);
@@ -317,8 +317,13 @@ namespace VaumisDevLauncher
         {
             if(!settingsSections.ContainsKey(section))return;
             settingsSection=section;
-            foreach(var group in settingsSections)foreach(Control card in group.Value)card.Visible=group.Key==settingsSection;
-            foreach(var tab in settingsTabs){tab.Value.Tag=tab.Key==settingsSection?"nav-active":"nav";ApplyTheme(tab.Value,theme.Text!="Light");}
+            var panel=pages["Settings"];panel.SuspendLayout();
+            try
+            {
+                foreach(var group in settingsSections)foreach(Control card in group.Value)card.Visible=group.Key==settingsSection;
+                foreach(var tab in settingsTabs){tab.Value.Tag=tab.Key==settingsSection?"nav-active":"nav";ApplyTheme(tab.Value,theme.Text!="Light");}
+            }
+            finally{panel.ResumeLayout(true);}
         }
         private void ShowPage(string name)
         {
@@ -844,7 +849,7 @@ namespace VaumisDevLauncher
             RecoveryStorage.RejectRedirectedPath(executable);
             var psi=CliPathGuard.Create(executable,"--version",false,Environment.SystemDirectory,searchPath);
             new RouteProfile(null).Apply(psi);
-            var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,15000,token);},token);
+            var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,15000,token);},token).ConfigureAwait(false);
             return !result.TimedOut&&result.ExitCode==0&&result.OutputComplete&&
                 (client=="codex"?(result.Output??"").Trim().Equals("codex-cli "+version,StringComparison.Ordinal):(result.Output??"").Trim().Equals(version+" (Claude Code)",StringComparison.Ordinal));
         }
@@ -874,10 +879,10 @@ namespace VaumisDevLauncher
             string nodeRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs");
             var psi=CreateStagedRepair(stage,nodeRoot,version,online,client);
             Directory.CreateDirectory(stage);
-            File.WriteAllText(Path.Combine(stage,"repair-user.npmrc"),"");
-            File.WriteAllText(Path.Combine(stage,"repair-global.npmrc"),"");
             try
             {
+                File.WriteAllText(Path.Combine(stage,"repair-user.npmrc"),"");
+                File.WriteAllText(Path.Combine(stage,"repair-global.npmrc"),"");
                 Write("Staging one recovery of "+client+" "+version+(online?" using official npm (cache preferred).":" from local npm cache only."));
                 status.Text="Recovering the selected client in a separate folder...";
                 var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,300000,token);},token);
@@ -1105,6 +1110,8 @@ namespace VaumisDevLauncher
                 if(IsAdvisoryWebsiteFailure("codex","Direct",publicSite,new HttpsProbe(status,0,0,"fixture")))return false;
             foreach(int exit in new[]{28,35,60})
                 if(IsAdvisoryWebsiteFailure("codex","Direct",publicSite,new HttpsProbe(0,0,exit,"fixture")))return false;
+            TraceTest("Recovery fixtures");
+            if(!RecoveryFixtureTest())return false;
             TraceTest("Construct hidden dashboard");
             using (Dashboard d = new Dashboard(true))
             {
@@ -1181,6 +1188,39 @@ namespace VaumisDevLauncher
                 return UserActionSmokeTest();
             }
         }
+        private static bool RecoveryFixtureTest()
+        {
+            string root=Path.Combine(Path.GetTempPath(),"vaumis-recovery-fixture-"+Guid.NewGuid().ToString("N"));
+            string project=Path.Combine(root,"project"),stage=Path.Combine(root,"stage");
+            Directory.CreateDirectory(project);Directory.CreateDirectory(stage);
+            try
+            {
+                string original=Path.Combine(root,"original.txt");File.WriteAllText(original,"unchanged");
+                foreach(string client in new[]{"codex","claude"})
+                {
+                    string package=Path.Combine(stage,"node_modules",OfficialNpmPackage(client).Replace('/','\\'),"package.json");
+                    Directory.CreateDirectory(Path.GetDirectoryName(package));
+                    string entry=client=="codex"?"bin/codex.js":"cli.js";
+                    File.WriteAllText(package,"{\"name\":\""+OfficialNpmPackage(client)+"\",\"version\":\"1.2.3\",\"bin\":{\""+client+"\":\""+entry+"\"}}");
+                    if(ReadRepairVersion(package,client)!="1.2.3"||CliPathGuard.Resolve(client,stage,project)!=null)return false;
+                    string shim=Path.Combine(stage,client+".cmd");
+                    string output=client=="codex"?"codex-cli 1.2.3":"1.2.3 (Claude Code)";
+                    File.WriteAllText(shim,"@echo off\r\necho "+output+"\r\nexit /b 0\r\n");
+                    string candidate=CliPathGuard.Resolve(client,stage,project);
+                    if(candidate!=shim||!CheckRecoveredCli(candidate,null,"1.2.3",CancellationToken.None,client).GetAwaiter().GetResult())return false;
+                    if(CheckRecoveredCli(candidate,null,"9.9.9",CancellationToken.None,client).GetAwaiter().GetResult())return false;
+                    using(var cancelled=new CancellationTokenSource())
+                    {
+                        cancelled.Cancel();bool rejected=false;
+                        try{CheckRecoveredCli(candidate,null,"1.2.3",cancelled.Token,client).GetAwaiter().GetResult();}catch(OperationCanceledException){rejected=true;}
+                        if(!rejected)return false;
+                    }
+                    File.WriteAllText(package,new string('x',16385));if(ReadRepairVersion(package,client)!=null)return false;
+                }
+                return File.ReadAllText(original)=="unchanged";
+            }
+            finally{Directory.Delete(root,true);}
+        }
         // Explicit offline render command for CI review, using fixtures only (no user preferences).
         internal static void RenderWorkspacePreview(string output)
         {
@@ -1193,6 +1233,9 @@ namespace VaumisDevLauncher
                 d.StartPosition=FormStartPosition.Manual;
                 d.Location=new Point(10,10);
                 d.Show();
+                foreach(var size in new[]{new Size(1100,740),new Size(820,600)})
+                {
+                d.Size=size;
                 foreach(var code in new[]{"en","fa"})
                 {
                     d.language.SelectedIndex=UiLanguage.Index(code);
@@ -1205,10 +1248,11 @@ namespace VaumisDevLauncher
                             using(var image=new Bitmap(d.Width,d.Height))
                             {
                                 d.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));
-                                image.Save(Path.Combine(output,code+"-"+palette+"-"+page+".png"),System.Drawing.Imaging.ImageFormat.Png);
+                                image.Save(Path.Combine(output,code+"-"+palette+"-"+page+"-"+size.Width+".png"),System.Drawing.Imaging.ImageFormat.Png);
                             }
                         }
                     }
+                }
                 }
                 d.Close();
             }
