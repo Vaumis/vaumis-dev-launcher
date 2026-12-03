@@ -35,7 +35,7 @@ namespace VaumisDevLauncher
         private readonly WorkspaceButton desktopDetailsCheck=new WorkspaceButton{Text="Check Codex Desktop",Glyph="Check"},desktopDetailsOpen=new WorkspaceButton{Text="Open Codex Desktop",Glyph="Launch"};
         private WorkspaceCard openAiActions,anthropicActions;
         private readonly Label desktopStateText=new Label(),codexStateText=new Label(),claudeStateText=new Label();
-        private readonly WorkspaceButton missingClientSetup=new WorkspaceButton{Text="Official setup"},repairNow=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"};
+        private readonly WorkspaceButton missingClientSetup=new WorkspaceButton{Text="Official setup"},repairNow=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"},installClaude=new WorkspaceButton{Text="Install Claude Code",Glyph="Launch"},installClaudeDetails=new WorkspaceButton{Text="Install Claude Code"};
         private bool desktopChecking;
         private readonly Label desktopHint=new Label();
         private readonly bool offlineMode;
@@ -195,7 +195,7 @@ namespace VaumisDevLauncher
             AddToolRow(anthropicActions,0,"Claude Code",claudeCheck,claudeOpen);
             AddToolState(anthropicActions,1,claudeStateText);
             AddWide(home,anthropicActions);
-            missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;repairNow.Visible=false;repairNow.Click+=delegate{RequestRepair();};AddWide(home,Actions(repairNow,missingClientSetup));
+            missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;repairNow.Visible=false;repairNow.Click+=delegate{RequestRepair();};installClaude.Visible=false;installClaude.Click+=delegate{InstallMissingClaude();};AddWide(home,Actions(repairNow,installClaude,missingClientSetup));
             desktopCheck.Click+=delegate{CheckDesktop();};
             claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan();};
             codexOpen.Click+=delegate{if(!codexOpen.Enabled)return;tool.SelectedIndex=0;if(launch.Enabled){if(launchOverride!=null)launchOverride();else Launch();}};
@@ -220,7 +220,8 @@ namespace VaumisDevLauncher
             repairDetails.Click+=delegate{RequestRepair();};repairDetails.Visible=false;
             desktopDetailsCheck.Click+=delegate{CheckDesktop();};desktopDetailsOpen.Click+=delegate{if(desktopOverride!=null)desktopOverride();else OpenDesktop(true);};
             AddWide(live,Actions(desktopDetailsCheck,desktopDetailsOpen));
-            AddWide(live,Actions(scan,launch,repairDetails,cancelDetails));AddWide(routes,live);
+            installClaudeDetails.Visible=false;installClaudeDetails.Click+=delegate{InstallMissingClaude();};
+            AddWide(live,Actions(scan,launch,repairDetails,installClaudeDetails,cancelDetails));AddWide(routes,live);
             var details=Card();AddTitle(details,"Diagnostic details");
             log.Multiline=true;log.ReadOnly=true;log.ScrollBars=RichTextBoxScrollBars.Vertical;log.Height=280;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
             AddWide(details,log);
@@ -473,6 +474,46 @@ namespace VaumisDevLauncher
             }
             catch(Exception){codexCard.Text=claudeCard.Text=selectedClient.Text="Local inventory unavailable.";}
         }
+        private static ProcessStartInfo ClaudeInstallCommand(string winget)
+        {
+            if(String.IsNullOrEmpty(winget)||!Path.IsPathRooted(winget)||!String.Equals(Path.GetFileName(winget),"winget.exe",StringComparison.OrdinalIgnoreCase)||!File.Exists(winget))
+                throw new InvalidOperationException("Windows App Installer is unavailable.");
+            return new ProcessStartInfo(winget,"install --id Anthropic.ClaudeCode --exact --source winget --scope user --silent --disable-interactivity --accept-package-agreements --accept-source-agreements")
+                {UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+        }
+        private async void InstallMissingClaude()
+        {
+            if(closing||offlineMode||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System"||CurrentCheck.Stage!="Client discovery failed"||CurrentCheck.RepairEligible)return;
+            if(MessageBox.Show(this,L("Install official Claude Code using Windows App Installer and accept its package and source agreements? The Windows network route is unchanged. An access denial stops installation."),L("Install Claude Code"),MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
+            if(closing||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System")return;
+            var own=new CancellationTokenSource();active=own;cancel.Enabled=true;bool installed=false;
+            BeginActivity("claude",false,"Installing official Claude Code");
+            ShowPage("Connection");
+            try
+            {
+                string alias=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps","winget.exe");
+                WriteActivity("Running official Windows package manager: Anthropic.ClaudeCode; user scope; one attempt; existing Windows route.");
+                ProbeResult result=await Task.Run(delegate{return DiagnosticRunner.Run(ClaudeInstallCommand(alias),300000,own.Token);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                WriteActivity("Windows package manager result: "+(result.TimedOut?"timeout":!result.OutputComplete?"incomplete output":"exit "+result.ExitCode+" (0x"+unchecked((uint)result.ExitCode).ToString("X8")+")"));
+                if(result.TimedOut||!result.OutputComplete||result.ExitCode!=0)
+                {
+                    status.Text="Official installation failed; no alternate source attempted.";
+                    Stage(0,"Client discovery failed");return;
+                }
+                installed=true;
+                status.Text="Installation completed; checking installed client.";
+                SetActivityStep(status.Text);
+            }
+            catch(OperationCanceledException){status.Text="Cancelled";}
+            catch(Exception ex){if(!closing){status.Text="Official installation failed; no alternate source attempted.";WriteActivity("Installation unavailable: "+ex.GetType().Name);}}
+            finally
+            {
+                EndActivity(status.Text);active=null;own.Dispose();
+                if(!closing){cancel.Enabled=false;RequestInventory();RenderUpdate();}
+            }
+            if(installed&&!closing)BeginScan();
+        }
         private void OpenSetup(string name)
         {
             string address=name=="claude"?"https://code.claude.com/docs/en/setup":"https://developers.openai.com/codex/cli/";
@@ -550,6 +591,8 @@ namespace VaumisDevLauncher
             status.Visible=!idle&&!desktopChecking;
             readinessSummary.Visible=false;
             missingClientSetup.Visible=idle&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
+            installClaude.Visible=installClaudeDetails.Visible=idle&&!codexSelected&&CurrentCheck.Stage=="Client discovery failed"&&!CurrentCheck.RepairEligible;
+            installClaude.Enabled=installClaudeDetails.Enabled=idle&&!codexSelected&&mode.Text=="System";
             repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=desktopDetailsOpen.Enabled=DesktopAvailable();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopAvailable();
             desktopDetailsCheck.Visible=desktopDetailsOpen.Visible=codexSelected;
@@ -1418,6 +1461,16 @@ namespace VaumisDevLauncher
                 if(bitmap.GetPixel(0,0).A!=0||bitmap.GetPixel(size/2,size/2).A==0)return false;
             }
             TraceTest("Policy fixtures");
+            string fixture=Path.Combine(Path.GetTempPath(),"vaumis-install-test-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(fixture);
+            try
+            {
+                string fake=Path.Combine(fixture,"winget.exe");File.WriteAllText(fake,"fixture");
+                var install=ClaudeInstallCommand(fake);
+                if(install.FileName!=fake||install.UseShellExecute||!install.Arguments.Contains("--id Anthropic.ClaudeCode --exact --source winget --scope user")||install.Arguments.Contains("--force")||install.Arguments.Contains("--ignore-security-hash"))return false;
+                bool rejected=false;try{ClaudeInstallCommand(Path.Combine(fixture,"other.exe"));}catch(InvalidOperationException){rejected=true;}if(!rejected)return false;
+            }
+            finally{Directory.Delete(fixture,true);}
             if(CombinedTone("neutral","error")!="error"||CombinedTone("success","warning")!="warning"||CombinedTone("error","busy")!="busy"||CombinedTone("neutral","neutral")!="neutral")return false;
             if(ConnectionTone(true,true,false,false)!="neutral"||ConnectionTone(false,true,true,false)!="busy"||ConnectionTone(true,true,true,false)!="success"||ConnectionTone(true,false,true,false)!="warning"||ConnectionTone(true,true,true,true)!="warning")return false;
             if(RepairVersion("{\"name\":\"@openai/codex\",\"version\":\"0.173.0\",\"bin\":{\"codex\":\"bin/codex.js\"}}")!="0.173.0")return false;
