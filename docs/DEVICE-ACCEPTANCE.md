@@ -1,6 +1,6 @@
 # User-device acceptance procedure
 
-Status: NOT EXECUTED. Do not mark as passed on the basis of CI.
+Status: IN PROGRESS. Some observations from a real Windows device are recorded below. Do not mark remaining cases as passed on the basis of CI.
 
 Use a supported Windows device, authorized network and official clients in a supported service region. Review the source and verify the build's SHA256SUMS.txt against the executable. CI artifacts are unsigned previews; keep Windows security features enabled. No credentials or raw CLI output should be submitted to a public issue.
 
@@ -28,3 +28,16 @@ Record Windows version, launcher source SHA, client versions, route type, and pa
 For A08/A09 use a benign prompt inside the official client's interface, after explicit user authorization and awareness of possible usage charges. Do not use CI secrets or share outputs containing personal information.
 
 A failure must be logged, corrected and retested. A successful local test is evidence for that device and configuration, not a universal stability guarantee.
+
+## Real-device retest, 2026-12-03
+
+Build under test: source commit `22571d951cbb08592e0a8d1b128a6530ae32c248`, [CI run 47125051372](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47125051372). Executable identity was not independently rechecked in the retest evidence. Windows version not yet recorded. Official Codex CLI v0.172.0, System route with an HTTP proxy.
+
+- The previous HTTPS transport failure was not reproduced in the retest: launcher reported HTTP 200 from chatgpt.com and HTTP 302 from auth.openai.com, curl exit 0 for each.
+- A07: PASS for this observed run. Local auth status and Codex Doctor HTTP/WebSocket checks reported success. One-click launch started an interactive official Codex session.
+- A08: BLOCKED by the official client's usage limit response. The client received a quota response after a user-initiated prompt; successful model output remains unverified. Do not treat this as a transport failure or attempt quota circumvention.
+- A10: PARTIAL. The registered Desktop package was discovered; actual activation and Desktop connection have not yet been tested in this retest.
+- A13: PARTIAL. Dark workspace rendered on a real device; title bar, dropdown arrows and disabled-control contrast require further visual work. DPI, light theme and keyboard matrix remain untested.
+- Other cases remain pending or only have CI evidence. No stable release or account-safety guarantee.
+
+Only sanitized observations are recorded here. No user paths, account identifiers, screenshots, proxy address, raw client logs or credentials are included.
