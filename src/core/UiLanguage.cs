@@ -15,6 +15,10 @@ namespace VaumisDevLauncher
         internal static bool IsRtl(string code){return code=="fa"||code=="he"||code=="ar";}
         private static readonly Dictionary<string,string[]> International=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Copy diagnostic report",new[]{"Copier le rapport de diagnostic","Copiar informe de diagnóstico","העתקת דוח אבחון","Копировать отчёт диагностики","复制诊断报告","複製診斷報告","診断レポートをコピー","진단 보고서 복사","نسخ تقرير التشخيص","Copiar relatório de diagnóstico","Tanılama raporunu kopyala","निदान रिपोर्ट कॉपी करें","Copia rapporto diagnostico"}},
+            {"Report copied",new[]{"Rapport copié","Informe copiado","הדוח הועתק","Отчёт скопирован","报告已复制","報告已複製","レポートをコピーしました","보고서 복사됨","تم نسخ التقرير","Relatório copiado","Rapor kopyalandı","रिपोर्ट कॉपी हुई","Rapporto copiato"}},
+            {"Copy unavailable",new[]{"Copie indisponible","Copia no disponible","העתקה אינה זמינה","Копирование недоступно","无法复制","無法複製","コピーできません","복사할 수 없음","النسخ غير متاح","Cópia indisponível","Kopyalama kullanılamıyor","कॉपी उपलब्ध नहीं","Copia non disponibile"}},
+            {"CLI exited shortly after launch. Review the official client.",new[]{"Le CLI s'est arrêté peu après le lancement. Vérifiez le client officiel.","La CLI se cerró poco después del inicio. Revise el cliente oficial.","כלי שורת הפקודה נסגר זמן קצר לאחר ההפעלה. בדקו את הלקוח הרשמי.","CLI завершился вскоре после запуска. Проверьте официальный клиент.","CLI 启动后不久退出，请检查官方客户端。","CLI 啟動後不久結束，請檢查官方用戶端。","CLI が起動直後に終了しました。公式クライアントを確認してください。","CLI가 시작 직후 종료되었습니다. 공식 클라이언트를 확인하세요.","أُغلقت أداة سطر الأوامر بعد التشغيل بقليل. تحقق من العميل الرسمي.","A CLI encerrou logo após iniciar. Verifique o cliente oficial.","CLI başlatıldıktan kısa süre sonra kapandı. Resmî istemciyi kontrol edin.","CLI शुरू होने के कुछ ही समय बाद बंद हो गया। आधिकारिक क्लाइंट की जाँच करें।","La CLI si è chiusa poco dopo l'avvio. Verifica il client ufficiale."}},
             {"Save appearance",new[]{"Enregistrer l’apparence","Guardar apariencia","שמירת מראה","Сохранить оформление","保存外观","儲存外觀","外観を保存","모양 저장","حفظ المظهر","Salvar aparência","Görünümü kaydet","दिखावट सहेजें","Salva aspetto"}},
             {"Update available",new[]{"Mise à jour disponible","Actualización disponible","עדכון זמין","Доступно обновление","有新版本","有新版本","更新あり","업데이트 있음","يتوفر تحديث","Atualização disponível","Güncelleme mevcut","अपडेट उपलब्ध","Aggiornamento disponibile"}},
             {"Build verification",new[]{"Vérification du build","Verificación de compilación","אימות בנייה","Проверка сборки","构建验证","建置驗證","ビルド検証","빌드 검증","التحقق من البناء","Verificação da compilação","Derleme doğrulaması","बिल्ड सत्यापन","Verifica build"}},
@@ -177,6 +181,11 @@ namespace VaumisDevLauncher
             {"HTTP proxy",new[]{"پروکسی HTTP","HTTP-Proxy"}},
             {"Project",new[]{"پروژه","Projekt"}},
             {"Diagnostic details",new[]{"جزئیات عیب‌یابی","Diagnosedetails"}},
+            {"Copy diagnostic report",new[]{"کپی گزارش عیب‌یابی","Diagnosebericht kopieren"}},
+            {"Report copied",new[]{"گزارش کپی شد","Bericht kopiert"}},
+            {"Copy unavailable",new[]{"کپی ممکن نیست","Kopieren nicht möglich"}},
+            {"CLI exited shortly after launch. Review the official client.",new[]{"ابزار کمی پس از اجرا بسته شد؛ وضعیت ابزار رسمی را بررسی کنید.","CLI kurz nach dem Start beendet. Offiziellen Client prüfen."}},
+            {"Configured route changed. Verify again.",new[]{"مسیر تنظیم‌شده تغییر کرد؛ دوباره بررسی کنید.","Konfigurierter Netzwerkweg geändert. Erneut prüfen."}},
             {"Show advanced settings",new[]{"نمایش تنظیمات پیشرفته","Erweiterte Einstellungen anzeigen"}},
             {"Hide advanced settings",new[]{"پنهان‌کردن تنظیمات پیشرفته","Erweiterte Einstellungen ausblenden"}},
             {"Development clients",new[]{"ابزارهای توسعه","Entwicklungsclients"}},
