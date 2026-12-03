@@ -15,6 +15,7 @@ namespace VaumisDevLauncher
         internal static bool IsRtl(string code){return code=="fa"||code=="he"||code=="ar";}
         private static readonly Dictionary<string,string[]> International=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"CLI console interrupted; source unknown.",new[]{"Console CLI interrompue ; origine inconnue.","Consola CLI interrumpida; origen desconocido.","מסוף CLI הופסק; מקור לא ידוע.","Консоль CLI прервана; источник неизвестен.","CLI 控制台中断；来源未知。","CLI 主控台中斷；來源未知。","CLI コンソールが中断されました。原因不明。","CLI 콘솔 중단; 원인 미확인.","تمت مقاطعة وحدة CLI؛ المصدر غير معروف.","Console CLI interrompido; origem desconhecida.","CLI konsolu kesildi; kaynak bilinmiyor.","CLI कंसोल बाधित; स्रोत अज्ञात।","Console CLI interrotta; origine sconosciuta."}},
             {"Check Codex Desktop",new[]{"Vérifier Codex Desktop","Comprobar Codex Desktop","בדיקת Codex Desktop","Проверить Codex Desktop","检查 Codex Desktop","檢查 Codex Desktop","Codex Desktop を確認","Codex Desktop 확인","فحص Codex Desktop","Verificar Codex Desktop","Codex Desktop’u kontrol et","Codex Desktop जाँचें","Verifica Codex Desktop"}},
             {"Check Codex CLI",new[]{"Vérifier Codex CLI","Comprobar Codex CLI","בדיקת Codex CLI","Проверить Codex CLI","检查 Codex CLI","檢查 Codex CLI","Codex CLI を確認","Codex CLI 확인","فحص Codex CLI","Verificar Codex CLI","Codex CLI’yi kontrol et","Codex CLI जाँचें","Verifica Codex CLI"}},
             {"Open Codex CLI",new[]{"Ouvrir Codex CLI","Abrir Codex CLI","פתיחת Codex CLI","Открыть Codex CLI","打开 Codex CLI","開啟 Codex CLI","Codex CLI を開く","Codex CLI 열기","فتح Codex CLI","Abrir Codex CLI","Codex CLI’yi aç","Codex CLI खोलें","Apri Codex CLI"}},
@@ -240,6 +241,7 @@ namespace VaumisDevLauncher
             {"No session started by this launcher.",new[]{"هنوز جلسه‌ای از این لانچر آغاز نشده است.","Noch keine Sitzung über diesen Launcher gestartet."}},
             {"Latest CLI process is running; model connectivity is not continuously verified.",new[]{"آخرین فرایند ابزار فعال است؛ اتصال مدل به‌طور پیوسته تأیید نمی‌شود.","Letzter CLI-Prozess läuft; Modellverbindung wird nicht laufend geprüft."}},
             {"Latest CLI process ended.",new[]{"آخرین فرایند ابزار پایان یافت.","Letzter CLI-Prozess beendet."}},
+            {"CLI console interrupted; source unknown.",new[]{"کنسول ابزار متوقف شد؛ عامل توقف مشخص نیست.","CLI-Konsole unterbrochen; Ursache unbekannt."}},
             {"Latest CLI process ended with an error. Review diagnostics.",new[]{"آخرین فرایند ابزار با خطا پایان یافت؛ گزارش عیب‌یابی را بررسی کنید.","Letzter CLI-Prozess mit Fehler beendet. Diagnose prüfen."}},
             {"Session observation unavailable.",new[]{"مشاهده وضعیت جلسه ممکن نیست.","Sitzungsüberwachung nicht verfügbar."}},
             {"Launch verification expired; existing sessions are unaffected.",new[]{"اعتبار بررسی اجرای جدید پایان یافت؛ جلسات جاری تحت تأثیر نیستند.","Startprüfung abgelaufen; laufende Sitzungen bleiben unberührt."}},
