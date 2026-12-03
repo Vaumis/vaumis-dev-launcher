@@ -12,7 +12,7 @@ namespace VaumisDevLauncher
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         internal LauncherPreferences(string tool, string mode, string proxy, string project, string theme, string language="en", bool autoUpdates=true)
         {
-            if(language!="en"&&language!="fa"&&language!="de")throw new ArgumentException("Invalid language.");
+            if(!UiLanguage.Supported(language))throw new ArgumentException("Invalid language.");
             Language=language;AutoUpdates=autoUpdates;
             if (tool != "Codex CLI" && tool != "Claude Code") throw new ArgumentException("Invalid tool.");
             if (mode != "System" && mode != "Manual" && mode != "Direct") throw new ArgumentException("Invalid route mode.");

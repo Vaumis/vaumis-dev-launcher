@@ -117,7 +117,7 @@ namespace VaumisDevLauncher
             refreshClients.Text="Refresh local inventory";refreshClients.Click+=delegate{RefreshClients();};AddWide(clients,Actions(refreshClients));
             var settings=NewPage("Settings","Settings","Personalize the workspace. Preferences are saved only on request.");
             var appearance=Card();AddTitle(appearance,"Appearance");AddRow(appearance,1,"Theme",theme);
-            language.DropDownStyle=ComboBoxStyle.DropDownList;language.Items.AddRange(new object[]{"English","فارسی","Deutsch"});language.SelectedIndex=0;
+            language.DropDownStyle=ComboBoxStyle.DropDownList;language.Items.AddRange(UiLanguage.LanguageNames());language.SelectedIndex=0;
             AddRow(appearance,2,"Language",language);AddWide(settings,appearance);
             var releaseCard=Card();AddTitle(releaseCard,"Software updates");AddTitle(releaseCard,"Installed version "+ReleaseUpdate.Current.ToString(3));
             ConfigureLabel(updateStatus,"Update status not checked.");AddWide(releaseCard,updateStatus);
@@ -133,7 +133,7 @@ namespace VaumisDevLauncher
             readinessButton.Text="Create local report";readinessButton.Click+=delegate{ShowDeviceReadiness();};AddWide(ready,Actions(readinessButton));AddWide(settings,ready);
             var preferences=Card();AddTitle(preferences,"Local preferences");AddWide(preferences,Actions(save,forget));AddWide(settings,preferences);
             RegisterText(this);
-            language.SelectedIndexChanged+=delegate{SetLanguage(language.SelectedIndex==1?"fa":language.SelectedIndex==2?"de":"en");};
+            language.SelectedIndexChanged+=delegate{SetLanguage(UiLanguage.CodeAt(language.SelectedIndex));};
             autoUpdates.CheckedChanged+=delegate{nextAutomaticCheck=autoUpdates.Checked?DateTime.UtcNow.AddSeconds(3):DateTime.MaxValue;};
             ShowPage("Home");RenderUpdate();
             tool.AccessibleName = "AI development client"; mode.AccessibleName = "Network route";
@@ -443,7 +443,7 @@ namespace VaumisDevLauncher
                 LauncherPreferences p = LauncherPreferences.Load(LauncherPreferences.DefaultPath());
                 if (p == null) return;
                 tool.SelectedItem = p.Tool; mode.SelectedItem = p.Mode; proxy.Text = p.Proxy; folder.Text = p.Project; theme.SelectedItem = p.Theme;
-                language.SelectedIndex=p.Language=="fa"?1:p.Language=="de"?2:0;autoUpdates.Checked=p.AutoUpdates;
+                language.SelectedIndex=UiLanguage.Index(p.Language);autoUpdates.Checked=p.AutoUpdates;
                 Invalidate("Preferences restored. Check the current connection before launching.");
             }
             catch (Exception) { Invalidate("Saved preferences unreadable. Review current settings; no automatic launch."); }
@@ -505,7 +505,7 @@ namespace VaumisDevLauncher
             Color fg=selected?SystemColors.HighlightText:combo.ForeColor;
             using(var brush=new SolidBrush(bg)) e.Graphics.FillRectangle(brush,e.Bounds);
             if(e.Index>=0)
-                TextRenderer.DrawText(e.Graphics,L(combo.GetItemText(combo.Items[e.Index])),e.Font,e.Bounds,fg,
+                TextRenderer.DrawText(e.Graphics,(combo==language?combo.GetItemText(combo.Items[e.Index]):L(combo.GetItemText(combo.Items[e.Index]))),e.Font,e.Bounds,fg,
                     TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
             e.DrawFocusRectangle();
         }
@@ -665,6 +665,12 @@ namespace VaumisDevLauncher
                 if(d.navigation["Settings"].Text!="تنظیمات"||d.pageHost.RightToLeft!=RightToLeft.Yes||d.log.RightToLeft!=RightToLeft.No||d.updateButton.Enabled)return false;
                 d.language.SelectedIndex=2;
                 if(d.navigation["Settings"].Text!="Einstellungen"||d.pageHost.RightToLeft!=RightToLeft.No)return false;
+                foreach(string code in UiLanguage.LanguageCodes())
+                {
+                    d.language.SelectedIndex=UiLanguage.Index(code);
+                    if(d.uiLanguage!=code||d.pageHost.RightToLeft!=(UiLanguage.IsRtl(code)?RightToLeft.Yes:RightToLeft.No)||d.updateButton.Enabled)return false;
+                    if(d.navigation["Settings"].Text!=UiLanguage.Translate(code,"Settings"))return false;
+                }
                 d.language.SelectedIndex=0;
                 if(d.navigation["Settings"].Text!="Settings"||d.updateButton.Text!="Update")return false;
                 d.autoUpdates.Checked=false;

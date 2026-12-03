@@ -51,6 +51,11 @@ internal static class LauncherPreferencesTests
             Check(legacy.Language=="en"&&legacy.AutoUpdates,"legacy settings migration");
             Reject(delegate{new LauncherPreferences("Codex CLI","Direct","","","Dark","unknown",true);});
             Reject(delegate{LauncherPreferences.Parse(localized.Serialize().Substring(0,localized.Serialize().Length-1)+"x");});
+            foreach(string code in UiLanguage.LanguageCodes())
+            {
+                var languageSettings=new LauncherPreferences("Codex CLI","Direct","","","Dark",code,false);
+                Check(LauncherPreferences.Parse(languageSettings.Serialize()).Language==code,"language code round trip");
+            }
             Console.WriteLine("PASS: "+count+" preferences/daily-launch assertions"); return 0;
         }
         finally { if(Directory.Exists(Path.GetDirectoryName(path))) Directory.Delete(Path.GetDirectoryName(path),true); }
