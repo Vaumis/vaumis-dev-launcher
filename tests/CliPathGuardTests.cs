@@ -73,6 +73,13 @@ internal static class CliPathGuardTests
             Check(CliPathGuard.ResolveInstalled("claude",home,null,home)==null,"native fallback cannot resolve within excluded project");
             string local=Path.Combine(root,"local"),codexNative=Path.Combine(local,@"Programs\OpenAI\Codex\bin");
             Directory.CreateDirectory(codexNative);
+            string portableClaude=Path.Combine(local,@"Microsoft\WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe");
+            Directory.CreateDirectory(portableClaude);
+            string portableExe=Path.Combine(portableClaude,"claude.exe");
+            File.WriteAllText(portableExe,"synthetic");
+            Check(CliPathGuard.ResolveInstalled("claude",project,null,home,local)==portableExe,"WinGet portable Claude installation discovered without PATH alias");
+            Check(CliPathGuard.ResolveInstalled("claude",local,null,home,local)==claude,"WinGet fallback excludes project");
+            File.Delete(portableExe);
             string nativeCodex=Path.Combine(codexNative,"codex.exe");
             Check(CliPathGuard.ResolveInstalled("codex",project,null,home,local)==null,"no cross-tool substitution");
             File.WriteAllText(nativeCodex,"synthetic");
