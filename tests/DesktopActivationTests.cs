@@ -98,6 +98,12 @@ internal static class DesktopActivationTests
             var refusal=Report("VDL_SKIP_STORE_"+reason);refusal.ExitCode=93;
             Check(DesktopActivation.BundledDoctorSummary(refusal).Contains("skipped"),"Store validation failures remain closed");
         }
+        // Parse the actual generated PowerShell command on Windows, without executing the package probe.
+        string payload=Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(nativeScript));
+        string parse="$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('"+payload+"')); $tokens=$null; $errors=$null; [void][System.Management.Automation.Language.Parser]::ParseInput($s,[ref]$tokens,[ref]$errors); if($errors.Count -ne 0){ $errors | ForEach-Object { $_.Message }; exit 1 }; 'PARSE_OK'";
+        var parseInfo=new ProcessStartInfo(DesktopActivation.BundledDoctor().FileName,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(parse))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+        var parsed=DiagnosticRunner.Run(parseInfo,15000,System.Threading.CancellationToken.None);
+        Check(parsed.ExitCode==0&&parsed.OutputComplete&&!parsed.TimedOut&&(parsed.StandardOutput??parsed.Output).Trim()=="PARSE_OK","actual bundled diagnostic PowerShell syntax");
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
