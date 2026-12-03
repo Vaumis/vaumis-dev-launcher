@@ -721,9 +721,10 @@ namespace VaumisDevLauncher
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
                 if (exe == null)
                 {
-                    status.Text = "Client installation not found; no network check was performed.";
+                    bool npmPackagePresent=selectedTool=="codex"&&File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"npm\node_modules\@openai\codex\package.json"));
+                    status.Text = npmPackagePresent?"Codex package found but CLI launcher missing or not discoverable. No network check was performed.":"Client installation not found; no network check was performed.";
                     Stage(0, "Client discovery failed");
-                    Write("CLI not found in current or saved PATH and supported user install locations. Review Clients > Official setup. Codex Desktop can be opened separately.");
+                    Write(npmPackagePresent?"Possible incomplete npm installation. Check codex --version and follow the official installation instructions. Existing account data is not modified.":"CLI not found in current or saved PATH and supported user install locations. Review Clients > Official setup. Codex Desktop can be opened separately.");
                     return;
                 }
                 Write("Installed CLI path selected (publisher not verified).");
