@@ -42,3 +42,9 @@ Source commit `10e57ebec903c13841812836e9c7b497ffec6d0d`, [Windows CI run 471212
 
 Executable SHA-256: `cafb65aa07418897b6a64ee17012dc7ac2f75db63f7b89d53733cab3b802b426`.
 Artifact 15730456166, archive SHA-256 `8dfe45b11c82cf40245fff551855d225e2ea69371488a85441b7ecee6b927270`, expires 2026-12-10T13:57:59Z. Archive and executable hashes differ. Unsigned preview only. No signed release, real provider tests, physical reboot, actual Desktop connectivity, final visual/DPI matrix or automatic updater verified.
+
+## 2026-12-03 workspace and interactive console
+
+Source commit `81cc56234825a84f6a0b3e229fb73866ec355783`, [Windows CI run 47122121238](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47122121238), job 144308603834. Observed 108 previous core assertions + 5 interactive-launch assertions + 12 isolated installation assertions = 125. Synthetic interactive child demonstrated a console, chosen working directory and child-scoped environment; redirected handles were rejected. Static check, EXE compilation, offline dashboard stage/control smoke test, installed self-test and artifact upload succeeded.
+
+EXE SHA-256 `cb4f6532448a493dbf134eeb5cdff6b98d6c4c42af55ef7736bf801928a35601`. Artifact 15731116859, archive SHA-256 `603f570bdd5b43b283bde334cec8afaf5b9289e9940eb277081c51eec08fbdfa`, expires 2026-12-10T14:02:37Z. Unsigned preview. No visual inspection, physical DPI matrix, real provider tests or signed update verified.

@@ -4,15 +4,15 @@
 
 Independent MIT-licensed connectivity diagnostics and launcher for the installed official Codex and Claude Code clients. Not affiliated with OpenAI or Anthropic.
 
-> **Development preview, not a stable release.** This branch now builds a Windows executable in CI. The smaller integration dashboard is a new implementation, not a complete import of the previous offline prototype. No signing, installer or full real-provider validation yet.
+> **Development preview, not a stable release.** This branch now builds a Windows executable in CI. The smaller integration dashboard is a new implementation, not a complete import of the previous offline prototype. Preview installation is available; signing and full real-provider validation remain pending.
 
 ## Preview capabilities
 
-- Windows Forms dashboard, dark/light themes, project selection and activity view.
+- Windows Forms workspace with a left navigation rail, matte dark/light themes, high-contrast fallback, project selection and six diagnostic stages.
 - Explicit Windows system proxy, manually configured HTTP proxy, or user-selected direct/OS-managed route. No automatic alternate route, no automatic changes to global proxy settings.
 - Bounded HTTPS probes, official local auth status checks, and Codex Doctor HTTP/WebSocket checks.
 - Stale-verification invalidation on network/power/input changes and a short-lived launch gate.
-- Absolute CLI path selection and explicit launch of the installed Codex CLI or Claude Code CLI.
+- Absolute CLI path selection and explicit launch in an independent Windows console, with a scoped environment.
 - Cancellation, creation-time Windows Job Object containment, explicit handle inheritance, and bounded diagnostic output; no unattended inference or persistent raw diagnostic logs.
 - Optional normal activation of a supported registered Codex Desktop Store package, after an explicit system/OS route check and user confirmation. Manual scoped proxy inheritance is not supported.
 
@@ -23,7 +23,7 @@ An HTTP response or local auth status is not proof of subscription, VPN use or m
 
 ## Build and tests
 
-The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/10e57ebec903c13841812836e9c7b497ffec6d0d) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47121259987).
+The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/81cc56234825a84f6a0b3e229fb73866ec355783) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47122121238).
 
 Download the development artifact from that run if you need to inspect it (GitHub login may be required; artifacts expire). This is not a signed release. Do not disable Windows security tools to run it. To compile locally, review the source and run `scripts/build.ps1` from an authorized PowerShell environment with the Microsoft .NET Framework compiler installed. Build output is in `dist/`.
 
@@ -38,4 +38,4 @@ Codex Desktop/MSIX activation with verified network behavior, authenticated live
 MIT for this repository's original code. Official clients retain their own licenses.
 
 ## Preview installation
-The CI artifact includes a hash-verified opt-in per-user installation script and build manifest. See [Preview installation](docs/PREVIEW-INSTALL.md). It is unsigned; the checksum is not publisher authentication. Automatic update and signing remain release gates.
+The CI artifact includes a hash-verified opt-in per-user installation script and build manifest. See [Preview installation](docs/PREVIEW-INSTALL.md). It is unsigned; the checksum is not publisher authentication. The project releases button opens a fixed browser page only; no automatic download or update. Automatic update and signing remain release gates.
