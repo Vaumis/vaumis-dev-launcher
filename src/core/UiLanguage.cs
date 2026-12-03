@@ -283,6 +283,14 @@ namespace VaumisDevLauncher
         };
         internal static int InternationalKeyCount {get{return International.Count;}}
         internal static string[] TranslationKeys(){var keys=new string[Map.Count];Map.Keys.CopyTo(keys,0);Array.Sort(keys,StringComparer.Ordinal);return keys;}
+        internal static bool HasTranslation(string code,string key)
+        {
+            if(!Supported(code))return false;
+            int index=Index(code);string[] values;
+            if(index==0)return Map.ContainsKey(key);
+            if(index<=2)return Map.TryGetValue(key,out values)&&values.Length==2&&!String.IsNullOrWhiteSpace(values[index-1]);
+            return International.TryGetValue(key,out values)&&values.Length==13&&!String.IsNullOrWhiteSpace(values[index-3]);
+        }
         private static string Lookup(string code,string key)
         {
             string[] v;
