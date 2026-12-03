@@ -93,6 +93,11 @@ internal static class DiagnosticRunnerTests
         Check(!evidence.Contains("never-export-this"),"provider failure secrets not exported");
         structured.Output=structured.Output.Replace("proxy authentication required HTTP 407","certificate validation failed");
         Check(ProviderDiagnostics.CodexFailureEvidence(structured).Contains("Possible TLS"),"TLS failure classified");
+        Check(!ProviderDiagnostics.CodexTransientRetryEligible(structured),"TLS failure never retried automatically");
+        structured.Output=structured.Output.Replace("certificate validation failed","connection reset");
+        Check(ProviderDiagnostics.CodexTransientRetryEligible(structured),"transport-only failure eligible");
+        structured.Output=structured.Output.Replace("connection reset","connection reset HTTP 403");
+        Check(!ProviderDiagnostics.CodexTransientRetryEligible(structured),"mixed access denial and transport failure not eligible");
         structured.OutputComplete=false;
         Check(ProviderDiagnostics.CodexFailureEvidence(structured).Contains("incomplete"),"incomplete evidence refused");
         var ca=new ProbeResult { ExitCode=0, OutputComplete=true, Output="{\"authMethod\":\"claude.ai\",\"email\":\"synthetic@example.invalid\"}" };
