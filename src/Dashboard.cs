@@ -115,7 +115,7 @@ namespace VaumisDevLauncher
         private Dashboard(bool offline,Action<bool> scanOverride=null,Action launchOverride=null,Action desktopOverride=null)
         {
             offlineMode=offline;
-            Text = "VAUMIS Dev Launcher | " + ReleaseUpdate.Current.ToString(3) + " Preview";
+            Text = "VAUMIS Dev Launcher | " + ReleaseUpdate.Current.ToString(3) + " Preview | " + (BuildIdentity.Source=="local-unverified"?"local":BuildIdentity.Source.Substring(0,8));
             // Load the actual approved mark directly from this assembly, not the shell icon cache.
             using(var stream=typeof(Dashboard).Assembly.GetManifestResourceStream("VAUMIS.Launcher.ico"))
             {
