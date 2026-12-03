@@ -36,7 +36,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: offline-workspace-render-review
-          path: ui-preview/*.png
+          path: |
+            ui-preview/*.png
+            ui-preview/render-dimensions.csv
           if-no-files-found: error
           retention-days: 7
       - name: Verify local readiness report without provider traffic
