@@ -86,6 +86,15 @@ internal static class DiagnosticRunnerTests
         Check(!confirmed,"unknown structured schema refused");
         structured.Output=doctorJson;structured.OutputComplete=false;ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
         Check(!confirmed,"truncated structured output refused");
+        structured.OutputComplete=true;
+        structured.Output=doctorJson.Replace("\"status\":\"ok\"},","\"status\":\"fail\",\"details\":{\"error\":\"proxy authentication required HTTP 407\",\"secret\":\"never-export-this\"}},");
+        string evidence=ProviderDiagnostics.CodexFailureEvidence(structured);
+        Check(evidence.Contains("Possible proxy authentication failure"),"provider failure classified");
+        Check(!evidence.Contains("never-export-this"),"provider failure secrets not exported");
+        structured.Output=structured.Output.Replace("proxy authentication required HTTP 407","certificate validation failed");
+        Check(ProviderDiagnostics.CodexFailureEvidence(structured).Contains("Possible TLS"),"TLS failure classified");
+        structured.OutputComplete=false;
+        Check(ProviderDiagnostics.CodexFailureEvidence(structured).Contains("incomplete"),"incomplete evidence refused");
         var ca=new ProbeResult { ExitCode=0, OutputComplete=true, Output="{\"authMethod\":\"claude.ai\",\"email\":\"synthetic@example.invalid\"}" };
         Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Configured,"Claude structured local auth");
         ca.StandardOutput="{\"authMethod\":\"claude.ai\",\"loggedIn\":false}";ca.Output="synthetic stderr";
