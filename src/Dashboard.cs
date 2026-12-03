@@ -27,7 +27,7 @@ namespace VaumisDevLauncher
         private RouteProfile verifiedRoute;
         private string verifiedExe, verifiedFolder, verifiedDesktopId, verifiedSearchPath;
         private volatile bool closing;
-        private bool verifiedAuth, verifiedDoctor;
+        private bool verifiedAuth, verifiedDoctor, verifiedWebsiteWarning;
         private bool updating;
         private readonly PackageChannel packageChannel=PackageIdentity.Detect();
         private readonly Button updateButton = new WorkspaceButton(), readinessButton = new WorkspaceButton(), installPreview=new WorkspaceButton();
@@ -686,12 +686,20 @@ namespace VaumisDevLauncher
         private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); log.SelectionStart=log.TextLength;log.ScrollToCaret(); }
         private void Invalidate(string reason,bool cancelOperation=true)
         {
-            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedAuth = verifiedDoctor = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
+            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedAuth = verifiedDoctor = verifiedWebsiteWarning = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
             if (cancelOperation&&active != null) active.Cancel();
             status.Text = reason;
             routeSummary.Text=mode.Text+" route • Not verified";
             Stage(0, "Connection not verified");
             RefreshClients();
+        }
+        // A public website HEAD transport failure is distinct from provider readiness.
+        // Only this narrow direct-route TCP case permits collecting independent official diagnostics.
+        // No alternate route, policy-denial retry or TLS exception is permitted.
+        private static bool IsAdvisoryWebsiteFailure(string tool,string route,Uri endpoint,HttpsProbe result)
+        {
+            return tool=="codex"&&route=="Direct"&&endpoint.AbsoluteUri=="https://chatgpt.com/"&&
+                result!=null&&result.Status==0&&result.ConnectStatus==0&&result.ExitCode==7;
         }
         private async void BeginScan(bool launchAfterCheck)
         {
@@ -726,6 +734,7 @@ namespace VaumisDevLauncher
                 bool localReady = await Task.Run(delegate { return profile.CheckLocalListener(1500, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if (!localReady) throw new InvalidOperationException("The selected local HTTP proxy is not accepting TCP connections. Start the configured proxy or review its port. No fallback route attempted.");
+                bool websiteWarning=false;
                 foreach (Uri endpoint in endpoints)
                 {
                     HttpsProbe result = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
@@ -733,6 +742,12 @@ namespace VaumisDevLauncher
                     Write(endpoint.Host + ": " + result.Detail);
                     if (!result.Reachable)
                     {
+                        if(IsAdvisoryWebsiteFailure(selectedTool,selectedMode,endpoint,result))
+                        {
+                            websiteWarning=true;
+                            Write("Public website TCP check failed. Collecting official Codex diagnostics on the same selected route; no alternate route.");
+                            continue;
+                        }
                         status.Text = endpoint.Host + ": " + result.Detail;
                         Stage(0, "Endpoint check stopped");
                         Write("No alternate route or automatic retry will be attempted. Consult the provider's official support and access policies if access was denied.");
@@ -745,7 +760,13 @@ namespace VaumisDevLauncher
                 profile.Apply(psi);
                 ProbeResult version = await Task.Run(delegate { return DiagnosticRunner.Run(psi, 10000, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                if (version.TimedOut || version.ExitCode != 0) throw new InvalidOperationException(version.TimedOut?"CLI version check timed out.":"CLI version check failed; exit code "+version.ExitCode+".");
+                if(version.TimedOut||version.ExitCode!=0)
+                {
+                    string detail=version.TimedOut?"CLI version check timed out.":"CLI version check failed; exit code "+version.ExitCode+".";
+                    if(selectedTool=="codex"&&version.OutputComplete&&(version.Output??"").IndexOf("Missing optional dependency @openai/codex-",StringComparison.Ordinal)>=0)
+                        detail="Codex installation incomplete: platform dependency missing. Repair using the official installation instructions.";
+                    throw new InvalidOperationException(detail);
+                }
                 Write("CLI version command completed.");
                 Stage(4, "4 / 6   Check local authentication");
                 string authCommand = selectedTool == "codex" ? "login status" : "auth status";
@@ -775,6 +796,12 @@ namespace VaumisDevLauncher
                     doctorOk = ProviderDiagnostics.CodexNetworkConfirmed(doctor);
                     Write(doctorOk ? "Codex Doctor reports HTTP and WebSocket healthy." : "Codex Doctor did not confirm both HTTP and WebSocket. See official client diagnostics.");
                 }
+                if(websiteWarning&&(!authOk||!doctorOk))
+                {
+                    status.Text="Public website check failed; official Codex readiness not confirmed.";
+                    Stage(0,"Endpoint check stopped");
+                    Write("Launch withheld. Review the official diagnostics; no alternate route.");return;
+                }
                 string appId = null;
                 if (selectedTool == "codex" && selectedMode != "Manual")
                 {
@@ -794,18 +821,22 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if (!profile.SameRoute(current)) throw new InvalidOperationException("Configured route changed during diagnostics. Recheck before launch.");
                 if (!guard.TryComplete(generation)) throw new OperationCanceledException();
-                verifiedRoute = profile; verifiedSearchPath=searchPath;verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedAuth = authOk; verifiedDoctor = doctorOk;
+                verifiedRoute = profile; verifiedSearchPath=searchPath;verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedAuth = authOk; verifiedDoctor = doctorOk;verifiedWebsiteWarning=websiteWarning;
                 launch.Enabled = false; // RenderUpdate exposes explicit troubleshooting only when idle and fresh.
                 routeSummary.Text=selectedMode+" route • Checks completed";
                 RefreshClients();
                 desktop.Enabled=DesktopAvailable();
-                status.Text = (selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
+                status.Text = (websiteWarning?"Public website TCP check failed; official Codex diagnostics passed on the selected route. ":selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
                     (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
                 Stage(6, "6 / 6   Checks finished - review status");
                 Write("Connection check expires in 120 seconds. No raw authentication output was logged.");
                 if (launchAfterCheck && !closing)
                 {
-                    if (DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool, guard.IsFresh(), authOk, doctorOk)) LaunchVerified();
+                    if(websiteWarning)
+                    {
+                        Write("Automatic launch withheld because the public website check failed. Review results and explicitly open the official client if appropriate.");
+                    }
+                    else if (DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool, guard.IsFresh(), authOk, doctorOk)) LaunchVerified();
                     else {status.Text=authOk?"Codex network readiness not confirmed. Review Diagnostic details.":"Local authentication not confirmed. Review Diagnostic details.";Write("Automatic launch withheld: required checks not confirmed. Review the results.");}
                 }
             }
@@ -819,6 +850,17 @@ namespace VaumisDevLauncher
         }
         internal static bool OfflineSmokeTest()
         {
+            var publicSite=new Uri("https://chatgpt.com/");
+            var tcpFailure=new HttpsProbe(0,0,7,"fixture");
+            if(!IsAdvisoryWebsiteFailure("codex","Direct",publicSite,tcpFailure)||
+                IsAdvisoryWebsiteFailure("claude","Direct",publicSite,tcpFailure)||
+                IsAdvisoryWebsiteFailure("codex","System",publicSite,tcpFailure)||
+                IsAdvisoryWebsiteFailure("codex","Manual",publicSite,tcpFailure)||
+                IsAdvisoryWebsiteFailure("codex","Direct",new Uri("https://auth.openai.com/"),tcpFailure))return false;
+            foreach(int status in new[]{403,407,429,451,503})
+                if(IsAdvisoryWebsiteFailure("codex","Direct",publicSite,new HttpsProbe(status,0,0,"fixture")))return false;
+            foreach(int exit in new[]{28,35,60})
+                if(IsAdvisoryWebsiteFailure("codex","Direct",publicSite,new HttpsProbe(0,0,exit,"fixture")))return false;
             using (Dashboard d = new Dashboard(true))
             {
                 d.PerformLayout();
@@ -984,6 +1026,7 @@ namespace VaumisDevLauncher
                 if (!guard.IsFresh()) { Invalidate("Check expired. Verify again."); return; }
                 if (MessageBox.Show(this,L("Required checks are not confirmed. Open the official CLI for manual troubleshooting only?"),L("Unconfirmed readiness"), MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
             }
+            if(verifiedWebsiteWarning&&MessageBox.Show(this,L("The public website check failed, but official Codex diagnostics passed on the selected route. Open the official client?"),L("Unconfirmed readiness"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
             LaunchVerified();
         }
         private void LaunchVerified()
