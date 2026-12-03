@@ -1190,7 +1190,51 @@ namespace VaumisDevLauncher
                 Write("["+selectedTool+"] Installed CLI path selected (publisher not verified).");
                 RouteProfile profile = await Task.Run(delegate { return RouteProfile.Select(selectedMode, manual, endpoints); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                Stage(2, "2 / 6   Check selected network route");
+                Stage(2, "2 / 6   Verify client startup");
+                // Probe outside the project. Never send a model prompt or log raw client output.
+                ProcessStartInfo psi = CliPathGuard.Create(exe, "--version", false, Environment.SystemDirectory,searchPath);
+                profile.Apply(psi);
+                ProbeResult version = await Task.Run(delegate { return DiagnosticRunner.Run(psi, 10000, own.Token); }, own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(allowRepair&&!repairAttempted&&((selectedTool=="codex"&&MissingCodexDependency(version))||(selectedTool=="claude"&&version.OutputComplete&&!version.TimedOut&&version.ExitCode!=0&&(version.Output??"").IndexOf("Missing optional dependency @anthropic-ai/claude-code-",StringComparison.Ordinal)>=0)))
+                {
+                    repairAttempted=true;
+                    string recoveredExe=await RepairNpmClient(selectedTool,exe,full,searchPath,selectedMode=="Direct",own.Token);
+                    if(recoveredExe!=null)
+                    {
+                        exe=recoveredExe;
+                        psi=CliPathGuard.Create(exe,"--version",false,Environment.SystemDirectory,searchPath);profile.Apply(psi);
+                        version=await Task.Run(delegate{return DiagnosticRunner.Run(psi,10000,own.Token);},own.Token);
+                        own.Token.ThrowIfCancellationRequested();
+                    }
+                }
+                if(version.TimedOut||version.ExitCode!=0||!version.OutputComplete)
+                {
+                    string detail=version.TimedOut?"CLI version check timed out.":!version.OutputComplete?"CLI version output incomplete.":"CLI version check failed; exit code "+version.ExitCode+".";
+                    if(version.OutputComplete&&((selectedTool=="codex"&&MissingCodexDependency(version))||(selectedTool=="claude"&&(version.Output??"").IndexOf("Missing optional dependency @anthropic-ai/claude-code-",StringComparison.Ordinal)>=0)))
+                        detail="Official npm installation incomplete: platform dependency missing. Review repair consent or official setup.";
+                    throw new InvalidOperationException(detail);
+                }
+                Write("["+selectedTool+"] CLI version command completed.");
+                // Installation and local authentication are separate evidence from network reachability.
+                Write("["+selectedTool+"] Local executable startup verified; no model request sent.");
+                Stage(3, "3 / 6   Check local authentication");
+                string authCommand = selectedTool == "codex" ? "login status" : "auth status";
+                ProcessStartInfo authInfo = CliPathGuard.Create(exe, authCommand, false, Environment.SystemDirectory,searchPath);
+                profile.Apply(authInfo);
+                ProbeResult auth = await Task.Run(delegate { return DiagnosticRunner.Run(authInfo, 15000, own.Token); }, own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                bool authOk = !auth.TimedOut && auth.OutputComplete && auth.ExitCode == 0;
+                if(selectedTool=="claude")
+                {
+                    ClaudeAuthState state=ProviderDiagnostics.ClaudeAuth(auth);
+                    authOk=state==ClaudeAuthState.Configured;
+                    Write(authOk ? "Claude reports local authentication configured; subscription, access eligibility and model readiness are not verified." :
+                        state==ClaudeAuthState.SignedOut ? "Claude reports not signed in; consult the official login instructions if eligible." :
+                        "Claude authentication status unavailable or unrecognized; no automatic launch.");
+                }
+                else Write(authOk ? "Official CLI reports local authentication configured." : "Local authentication not confirmed; consult official support if needed.");
+                Stage(4, "4 / 6   Check selected network route");
                 Write(profile.Description + " | Windows curl | TLS verification enabled");
                 bool localReady = await Task.Run(delegate { return profile.CheckLocalListener(1500, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
@@ -1226,48 +1270,6 @@ namespace VaumisDevLauncher
                         return;
                     }
                 }
-                Stage(3, "3 / 6   Verify client startup");
-                // Probe outside the project. Never send a model prompt or log raw client output.
-                ProcessStartInfo psi = CliPathGuard.Create(exe, "--version", false, Environment.SystemDirectory,searchPath);
-                profile.Apply(psi);
-                ProbeResult version = await Task.Run(delegate { return DiagnosticRunner.Run(psi, 10000, own.Token); }, own.Token);
-                own.Token.ThrowIfCancellationRequested();
-                if(allowRepair&&!repairAttempted&&((selectedTool=="codex"&&MissingCodexDependency(version))||(selectedTool=="claude"&&version.OutputComplete&&!version.TimedOut&&version.ExitCode!=0&&(version.Output??"").IndexOf("Missing optional dependency @anthropic-ai/claude-code-",StringComparison.Ordinal)>=0)))
-                {
-                    repairAttempted=true;
-                    string recoveredExe=await RepairNpmClient(selectedTool,exe,full,searchPath,selectedMode=="Direct",own.Token);
-                    if(recoveredExe!=null)
-                    {
-                        exe=recoveredExe;
-                        psi=CliPathGuard.Create(exe,"--version",false,Environment.SystemDirectory,searchPath);profile.Apply(psi);
-                        version=await Task.Run(delegate{return DiagnosticRunner.Run(psi,10000,own.Token);},own.Token);
-                        own.Token.ThrowIfCancellationRequested();
-                    }
-                }
-                if(version.TimedOut||version.ExitCode!=0||!version.OutputComplete)
-                {
-                    string detail=version.TimedOut?"CLI version check timed out.":!version.OutputComplete?"CLI version output incomplete.":"CLI version check failed; exit code "+version.ExitCode+".";
-                    if(version.OutputComplete&&((selectedTool=="codex"&&MissingCodexDependency(version))||(selectedTool=="claude"&&(version.Output??"").IndexOf("Missing optional dependency @anthropic-ai/claude-code-",StringComparison.Ordinal)>=0)))
-                        detail="Official npm installation incomplete: platform dependency missing. Review repair consent or official setup.";
-                    throw new InvalidOperationException(detail);
-                }
-                Write("["+selectedTool+"] CLI version command completed.");
-                Stage(4, "4 / 6   Check local authentication");
-                string authCommand = selectedTool == "codex" ? "login status" : "auth status";
-                ProcessStartInfo authInfo = CliPathGuard.Create(exe, authCommand, false, Environment.SystemDirectory,searchPath);
-                profile.Apply(authInfo);
-                ProbeResult auth = await Task.Run(delegate { return DiagnosticRunner.Run(authInfo, 15000, own.Token); }, own.Token);
-                own.Token.ThrowIfCancellationRequested();
-                bool authOk = !auth.TimedOut && auth.OutputComplete && auth.ExitCode == 0;
-                if(selectedTool=="claude")
-                {
-                    ClaudeAuthState state=ProviderDiagnostics.ClaudeAuth(auth);
-                    authOk=state==ClaudeAuthState.Configured;
-                    Write(authOk ? "Claude reports local authentication configured; subscription, access eligibility and model readiness are not verified." :
-                        state==ClaudeAuthState.SignedOut ? "Claude reports not signed in; consult the official login instructions if eligible." :
-                        "Claude authentication status unavailable or unrecognized; no automatic launch.");
-                }
-                else Write(authOk ? "Official CLI reports local authentication configured." : "Local authentication not confirmed; consult official support if needed.");
                 Stage(5, "5 / 6   Provider diagnostics and route recheck");
                 bool doctorOk = false;
                 if (selectedTool == "codex")
