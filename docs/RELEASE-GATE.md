@@ -2,7 +2,7 @@
 
 Current status: buildable integration preview, unsigned, on a draft PR. [Build evidence](BUILD-EVIDENCE.md).
 
-Completed at preview scope: Windows CI compilation, 226 offline assertions plus 12 isolated installation assertions and application control-state smoke test. Not a comprehensive security audit.
+Completed at preview scope: Windows CI compilation, 369 offline assertions plus 12 isolated installation assertions and application control-state smoke test. Not a comprehensive security audit.
 
 Required before stable:
 - Full scope and license/provenance review and secret scan; reconcile previous offline prototype with current implementation.
@@ -23,3 +23,5 @@ MSIX packaging proof and sanitized device-readiness report are CI-verified. Actu
 2.4.6: four-page workspace and consolidated settings, Persian RTL, German and English interface; 238 offline/install assertions passed. Actual device translation/layout review and production signing remain pending.
 
 Owner decision 2026-12-03: defer signing for unsigned preview milestone only. Production stable and executable auto-update gates unchanged. See [unsigned milestone](UNSIGNED-MILESTONE.md).
+
+2.4.9 unsigned preview handoff: verified 381 assertions, graphical installer core and 16-language smoke, manual preview metadata/availability controls. The official preview index now references the successful 2.4.9 artifact. See [handoff](HANDOFF-2.4.9.md). Freeze features and resolve actual device failures before a new build. Signing deferred for this milestone only; remaining real-device, service and independent review cases stay open.

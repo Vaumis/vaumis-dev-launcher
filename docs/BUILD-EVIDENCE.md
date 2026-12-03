@@ -100,3 +100,9 @@ Source 166237ef2dc7e8325b77dbea97a460b158678f98, [Windows CI](https://github.com
 
 ## 2026-12-03 2.4.8 preview
 Source 8fc430455baa3256cb4a2333db7d02dfc759ea5e; [Windows CI](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47149563950) passed 354 core assertions plus 12 isolated installation assertions (366 total), including 13 graphical preview installer core assertions, 16-language UI smoke, and synthetic unsigned MSIX packing. EXE SHA-256 396b14bf1bd5431c256590077966b464bfda16046b531b74a7dea64669d14b15. Artifact 15748682980 expires 2026-12-10T16:22:46Z. Actual installer dialog and live provider behavior not verified on user device.
+
+## 2026-12-03 2.4.9 unsigned preview handoff
+
+Tested source `20f32de41f78fcb6388cf0dfa87463b4f23ff622`; [Windows CI](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47150520297) completed successfully. 369 core assertions and 12 isolated installation assertions passed (381 total), including 15 preview notice checks and GUI smoke for fresh/busy/expired/cleared preview controls and all 16 locales. Offline readiness self-test, icon checks, unsigned production-signing rejection and synthetic unsigned MSIX pack/unpack passed. This is an automated test record, not a security audit or live device/provider acceptance.
+
+EXE SHA-256 `de19f2ddc0c01bb4a396562293bf18b66996e8be4e41efc842ea7873d7a157ad`. [Standalone artifact](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47150520297/artifacts/15748798950) expires 2026-12-10T16:27:53Z. Archive SHA-256 `ed7e8e4d5facce135fee48f20ccc56c8dbc3f706b447f8bfa7c5bbd082a833e1`. Synthetic MSIX proof 15748804035 is not a distribution package. The unsigned preview index is advanced to this exact verified source and artifact. No stable signed release or real signed update. Feature freeze for handoff; remaining acceptance is tracked in [handoff](HANDOFF-2.4.9.md).
