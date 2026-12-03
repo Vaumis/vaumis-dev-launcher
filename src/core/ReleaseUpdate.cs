@@ -108,11 +108,12 @@ namespace VaumisDevLauncher
 
         internal static PreviewNotice CheckPreview(RouteProfile route,CancellationToken token)
         {
-            var psi=Curl(route,"--max-time 20 --max-filesize 4096 --user-agent VAUMIS-Dev-Launcher --write-out \"\\nVAUMIS_STATUS:%{http_code}\" "+Quote(PreviewNotice.Endpoint));
+            var psi=Curl(route,"--max-time 20 --max-filesize 4096 --header \"Cache-Control: no-cache\" --user-agent VAUMIS-Dev-Launcher --write-out \"\\nVAUMIS_STATUS:%{http_code}\" "+Quote(PreviewNotice.Endpoint));
             ProbeResult r=DiagnosticRunner.Run(psi,25000,token);
-            if(r.TimedOut||!r.OutputComplete||r.ExitCode!=0)throw new InvalidOperationException("Preview metadata request failed.");
+            if(r.TimedOut||!r.OutputComplete)throw new InvalidOperationException("Update check timed out or output was incomplete.");
             const string marker="\nVAUMIS_STATUS:200";
             string output=r.Output.Trim();
+            if(r.ExitCode!=0){Match status=Regex.Match(output,@"VAUMIS_STATUS:([0-9]{3})\z");throw new InvalidOperationException("Update request failed: HTTP "+(status.Success?status.Groups[1].Value:"unknown")+", curl "+r.ExitCode+".");}
             if(!output.EndsWith(marker,StringComparison.Ordinal))throw new InvalidOperationException("Preview metadata unavailable.");
             return PreviewNotice.Parse(output.Substring(0,output.Length-marker.Length),Current,DateTime.UtcNow);
         }
