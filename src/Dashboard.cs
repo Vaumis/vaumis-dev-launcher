@@ -18,6 +18,7 @@ namespace VaumisDevLauncher
         private readonly ComboBox tool = new WorkspaceCombo(), mode = new WorkspaceCombo(), theme = new WorkspaceCombo(), language = new WorkspaceCombo();
         private readonly TextBox proxy = new TextBox(), folder = new TextBox();
         private readonly RichTextBox log = new RichTextBox();
+        private Label proxyLabel;
         private readonly Label status = new Label(), phase = new Label(), navTitle = new Label(), routeHint=new Label();
         private readonly WorkspaceProgress progress = new WorkspaceProgress();
         private readonly Button scan = new WorkspaceButton(), launch = new WorkspaceButton(), cancel = new WorkspaceButton(), browse = new WorkspaceButton(), desktop = new WorkspaceButton(), daily = new WorkspaceButton(), save = new WorkspaceButton(), forget = new WorkspaceButton();
@@ -110,7 +111,7 @@ namespace VaumisDevLauncher
             ConfigureLabel(selectedClient,"Installation not checked.");AddWide(select,selectedClient);
             AddWide(home,select);
             var routeCard=Card();AddTitle(routeCard,"Network route");AddRow(routeCard,1,"Route",mode);
-            AddRow(routeCard,2,"HTTP proxy",proxy);
+            proxyLabel=AddRow(routeCard,2,"HTTP proxy",proxy);
             routeHint.AutoSize=true;routeHint.Tag="muted";routeHint.MaximumSize=new Size(560,0);routeHint.Margin=new Padding(3,2,3,4);AddWide(routeCard,routeHint);
             var project=new TableLayoutPanel{ColumnCount=2,RowCount=1,AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0)};
             project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -119,15 +120,14 @@ namespace VaumisDevLauncher
             var connection=Card();AddTitle(connection,"Connection");
             ConfigureLabel(routeSummary,"System route");AddWide(connection,routeSummary);
             ConfigureLabel(status,"Check the selected environment to begin.");AddWide(connection,status);
-            phase.AutoSize=true;phase.Text="Ready to check";phase.Tag="muted";AddWide(connection,phase);
+            phase.AutoSize=true;phase.Margin=new Padding(3,2,3,2);phase.Text="Ready to check";phase.Tag="muted";AddWide(connection,phase);
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=8;progress.Dock=DockStyle.Fill;progress.AccessibleName="Connection check progress";AddWide(connection,progress);
             AddWide(home,connection);
             AddWide(home,Actions(daily,scan,launch,cancel));
             AddWide(home,autoRepair);
             AddWide(home,routeCard);
             var connectionLink=new WorkspaceButton{Text="Diagnostic details"};connectionLink.Click+=delegate{ShowPage("Connection");};
-            var toolsLink=new WorkspaceButton{Text="Clients"};toolsLink.Click+=delegate{ShowPage("Clients");};
-            AddWide(home,Actions(connectionLink,toolsLink));
+            AddWide(home,Actions(connectionLink));
             var routes=NewPage("Connection","Connection","");
             var details=Card();AddTitle(details,"Diagnostic details");
             log.Multiline=true;log.ReadOnly=true;log.ScrollBars=RichTextBoxScrollBars.Vertical;log.Height=280;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
@@ -278,11 +278,11 @@ namespace VaumisDevLauncher
             return c;
         }
         private static void ConfigureLabel(Label label,string value)
-        { label.Text=value;label.AutoSize=true;label.MaximumSize=new Size(490,0);label.Margin=new Padding(3,6,3,9); }
+        { label.Text=value;label.AutoSize=true;label.MaximumSize=new Size(620,0);label.Margin=new Padding(3,3,3,5); }
         private static void AddWide(TableLayoutPanel panel,Control control)
         { int row=panel.RowCount++;panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.Controls.Add(control,0,row);panel.SetColumnSpan(control,2);if(control is TableLayoutPanel||control is FlowLayoutPanel)control.Dock=DockStyle.Top; }
         private static void AddTitle(TableLayoutPanel panel,string value)
-        { AddWide(panel,new Label{Text=value,AutoSize=true,Font=new Font("Segoe UI Semibold",12F),Margin=new Padding(3,0,3,8)}); }
+        { AddWide(panel,new Label{Text=value,AutoSize=true,Font=new Font("Segoe UI Semibold",12F),Margin=new Padding(3,0,3,4)}); }
         private static FlowLayoutPanel Actions(params Button[] buttons)
         {
             var p=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,WrapContents=true,Margin=new Padding(0,6,0,4)};
@@ -291,7 +291,7 @@ namespace VaumisDevLauncher
         }
         private TableLayoutPanel NewPage(string name,string title,string description)
         {
-            var panel=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(18,14,18,8)};
+            var panel=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(18,16,18,8)};
             var grid=new TableLayoutPanel{ColumnCount=2,RowCount=0,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             var titleLabel=new Label{Text=title,AutoSize=true,Font=new Font("Segoe UI Semibold",21F),Margin=new Padding(0,0,0,6)};
@@ -358,6 +358,8 @@ namespace VaumisDevLauncher
         private void RenderRouteInput()
         {
             bool valid=ValidRouteInput(mode.Text,proxy.Text);
+            bool manual=mode.Text=="Manual";
+            if(proxyLabel!=null){proxyLabel.Visible=manual;proxy.Visible=manual;}
             string guidance=mode.Text=="Manual"?(valid?"Manual HTTP proxy selected.":"Enter a valid HTTP proxy address (host and port), or choose another authorized route."):mode.Text=="Direct"?"Direct: uses the existing OS-managed connection.":"System: requires a configured system HTTP proxy.";
             if(active==null&&!updating){scan.Enabled=daily.Enabled=valid;}
             routeHint.Text=guidance;
@@ -392,7 +394,7 @@ namespace VaumisDevLauncher
             previewDetails.Text=previewNotice!=null&&PreviewFresh()?"SHA-256: "+previewNotice.Digest:"Unsigned preview: manual download only. Automatic installation is disabled.";
             desktop.Enabled=DesktopAvailable();
             autoUpdates.Enabled=standalone;
-            autoRepair.Enabled=active==null&&!updating;
+            autoRepair.Enabled=active==null&&!updating&&tool.Text=="Codex CLI";
             installPreview.Enabled=standalone&&active==null&&!updating;
         }
         private void ResetUpdate()
@@ -515,7 +517,7 @@ namespace VaumisDevLauncher
         private async void CheckUpdates()
         {
             if(closing||updateCheck!=null||updating||packageChannel!=PackageChannel.Standalone)return;
-            if(!ValidRouteInput(mode.Text,proxy.Text)){updateFailure="Configure the selected route before checking updates.";RenderUpdate();return;}
+            if(!ValidRouteInput(mode.Text,proxy.Text)){nextAutomaticCheck=DateTime.MaxValue;updateFailure="Configure the selected route before checking updates.";RenderUpdate();return;}
             updates.Checking();previewNotice=null;updateFailure="";previewSummary="Checking the official release channel...";nextAutomaticCheck=DateTime.MaxValue;
             int generation=++updateGeneration;
             var own=new CancellationTokenSource();updateCheck=own;RenderUpdate();
@@ -652,11 +654,12 @@ namespace VaumisDevLauncher
             try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); LauncherPreferences.Forget(AppearancePreferences.DefaultPath()); LauncherPreferences.Forget(RepairConsentPath());autoRepair.Checked=false; Write("Saved preferences deleted; current form remains unchanged."); MessageBox.Show(this,L("Preferences deleted."),L("Settings")); }
             catch (Exception) { MessageBox.Show(this,L("Could not delete preferences."),L("Settings")); }
         }
-        private static void AddRow(TableLayoutPanel grid, int row, string label, Control control)
+        private static Label AddRow(TableLayoutPanel grid, int row, string label, Control control)
         {
             if(grid.RowCount<=row){grid.RowCount=row+1;grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));}
-            grid.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
-            control.Dock = DockStyle.Fill; control.Margin = new Padding(3,5,3,5); grid.Controls.Add(control, 1, row);
+            var caption=new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left };
+            grid.Controls.Add(caption,0,row);
+            control.Dock = DockStyle.Fill; control.Margin = new Padding(3,3,3,3); grid.Controls.Add(control, 1, row);return caption;
         }
         private void ApplyTheme(Control control, bool dark)
         {
@@ -1203,7 +1206,7 @@ namespace VaumisDevLauncher
                 if (!guard.IsFresh()) { Invalidate("Network changed. Verify again."); return; }
                 DiagnosticRunner.StartInteractive(psi);
                 status.Text = "CLI process started. Actual account and model status are shown by the official client.";
-                Write("CLI start requested; existing sessions not modified.");
+                Write("CLI start requested; existing sessions not modified. The new console may have its own Windows taskbar icon.");
             }
             catch { Invalidate("CLI could not be started. Verify again."); }
         }
