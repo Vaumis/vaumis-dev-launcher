@@ -16,12 +16,26 @@ internal static class DiagnosticRunnerTests
     {
         if (args.Length != 0)
         {
+            if (args[0] == "--instant") { Console.WriteLine("INSTANT"); return 0; }
             Thread.Sleep(250);
             if (args[0] == "--ok") { Console.WriteLine("SYNTHETIC OUT"); Console.Error.WriteLine("SYNTHETIC ERR"); return 0; }
             if (args[0] == "--wait") { Thread.Sleep(15000); return 0; }
+            if (args[0] == "--child") { using (Process child = Process.Start(Child("--wait"))) { Console.WriteLine(child.Id); Console.Out.Flush(); } return 0; }
+            if (args[0] == "--long-line") { Console.Write(new string('x', 100000)); return 0; }
             if (args[0] == "--large") { for (int i=0;i<30;i++) Console.WriteLine(new string('x', 1500)); return 0; }
             return 7;
         }
+        ProbeResult instant = DiagnosticRunner.Run(Child("--instant"), 5000, CancellationToken.None);
+        Check(instant.ExitCode == 0 && instant.OutputComplete && instant.Output.Contains("INSTANT"), "immediate exit captured");
+        ProbeResult tree = DiagnosticRunner.Run(Child("--child"), 5000, CancellationToken.None);
+        int descendant;
+        Check(tree.ExitCode == 0 && Int32.TryParse(tree.Output.Trim(), out descendant), "descendant pid captured");
+        descendant = Int32.Parse(tree.Output.Trim());
+        bool ended = false;
+        try { using (Process p = Process.GetProcessById(descendant)) ended = p.WaitForExit(3000); } catch (ArgumentException) { ended = true; }
+        Check(ended, "owned descendant terminated after parent exits");
+        ProbeResult longLine = DiagnosticRunner.Run(Child("--long-line"), 5000, CancellationToken.None);
+        Check(!longLine.OutputComplete && longLine.Output.Length <= 24000, "unbounded line capped");
         ProbeResult ok = DiagnosticRunner.Run(Child("--ok"), 5000, CancellationToken.None);
         Check(ok.ExitCode == 0 && !ok.TimedOut, "real process exit");
         Check(ok.OutputComplete && ok.Output.Contains("SYNTHETIC OUT") && ok.Output.Contains("SYNTHETIC ERR"), "both output streams drained");
