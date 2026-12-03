@@ -34,13 +34,14 @@ foreach ($pair in $tests) {
     } finally { Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue }
 }
 $icon = Join-Path (Get-Location).Path 'obj\launcher.ico'
-python scripts/build_icon.py $icon
+$brand = Join-Path (Get-Location).Path 'obj\WorkspaceBrand.g.cs'
+python scripts/build_icon.py $icon $brand
 if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed' }
 $exe = Join-Path $dist 'VAUMIS-Dev-Launcher.exe'
 $temp = Join-Path $dist ('build-' + [guid]::NewGuid().ToString('N') + '.exe')
 try {
     $ui = (Resolve-Path 'src\Dashboard.cs').Path
-    & $csc /nologo /target:winexe /platform:anycpu /warnaserror+ /optimize+ /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "/win32icon:$icon" "/resource:$icon,VAUMIS.Launcher.ico" "/out:$temp" $ui (Resolve-Path 'src\WorkspaceControls.cs').Path (Resolve-Path 'src\AssemblyInfo.cs').Path @core
+    & $csc /nologo /target:winexe /platform:anycpu /warnaserror+ /optimize+ /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "/win32icon:$icon" "/resource:$icon,VAUMIS.Launcher.ico" "/out:$temp" $ui $brand (Resolve-Path 'src\WorkspaceControls.cs').Path (Resolve-Path 'src\AssemblyInfo.cs').Path @core
     if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed' }
     $p = Start-Process -FilePath $temp -ArgumentList '--self-test' -PassThru
     if (!$p.WaitForExit(60000)) { $p.Kill(); if (Test-Path -LiteralPath "$temp.self-test.log") { Get-Content -LiteralPath "$temp.self-test.log" }; throw 'Self-test timed out' }
