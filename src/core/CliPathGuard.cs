@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Collections.Generic;
+using Microsoft.Win32;
 
 namespace VaumisDevLauncher
 {
@@ -49,15 +50,20 @@ namespace VaumisDevLauncher
             }
             return String.Join(";",result);
         }
-        private static string ReadPath(EnvironmentVariableTarget target)
+        private static string ReadPath(RegistryKey hive,string subkey)
         {
-            try{return Environment.GetEnvironmentVariable("PATH",target);}
+            try
+            {
+                using(var key=hive.OpenSubKey(subkey,false))
+                    return key==null?null:key.GetValue("Path") as string;
+            }
             catch(System.Security.SecurityException){return null;}
             catch(UnauthorizedAccessException){return null;}
+            catch(IOException){return null;}
         }
         internal static string CurrentSearchPath(string process,string project)
         {
-            return MergePaths(process,ReadPath(EnvironmentVariableTarget.Machine),ReadPath(EnvironmentVariableTarget.User),
+            return MergePaths(process,ReadPath(Registry.LocalMachine,@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),ReadPath(Registry.CurrentUser,@"Environment"),
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),project);
         }
 
