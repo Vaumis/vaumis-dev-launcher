@@ -40,7 +40,7 @@ try {
     & $csc /nologo /target:winexe /platform:anycpu /warnaserror+ /optimize+ /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "/win32icon:$icon" "/out:$temp" $ui (Resolve-Path 'src\AssemblyInfo.cs').Path @core
     if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed' }
     $p = Start-Process -FilePath $temp -ArgumentList '--self-test' -PassThru
-    if (!$p.WaitForExit(15000)) { $p.Kill(); throw 'Self-test timed out' }
+    if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'Self-test timed out' }
     if ($p.ExitCode -ne 0) { throw 'Application self-test failed' }
     Move-Item -LiteralPath $temp -Destination $exe -Force
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)

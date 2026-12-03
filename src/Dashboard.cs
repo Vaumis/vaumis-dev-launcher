@@ -189,12 +189,18 @@ namespace VaumisDevLauncher
             }
             foreach(Control child in control.Controls)RegisterText(child);
         }
+        private static void SuspendTree(Control root,List<Control> nodes)
+        {
+            root.SuspendLayout();nodes.Add(root);
+            foreach(Control child in root.Controls)SuspendTree(child,nodes);
+        }
         private void SetLanguage(string code)
         {
             if(!UiLanguage.Supported(code))return;
             uiLanguage=code;
             bool rtl=UiLanguage.IsRtl(code);
-            SuspendLayout();
+            var suspended=new List<Control>();
+            SuspendTree(this,suspended);
             translating=true;
             try
             {
@@ -206,8 +212,14 @@ namespace VaumisDevLauncher
                 foreach(var control in new Control[]{folder,proxy,log,tool,mode,theme,language})control.RightToLeft=RightToLeft.No;
                 tool.Invalidate();mode.Invalidate();theme.Invalidate();
             }
-            finally{translating=false;ResumeLayout(true);}
-            RefreshClients();RenderUpdate();
+            finally
+            {
+                translating=false;
+                for(int i=suspended.Count-1;i>=0;i--)suspended[i].ResumeLayout(false);
+            }
+            // Perform one layout pass rather than recomputing nested grids for each label.
+            foreach(Control node in suspended)node.PerformLayout();
+            RenderUpdate();
         }
         private static TableLayoutPanel Card()
         {
@@ -262,7 +274,9 @@ namespace VaumisDevLauncher
                     else
                         claudeCard.Text="Installed • "+auth+" • HTTPS checks passed • Model access not tested";
                 }
-                selectedClient.Text=tool.Text=="Codex CLI"?codexCard.Text:claudeCard.Text;
+                Control current=tool.Text=="Codex CLI"?codexCard:claudeCard;
+                string canonical;
+                selectedClient.Text=sourceText.TryGetValue(current,out canonical)?canonical:current.Text;
             }
             catch(Exception){codexCard.Text=claudeCard.Text=selectedClient.Text="Local inventory unavailable.";}
         }

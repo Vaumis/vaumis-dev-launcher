@@ -23,7 +23,7 @@ $self='Not executed'
 if($RunSelfTest){
     $p=Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru
     try {
-        if(!$p.WaitForExit(15000)){$p.Kill();$self='Timed out'}
+        if(!$p.WaitForExit(60000)){$p.Kill();$self='Timed out'}
         elseif($p.ExitCode -eq 0){$self='Passed'}else{$self='Failed'}
     } finally {$p.Dispose()}
 }

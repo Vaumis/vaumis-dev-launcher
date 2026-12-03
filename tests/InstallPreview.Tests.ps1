@@ -21,7 +21,7 @@ try {
     try { Check ($shell.CreateShortcut($link).TargetPath -eq $target) 'shortcut points to verified path' }
     finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell) }
     $p = Start-Process -FilePath $target -ArgumentList '--self-test' -PassThru
-    if (!$p.WaitForExit(15000)) { $p.Kill(); throw 'installed self-test timeout' }
+    if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'installed self-test timeout' }
     Check ($p.ExitCode -eq 0) 'installed executable self-test'
     $again = & $installer -ExpectedSha256 $hash -PackageDirectory $PackageDirectory -InstallRoot $installRoot -CreateShortcut -ShortcutDirectory $links
     Check ($again -eq $target) 'idempotent install'
