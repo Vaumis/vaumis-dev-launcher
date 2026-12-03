@@ -109,3 +109,6 @@ EXE SHA-256 `de19f2ddc0c01bb4a396562293bf18b66996e8be4e41efc842ea7873d7a157ad`. 
 
 ## 2.4.10 — 2026-12-03
 Source bbdfe73786d28294e371946b112832ffa1740871; [CI](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47154761128) completed successfully (375 core + 12 install assertions = 387). CLI path workflow separately passed 28 assertions. EXE SHA-256 7f0e0ddfb334bd50727a9a75ffdf1ce2cc40ca548ab21e1ccd89214024a94a73; artifact 15748968541, expires 2026-12-10T16:48:51Z. The earlier preview index was stale (2.4.9); corrected to 2.4.10. Real-device retest pending.
+
+## 2.4.11 preview
+Source 35b113666898fb2ea40bcefb9e3e998b9849a8f5; Windows CI 47155858323 successful, 375 core + 12 installation assertions. EXE SHA-256 89fe6f9f43f7da378b92acea45aa93b7102b12c508618cea8d14828cb7aaf805; artifact 15751447237 expires 2026-12-10T16:55:42Z. Settings sections and notification smoke passed. Actual device update and visual acceptance pending.
