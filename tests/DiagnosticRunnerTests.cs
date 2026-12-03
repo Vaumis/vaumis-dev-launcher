@@ -57,6 +57,24 @@ internal static class DiagnosticRunnerTests
         report.ExitCode = 1; Check(!ProviderDiagnostics.CodexNetworkConfirmed(report), "failed exit");
         report.ExitCode = 0; report.OutputComplete = false; Check(!ProviderDiagnostics.CodexNetworkConfirmed(report), "incomplete output");
         report.OutputComplete = true; report.Output = "websocket failed\nreachability active provider endpoints are reachable over HTTP"; Check(!ProviderDiagnostics.CodexNetworkConfirmed(report), "missing handshake");
+        var ca=new ProbeResult { ExitCode=0, OutputComplete=true, Output="{\"authMethod\":\"claude.ai\",\"email\":\"synthetic@example.invalid\"}" };
+        Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Configured,"Claude structured local auth");
+        foreach(string method in new[]{"oauth_token","api_key","api_key_helper","third_party"})
+        {
+            ca.Output="{\"authMethod\":\""+method+"\"}";
+            Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Configured,"documented auth method");
+        }
+        ca.ExitCode=1;ca.Output="{\"authMethod\":\"none\"}";
+        Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.SignedOut,"explicit signed out");
+        ca.ExitCode=0;
+        Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Unknown,"inconsistent exit");
+        ca.Output="";Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Unknown,"empty success rejected");
+        ca.Output="{broken";Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Unknown,"malformed JSON rejected");
+        ca.Output="{\"authMethod\":\"unknown\"}";Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Unknown,"unknown auth method");
+        ca.Output="{\"authMethod\":\"claude.ai\"}";ca.OutputComplete=false;
+        Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Unknown,"incomplete auth response rejected");
+        ca.OutputComplete=true;ca.TimedOut=true;
+        Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Unknown,"timeout rejected");
         Console.WriteLine("PASS: " + count + " diagnostic-runner assertions");
         return 0;
     }

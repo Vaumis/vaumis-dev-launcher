@@ -27,7 +27,7 @@ namespace VaumisDevLauncher
         private volatile bool closing;
         private bool verifiedAuth, verifiedDoctor;
         private bool updating;
-        private readonly Button updateButton = new Button();
+        private readonly Button updateButton = new Button(), setupHelp = new Button();
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline)
         {
@@ -54,6 +54,15 @@ namespace VaumisDevLauncher
             updateButton.AccessibleName = "Check for stable product updates";
             updateButton.Click += delegate { CheckUpdates(); };
             nav.Controls.Add(updateButton);
+            setupHelp.Text = "Client setup guide"; setupHelp.AutoSize = true;
+            setupHelp.AccessibleName = "Open official installation documentation for selected client";
+            setupHelp.Click += delegate
+            {
+                string address=tool.Text=="Claude Code"?"https://code.claude.com/docs/en/setup":"https://developers.openai.com/codex/cli/";
+                try { Process.Start(new ProcessStartInfo(address){UseShellExecute=true}); }
+                catch(Exception) { Write("Could not open official setup documentation."); }
+            };
+            nav.Controls.Add(setupHelp);
             nav.Controls.Add(new Label { Text = ReleaseUpdate.Current.ToString(3) + " Preview", AutoSize = true, Margin = new Padding(3,16,3,3) });
             shell.Controls.Add(nav, 0, 0);
             var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 2, RowCount = 11 };
@@ -294,7 +303,7 @@ namespace VaumisDevLauncher
                 {
                     status.Text = "Client installation not found; no network check was performed.";
                     Stage(0, "Client discovery failed");
-                    Write(selectedTool=="claude" ? "Claude CLI not found in current PATH or the documented native user bin. Consult official Claude Code setup in a supported region." : "Codex CLI not found in current PATH. Consult official client setup.");
+                    Write(selectedTool=="claude" ? "Claude CLI not found in current PATH or the documented native user bin. Use Client setup guide to review the official installation instructions." : "Codex CLI not found in current PATH. Consult official client setup.");
                     return;
                 }
                 Write("Installed CLI path selected (publisher not verified).");
@@ -334,9 +343,13 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 bool authOk = !auth.TimedOut && auth.OutputComplete && auth.ExitCode == 0;
                 if(selectedTool=="claude")
+                {
+                    ClaudeAuthState state=ProviderDiagnostics.ClaudeAuth(auth);
+                    authOk=state==ClaudeAuthState.Configured;
                     Write(authOk ? "Claude reports local authentication configured; subscription, access eligibility and model readiness are not verified." :
-                        !auth.TimedOut && auth.OutputComplete && auth.ExitCode==1 ? "Claude reports not signed in; consult the official login instructions if eligible." :
-                        "Claude authentication status unavailable.");
+                        state==ClaudeAuthState.SignedOut ? "Claude reports not signed in; consult the official login instructions if eligible." :
+                        "Claude authentication status unavailable or unrecognized; no automatic launch.");
+                }
                 else Write(authOk ? "Official CLI reports local authentication configured." : "Local authentication not confirmed; consult official support if needed.");
                 Stage(5, "5 / 6   Provider diagnostics and route recheck");
                 bool doctorOk = false;

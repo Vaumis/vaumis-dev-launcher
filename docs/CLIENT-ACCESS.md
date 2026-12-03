@@ -9,3 +9,5 @@ Use the official clients only where authorized, and respect applicable provider 
 - https://www.anthropic.com/legal/supported-regions
 
 For users without access to a hosted service, a future independent local-model workspace may offer offline development without connecting to restricted providers. This is a separate potential feature, not currently implemented.
+
+2.4.2 preview: official client setup links are available from the UI; the launcher never runs an installer. Claude auth status is parsed conservatively using documented JSON authMethod values and exit codes. Missing, invalid, timed-out, truncated, contradictory or unknown status does not authorize a one-click launch. Raw account fields are not shown or persisted by the launcher. No real Claude installation or authenticated service test has been performed. The official command is documented at https://code.claude.com/docs/en/cli-reference .
