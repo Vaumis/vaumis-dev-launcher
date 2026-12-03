@@ -94,7 +94,7 @@ namespace VaumisDevLauncher
             foreach(string name in new[]{"Home","Connection","Clients","Settings"})
             {
                 string pageName=name;
-                var b=new WorkspaceButton{Text=name,Size=new Size(148,40),TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(10,0,0,0),Tag="nav",Margin=new Padding(2,2,2,2)};
+                var b=new WorkspaceButton{Text=name,Glyph=name,Size=new Size(156,42),TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(10,0,0,0),Tag="nav",Margin=new Padding(2,2,2,2)};
                 b.Click+=delegate{ShowPage(pageName);};
                 navigation.Add(name,b);nav.Controls.Add(b);
             }
@@ -111,29 +111,30 @@ namespace VaumisDevLauncher
             scan.Text="Check environment";daily.Text="Check & launch";launch.Text="Open selected client";
             desktop.Text="Open Codex Desktop";cancel.Text="Cancel";
             scan.Tag="secondary";launch.Tag="secondary";daily.Tag="primary";
+            ((WorkspaceButton)daily).Glyph="Launch";((WorkspaceButton)scan).Glyph="Check";
             save.Text="Save preferences";forget.Text="Forget preferences";
             browse.Text="Browse";browse.AutoSize=true;browse.MinimumSize=new Size(122,0);browse.Padding=new Padding(8,2,8,2);
             var home=NewPage("Home","Your development workspace","");
             var select=Card();AddTitle(select,"Active client");AddRow(select,1,"Client",tool);
             ConfigureLabel(selectedClient,"Installation not checked.");selectedClient.Tag="muted";AddWide(select,selectedClient);
-            AddWide(home,select);
-            var routeCard=Card();AddTitle(routeCard,"Network route");AddRow(routeCard,1,"Route",mode);
-            proxyLabel=AddRow(routeCard,2,"HTTP proxy",proxy);
+            var routeCard=select;
+            AddRow(routeCard,routeCard.RowCount,"Route",mode);
+            proxyLabel=AddRow(routeCard,routeCard.RowCount,"HTTP proxy",proxy);
             routeHint.AutoSize=true;routeHint.Tag="muted";routeHint.MaximumSize=new Size(620,0);routeHint.Margin=new Padding(3,2,3,4);AddWide(routeCard,routeHint);
             var project=new TableLayoutPanel{ColumnCount=2,RowCount=1,AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0)};
             project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             folder.Dock=DockStyle.Fill;project.Controls.Add(folder,0,0);project.Controls.Add(browse,1,0);
-            AddRow(routeCard,4,"Project",project);
+            AddRow(routeCard,routeCard.RowCount,"Project",project);
+            AddWide(home,select);
             var connection=Card();AddTitle(connection,"Connection");
             ConfigureLabel(routeSummary,"System route");AddWide(connection,routeSummary);
-            ConfigureLabel(status,"Check the selected environment to begin.");AddWide(connection,status);
+            ConfigureLabel(status,"Check the selected environment to begin.");status.Font=new Font("Segoe UI Semibold",11F);AddWide(connection,status);
             phase.AutoSize=true;phase.Margin=new Padding(3,2,3,2);phase.Text="Ready to check";phase.Tag="muted";AddWide(connection,phase);
-            progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=8;progress.Dock=DockStyle.Fill;progress.AccessibleName="Connection check progress";AddWide(connection,progress);
-            ConfigureLabel(sessionStatus,"No session started by this launcher.");AddWide(connection,sessionStatus);
+            progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=6;progress.MinimumSize=new Size(0,6);progress.Dock=DockStyle.Top;progress.AccessibleName="Connection check progress";AddWide(connection,progress);
+            ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";AddWide(connection,sessionStatus);
+            AddWide(connection,Actions(daily,scan,launch,cancel));
             AddWide(home,connection);
-            AddWide(home,Actions(daily,scan,launch,cancel));
             AddWide(home,autoRepair);AddWide(home,autoRepairClaude);
-            AddWide(home,routeCard);
             var connectionLink=new WorkspaceButton{Text="Diagnostic details"};connectionLink.Click+=delegate{ShowPage("Connection");};
             AddWide(home,Actions(connectionLink));
             var routes=NewPage("Connection","Connection","");
@@ -288,7 +289,7 @@ namespace VaumisDevLauncher
         }
         private static TableLayoutPanel Card()
         {
-            var c=new TableLayoutPanel{ColumnCount=2,RowCount=0,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,Padding=new Padding(10),Margin=new Padding(0,0,0,8),Tag="card"};
+            var c=new WorkspaceCard{ColumnCount=2,RowCount=0,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,Padding=new Padding(14,12,14,12),Margin=new Padding(0,0,0,12),Tag="card"};
             c.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));c.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             return c;
         }
@@ -309,7 +310,7 @@ namespace VaumisDevLauncher
             var panel=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(18,16,18,8)};
             var grid=new TableLayoutPanel{ColumnCount=2,RowCount=0,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-            var titleLabel=new Label{Text=title,AutoSize=true,Font=new Font("Segoe UI Semibold",21F),Margin=new Padding(0,0,0,6)};
+            var titleLabel=new Label{Text=title,AutoSize=true,Font=new Font("Segoe UI Semibold",21F),Margin=new Padding(0,0,0,12)};
             var sub=new Label{Tag="muted"};ConfigureLabel(sub,description);sub.Margin=new Padding(0,0,0,12);
             AddWide(grid,titleLabel);if(!String.IsNullOrEmpty(description))AddWide(grid,sub);panel.Controls.Add(grid);pageHost.Controls.Add(panel);panel.Visible=false;pages.Add(name,panel);return grid;
         }
@@ -701,7 +702,7 @@ namespace VaumisDevLauncher
             control.BackColor = control is TextBoxBase || control is ComboBox || control is Button || Object.Equals(control.Tag, "sidebar") || Object.Equals(control.Tag,"card") ? surface : bg;
             control.ForeColor = fg;
             if(control is TextBoxBase)((TextBoxBase)control).BorderStyle=SystemInformation.HighContrast?BorderStyle.Fixed3D:BorderStyle.FixedSingle;
-            if(control is WorkspaceProgress){control.BackColor=surface;control.ForeColor=dark?Color.FromArgb(44,151,157):Color.FromArgb(17,109,117);control.Invalidate();}
+            if(control is WorkspaceProgress){control.BackColor=SystemInformation.HighContrast?SystemColors.ControlDark:dark?Color.FromArgb(62,67,74):Color.FromArgb(205,199,189);control.ForeColor=dark?Color.FromArgb(44,151,157):Color.FromArgb(17,109,117);control.Invalidate();}
             if(control is FlowLayoutPanel&&control.Parent!=null&&Object.Equals(control.Parent.Tag,"card"))control.BackColor=surface;
             if(control is Label)
             {
@@ -726,12 +727,13 @@ namespace VaumisDevLauncher
                 if(!SystemInformation.HighContrast)
                 {
                     if(Object.Equals(button.Tag,"primary"))
-                    {button.BackColor=dark?Color.FromArgb(27,118,125):Color.FromArgb(17,109,117);button.ForeColor=Color.White;button.FlatAppearance.BorderColor=button.BackColor;}
+                    {button.BackColor=dark?Color.FromArgb(17,110,116):Color.FromArgb(17,109,117);button.ForeColor=Color.White;button.FlatAppearance.BorderColor=button.BackColor;}
                     if(Object.Equals(button.Tag,"nav")||Object.Equals(button.Tag,"nav-active"))
                     {button.FlatAppearance.BorderSize=0;button.BackColor=Object.Equals(button.Tag,"nav-active")?(dark?Color.FromArgb(48,65,69):Color.FromArgb(207,226,222)):surface;}
                 }
             }
             if(control is WorkspaceButton)((WorkspaceButton)control).Dark=dark;
+            if(control is WorkspaceCard)((WorkspaceCard)control).Dark=dark;
             if(control is WorkspaceCombo)((WorkspaceCombo)control).Dark=dark;
             control.Invalidate();
             foreach (Control child in control.Controls) ApplyTheme(child, dark);
