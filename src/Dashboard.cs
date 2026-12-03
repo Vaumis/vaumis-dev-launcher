@@ -142,7 +142,7 @@ namespace VaumisDevLauncher
             var homeLink=new WorkspaceButton{Text="Home"};homeLink.Click+=delegate{ShowPage("Home");};
             var copyReport=new WorkspaceButton{Text="Copy diagnostic report"};
             copyReport.Click+=delegate{try{if(log.TextLength>0){Clipboard.SetText(log.Text);copyReport.Text="Report copied";}}catch(System.Runtime.InteropServices.ExternalException){copyReport.Text="Copy unavailable";}};
-            log.TextChanged+=delegate{copyReport.Enabled=log.TextLength>0;copyReport.Text="Copy diagnostic report";};copyReport.Enabled=false;
+            log.TextChanged+=delegate{copyReport.Enabled=log.TextLength>0;if(sourceText.ContainsKey(copyReport)&&sourceText[copyReport]!="Copy diagnostic report")copyReport.Text="Copy diagnostic report";};copyReport.Enabled=false;
             AddWide(details,Actions(copyReport,homeLink));AddWide(routes,details);
 
             var clients=NewPage("Clients","Development clients","Local installation is separate from sign-in and service access.");
@@ -265,7 +265,7 @@ namespace VaumisDevLauncher
             translating=true;
             try
             {
-                foreach(var entry in sourceText)entry.Key.Text=L(entry.Value);
+                foreach(var entry in sourceText){string translated=L(entry.Value);if(entry.Key.Text!=translated)entry.Key.Text=translated;}
                 // The fixed navigation rail remains on the left. Page content is RTL.
                 pageHost.RightToLeft=rtl?RightToLeft.Yes:RightToLeft.No;
                 foreach(var page in pages.Values)page.RightToLeft=rtl?RightToLeft.Yes:RightToLeft.No;
@@ -279,7 +279,9 @@ namespace VaumisDevLauncher
                 for(int i=suspended.Count-1;i>=0;i--)suspended[i].ResumeLayout(false);
             }
             // Perform one layout pass rather than recomputing nested grids for each label.
-            foreach(Control node in suspended)node.PerformLayout();
+            // Layout visible root once; nested AutoSize containers are laid out by their parents.
+            PerformLayout();
+            if(pages.ContainsKey(currentPage))pages[currentPage].PerformLayout();
             RenderUpdate();
         }
         private static TableLayoutPanel Card()
@@ -374,7 +376,8 @@ namespace VaumisDevLauncher
             if(proxyLabel!=null){proxyLabel.Visible=manual;proxy.Visible=manual;}
             string guidance=mode.Text=="Manual"?(valid?"Manual HTTP proxy selected.":"Enter a valid HTTP proxy address (host and port), or choose another authorized route."):mode.Text=="Direct"?"Direct: uses the existing OS-managed connection.":"System: requires a configured system HTTP proxy.";
             if(active==null&&!updating){scan.Enabled=daily.Enabled=valid;}
-            routeHint.Text=guidance;
+            string previousGuidance;
+            if(!sourceText.TryGetValue(routeHint,out previousGuidance)||previousGuidance!=guidance)routeHint.Text=guidance;
             routeHint.Visible=manual||!valid;
             if(!valid&&active==null&&!updating)status.Text=guidance;
         }
@@ -742,7 +745,22 @@ namespace VaumisDevLauncher
             guard.Invalidate();
             try { if (!closing && IsHandleCreated) BeginInvoke(new Action(delegate { Invalidate("Network or power state changed. Recheck."); Write("Windows reported a network or power change. Existing sessions were not stopped."); ResetUpdate(); })); } catch (InvalidOperationException) { }
         }
-        private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); log.SelectionStart=log.TextLength;log.ScrollToCaret(); }
+        private void Write(string line)
+        {
+            // Bounded in-memory diagnostic history; retain recent interruption evidence.
+            if(closing||IsDisposed)return;
+            if(line==null)return;
+            if(line.Length>2048)line=line.Substring(0,2048);
+            if(log.TextLength>48000)
+            {
+                string old=log.Text;
+                int cut=old.IndexOf('\n',old.Length-24000);
+                log.Select(0,cut>=0?cut+1:old.Length-24000);
+                log.SelectedText="";
+            }
+            log.AppendText(DateTime.Now.ToString("HH:mm:ss")+"  "+line+Environment.NewLine);
+            log.SelectionStart=log.TextLength;log.ScrollToCaret();
+        }
         private void Invalidate(string reason,bool cancelOperation=true)
         {
             guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedAuth = verifiedDoctor = verifiedWebsiteWarning = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
@@ -874,7 +892,7 @@ namespace VaumisDevLauncher
         {
             if (active != null || updating) return;
             if(!ValidRouteInput(mode.Text,proxy.Text)){RenderRouteInput();return;}
-            Invalidate("Checking configured route..."); log.Clear();
+            Invalidate("Checking configured route..."); Write("Starting a new readiness check.");
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
             bool allowRepair=autoRepair.Checked&&selectedTool=="codex",repairAttempted=false;
