@@ -1424,7 +1424,28 @@ namespace VaumisDevLauncher
                     own.Token.ThrowIfCancellationRequested();
                     string diagnostic=ProviderDiagnostics.CodexJsonSummary(doctor,out doctorOk);
                     WriteActivity("[codex] Doctor: "+diagnostic);
-                    if(!doctorOk){WriteActivity("[codex] "+ProviderDiagnostics.CodexFailureEvidence(doctor));WriteActivity("[codex] Readiness unconfirmed. Review official network diagnostics; no account or route change attempted.");}
+                    if(!doctorOk)
+                    {
+                        string evidence=ProviderDiagnostics.CodexFailureEvidence(doctor);
+                        WriteActivity("[codex] "+evidence);
+                        // Only retry a diagnosed transient failure, never an access denial,
+                        // authentication failure or unknown report, and never switch routes.
+                        if(ProviderDiagnostics.CodexTransientRetryEligible(doctor))
+                        {
+                            WriteActivity("[codex] Temporary transport failure; one bounded retry on the unchanged route.");
+                            await Task.Delay(1500,own.Token);
+                            RouteProfile retryRoute=await Task.Run(delegate{return RouteProfile.Select(selectedMode,manual,endpoints);},own.Token);
+                            own.Token.ThrowIfCancellationRequested();
+                            if(!profile.SameRoute(retryRoute))throw new InvalidOperationException("Configured route changed. Verify again.");
+                            ProcessStartInfo retryInfo=CliPathGuard.Create(exe,"doctor --network-only --json",false,Environment.SystemDirectory,searchPath);
+                            profile.Apply(retryInfo);
+                            doctor=await Task.Run(delegate{return DiagnosticRunner.Run(retryInfo,65000,own.Token);},own.Token);
+                            own.Token.ThrowIfCancellationRequested();
+                            WriteActivity("[codex] Doctor recheck: "+ProviderDiagnostics.CodexJsonSummary(doctor,out doctorOk));
+                            if(!doctorOk)WriteActivity("[codex] "+ProviderDiagnostics.CodexFailureEvidence(doctor));
+                        }
+                        if(!doctorOk)WriteActivity("[codex] Readiness unconfirmed. Review official network diagnostics; no account or route change attempted.");
+                    }
                 }
                 if(websiteWarning&&(!authOk||!doctorOk))
                 {
