@@ -25,10 +25,12 @@ namespace VaumisDevLauncher
         private string verifiedExe, verifiedFolder, verifiedDesktopId, verifiedMode;
         private volatile bool closing;
         private bool verifiedAuth, verifiedDoctor;
+        private bool updating;
+        private readonly Button updateButton = new Button();
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline)
         {
-            Text = "VAUMIS Dev Launcher | Development Preview";
+            Text = "VAUMIS Dev Launcher | 2.4.0 Preview";
             Size = new Size(1100, 740); MinimumSize = new Size(820, 600);
             StartPosition = FormStartPosition.CenterScreen; Font = new Font("Segoe UI", 10F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -46,6 +48,11 @@ namespace VaumisDevLauncher
             var releases = new Button { Text = "Project releases", AutoSize = true, AccessibleName = "Open official project releases in browser" };
             releases.Click += delegate { OpenProjectPage(); };
             nav.Controls.Add(releases);
+            updateButton.Text = "Check for updates"; updateButton.AutoSize = true;
+            updateButton.AccessibleName = "Check for stable product updates";
+            updateButton.Click += delegate { CheckUpdates(); };
+            nav.Controls.Add(updateButton);
+            nav.Controls.Add(new Label { Text = "2.4.0 Preview", AutoSize = true, Margin = new Padding(3,16,3,3) });
             shell.Controls.Add(nav, 0, 0);
             var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 2, RowCount = 11 };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 154));
@@ -111,6 +118,46 @@ namespace VaumisDevLauncher
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
                 timer.Dispose();
             };
+        }
+        private async void CheckUpdates()
+        {
+            if (updating || active != null) return;
+            updating=true; updateButton.Enabled=scan.Enabled=daily.Enabled=false;
+            Invalidate("Checking the official project release channel...");
+            var own = new CancellationTokenSource();
+            active=own; cancel.Enabled=true;
+            string selectedMode=mode.Text, manual=proxy.Text;
+            try
+            {
+                var destinations=new[]{new Uri(ReleaseUpdate.Api),new Uri("https://github.com/")};
+                RouteProfile route=await Task.Run(delegate { return RouteProfile.Select(selectedMode,manual,destinations); },own.Token);
+                ReleaseCandidate release=await Task.Run(delegate { return ReleaseUpdate.Check(route,own.Token); },own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(release==null) status.Text="No newer stable release is available.";
+                else if(!ReleaseUpdate.TrustConfigured) status.Text="New version "+release.Version.ToString(3)+" found. Installation blocked: publisher trust not enrolled.";
+                else if(MessageBox.Show(this,"Download and verify the signed update "+release.Version.ToString(3)+"? Your current version will be retained.","VAUMIS update",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK)
+                {
+                    own.Token.ThrowIfCancellationRequested();
+                    status.Text="Downloading and verifying the signed update...";
+                    string path=await Task.Run(delegate { return ReleaseUpdate.DownloadAndStage(release,route,own.Token); },own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    status.Text="Signed update verified and staged. Previous version retained.";
+                    if(MessageBox.Show(this,"Open the verified new version now? Existing development sessions will not be stopped.","VAUMIS update",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK)
+                    {
+                        own.Token.ThrowIfCancellationRequested();
+                        Process.Start(new ProcessStartInfo(path){UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(path)});
+                        Close();
+                    }
+                }
+                else status.Text="Update deferred.";
+            }
+            catch(OperationCanceledException){if(!closing)status.Text="Update check cancelled.";}
+            catch(Exception ex){if(!closing){status.Text="Update check unavailable; current version unchanged.";Write(ex is InvalidOperationException ? ex.Message : "Update error: "+ex.GetType().Name);}}
+            finally
+            {
+                active=null;own.Dispose();updating=false;
+                if(!closing){updateButton.Enabled=scan.Enabled=daily.Enabled=true;cancel.Enabled=false;}
+            }
         }
         private void OpenProjectPage()
         {
@@ -208,12 +255,12 @@ namespace VaumisDevLauncher
         }
         private async void BeginScan(bool launchAfterCheck)
         {
-            if (active != null) return;
+            if (active != null || updating) return;
             Invalidate("Checking configured route..."); log.Clear();
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
             var own = new CancellationTokenSource();
-            active = own; scan.Enabled = daily.Enabled = false; cancel.Enabled = true;
+            active = own; scan.Enabled = daily.Enabled = updateButton.Enabled = false; cancel.Enabled = true;
             long generation = guard.Begin();
             Stage(1, "1 / 6   Locate installed tool");
             try
@@ -303,7 +350,7 @@ namespace VaumisDevLauncher
             finally
             {
                 active = null; own.Dispose();
-                if (!closing) { scan.Enabled = daily.Enabled = true; cancel.Enabled = false; }
+                if (!closing) { scan.Enabled = daily.Enabled = updateButton.Enabled = true; cancel.Enabled = false; }
             }
         }
         internal static bool OfflineSmokeTest()

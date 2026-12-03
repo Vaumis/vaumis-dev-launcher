@@ -4,7 +4,7 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (!(Test-Path -LiteralPath $csc)) { throw 'Framework compiler not found' }
 $dist = Join-Path (Get-Location).Path 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
-$core = @((Resolve-Path 'src\core\RouteSessionGuard.cs').Path,(Resolve-Path 'src\core\CliPathGuard.cs').Path,(Resolve-Path 'src\core\RouteProfile.cs').Path,(Resolve-Path 'src\core\DiagnosticRunner.cs').Path,(Resolve-Path 'src\core\ProviderDiagnostics.cs').Path,(Resolve-Path 'src\core\DesktopActivation.cs').Path,(Resolve-Path 'src\core\LauncherPreferences.cs').Path,(Resolve-Path 'src\core\WindowsCurlProbe.cs').Path)
+$core = @((Resolve-Path 'src\core\RouteSessionGuard.cs').Path,(Resolve-Path 'src\core\CliPathGuard.cs').Path,(Resolve-Path 'src\core\RouteProfile.cs').Path,(Resolve-Path 'src\core\DiagnosticRunner.cs').Path,(Resolve-Path 'src\core\ProviderDiagnostics.cs').Path,(Resolve-Path 'src\core\DesktopActivation.cs').Path,(Resolve-Path 'src\core\LauncherPreferences.cs').Path,(Resolve-Path 'src\core\WindowsCurlProbe.cs').Path,(Resolve-Path 'src\core\ReleaseUpdate.cs').Path)
 $tests = @(
     @($core[0],(Resolve-Path 'tests\RouteSessionGuardTests.cs').Path),
     @($core[1],(Resolve-Path 'tests\CliPathGuardTests.cs').Path),
@@ -13,12 +13,13 @@ $tests = @(
     @($core[3],$core[5],(Resolve-Path 'tests\DesktopActivationTests.cs').Path),
     @($core[2],$core[3],$core[6],$core[7],(Resolve-Path 'tests\LauncherPreferencesTests.cs').Path),
     @($core[3],(Resolve-Path 'tests\InteractiveLaunchTests.cs').Path),
-    @($core[2],$core[3],$core[7],(Resolve-Path 'tests\WindowsCurlProbeTests.cs').Path)
+    @($core[2],$core[3],$core[7],(Resolve-Path 'tests\WindowsCurlProbeTests.cs').Path),
+    @($core[2],$core[3],$core[7],$core[8],(Resolve-Path 'tests\ReleaseUpdateTests.cs').Path)
 )
 foreach ($pair in $tests) {
     $out = Join-Path ([System.IO.Path]::GetTempPath()) ('vaumis-' + [guid]::NewGuid().ToString('N') + '.exe')
     try {
-        & $csc /nologo /target:exe /warnaserror+ "/out:$out" @pair
+        & $csc /nologo /target:exe /warnaserror+ /reference:System.Web.Extensions.dll "/out:$out" @pair
         if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed' }
         & $out
         if ($LASTEXITCODE -ne 0) { throw 'Test failed' }
@@ -28,7 +29,7 @@ $exe = Join-Path $dist 'VAUMIS-Dev-Launcher.exe'
 $temp = Join-Path $dist ('build-' + [guid]::NewGuid().ToString('N') + '.exe')
 try {
     $ui = (Resolve-Path 'src\Dashboard.cs').Path
-    & $csc /nologo /target:winexe /platform:anycpu /warnaserror+ /optimize+ /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll "/out:$temp" $ui @core
+    & $csc /nologo /target:winexe /platform:anycpu /warnaserror+ /optimize+ /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "/out:$temp" $ui (Resolve-Path 'src\AssemblyInfo.cs').Path @core
     if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed' }
     $p = Start-Process -FilePath $temp -ArgumentList '--self-test' -PassThru
     if (!$p.WaitForExit(15000)) { $p.Kill(); throw 'Self-test timed out' }

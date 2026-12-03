@@ -1,0 +1,7 @@
+# In-app release updates
+
+The workspace checks the fixed public GitHub latest-release API, on the user's explicitly selected route. Version comparisons accept only published stable vMAJOR.MINOR.PATCH tags, a single canonical executable URL, an uploaded asset, bounded size, and a GitHub SHA-256 digest. No user GitHub token is requested; no alternate route is tried. No update is started automatically.
+
+For a future enrolled production publisher, the app downloads a bounded HTTPS asset, checks exact size and SHA-256, verifies Windows Authenticode status and timestamp certificate and matches an independently compiled certificate SHA-256 pin, validates signed product/file version, stages side-by-side, and offers to open the newer executable. Current preview has no publisher pin and cannot download or stage any executable. Certificate rotation and persistent installed-shortcut activation still require design and real signed-package tests. This initial exact leaf certificate pin is intended for a stable certificate identity; short-lived Artifact Signing certificates require a separately designed publisher/manifest trust policy, not accepting an arbitrary new leaf certificate.
+
+No stable release yet. The public GitHub release API and signed install path require real service testing. No user credentials or signing secrets belong in GitHub source. See UPDATE-TRUST.md.

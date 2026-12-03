@@ -41,6 +41,15 @@ namespace VaumisDevLauncher
             if (selected == null) throw new InvalidOperationException("No configured system proxy found.");
             return new RouteProfile(selected);
         }
+        internal string CurlRouteArguments
+        {
+            get
+            {
+                string p=proxy==null?"":proxy.AbsoluteUri;
+                if(p.IndexOfAny(new[]{'"','\r','\n','\\'})>=0) throw new ArgumentException("Invalid proxy argument.");
+                return "--proxy \""+p+"\" --noproxy \""+(proxy==null?"*":"")+"\"";
+            }
+        }
         internal bool SameRoute(RouteProfile other)
         {
             return other != null && (proxy == null ? other.proxy == null : proxy.Equals(other.proxy));
