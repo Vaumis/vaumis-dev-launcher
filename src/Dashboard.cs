@@ -569,12 +569,13 @@ namespace VaumisDevLauncher
             bool valid=ValidRouteInput(mode.Text,proxy.Text);
 
             // Claude HTTPS/auth alone does not establish a live provider session.
-            connectionTone=ToneFor(CurrentCheck,codexSelected,!idle&&!desktopChecking,valid);
+            string cliTone=ToneFor(CurrentCheck,codexSelected,!idle&&!desktopChecking,valid);
+            connectionTone=codexSelected?CombinedTone(cliTone,desktopChecking?"busy":desktopTone):cliTone;
             SetStatusButton((WorkspaceButton)daily,ToneFor(codexState,true,!idle&&!desktopChecking&&codexSelected,valid));
             SetStatusButton(claudeCheck,ToneFor(claudeState,false,!idle&&!desktopChecking&&!codexSelected,valid));
             SetStatusButton(desktopCheck,desktopChecking?"busy":desktopTone);
             SetStatusButton(desktopDetailsCheck,desktopChecking?"busy":desktopTone);
-            SetStatusButton((WorkspaceButton)scan,connectionTone);
+            SetStatusButton((WorkspaceButton)scan,cliTone);
             SetToolState(desktopStateText,desktopChecking?"busy":desktopTone,desktopRegistration!=null||desktopTone=="error"?desktopEvidence:null);
             SetToolState(codexStateText,((WorkspaceButton)daily).StatusTone,((WorkspaceButton)daily).StatusTone=="error"?codexState.Status:codexState.Route!=null&&codexState.Guard.IsFresh()?codexState.Auth?(codexState.Doctor?"HTTP and WebSocket verified; model not tested.":"WebSocket or HTTP not confirmed."):"Local sign-in not confirmed":null);
             SetToolState(claudeStateText,claudeCheck.StatusTone,claudeCheck.StatusTone=="error"?claudeState.Status:claudeState.Route!=null&&claudeState.Guard.IsFresh()?claudeState.Auth?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed":null);
@@ -588,6 +589,12 @@ namespace VaumisDevLauncher
             reportIssue.Tag=connectionTone=="warning"||connectionTone=="error"||desktopTone=="error"?"attention":"secondary";ApplyTheme(reportIssue,theme.Text!="Light");
             string session;if(sourceText.TryGetValue(sessionStatus,out session))
             {homeSession.Visible=session!="No session started by this launcher.";string old;if(!sourceText.TryGetValue(homeSession,out old)||old!=session)homeSession.Text=session;}
+        }
+        private static string CombinedTone(string cli,string desktop)
+        {
+            foreach(string tone in new[]{"busy","error","warning","success"})
+                if(cli==tone||desktop==tone)return tone;
+            return "neutral";
         }
         private static string ToneFor(ClientCheck state,bool codex,bool busy,bool valid)
         {
@@ -1411,6 +1418,7 @@ namespace VaumisDevLauncher
                 if(bitmap.GetPixel(0,0).A!=0||bitmap.GetPixel(size/2,size/2).A==0)return false;
             }
             TraceTest("Policy fixtures");
+            if(CombinedTone("neutral","error")!="error"||CombinedTone("success","warning")!="warning"||CombinedTone("error","busy")!="busy"||CombinedTone("neutral","neutral")!="neutral")return false;
             if(ConnectionTone(true,true,false,false)!="neutral"||ConnectionTone(false,true,true,false)!="busy"||ConnectionTone(true,true,true,false)!="success"||ConnectionTone(true,false,true,false)!="warning"||ConnectionTone(true,true,true,true)!="warning")return false;
             if(RepairVersion("{\"name\":\"@openai/codex\",\"version\":\"0.173.0\",\"bin\":{\"codex\":\"bin/codex.js\"}}")!="0.173.0")return false;
             if(RepairVersion("{\"name\":\"@anthropic-ai/claude-code\",\"version\":\"2.1.334\",\"bin\":{\"claude\":\"cli.js\"}}","claude")!="2.1.334")return false;
