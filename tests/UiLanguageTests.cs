@@ -26,9 +26,11 @@ internal static class UiLanguageTests
             if(UiLanguage.Translate(code,"HTTP 403; curl exit 0")!="HTTP 403; curl exit 0")return 16;count++;
             if(code!="en"&&UiLanguage.Translate(code,"Version 2.4.7 found. Installation requires trusted publisher enrollment.")=="Version 2.4.7 found. Installation requires trusted publisher enrollment.")return 17;count++;
         }
-        if(UiLanguage.InternationalKeyCount!=111)return 18;count++;
+        if(UiLanguage.InternationalKeyCount!=122)return 18;count++;
         if(UiLanguage.Translate("fa","System route • Not verified")!="مسیر شبکه سیستم • تأیید نشده")return 19;count++;
         foreach(string code in codes){if(code!="en"&&UiLanguage.Translate(code,"Copy diagnostic report")=="Copy diagnostic report")return 20;count++;}
+        foreach(string code in codes)foreach(string key in new[]{"Ready to build.","Choose your tool and start developing.","Switch theme","Connection summary","Selected tool","Select this tool","Checking environment","Network settings need attention","Readiness checks passed","Review check results","Operation in progress"})
+        {if(code!="en"&&UiLanguage.Translate(code,key)==key)return 21;count++;}
         Console.WriteLine("PASS: "+count+" localization assertions");return 0;
     }
 }
