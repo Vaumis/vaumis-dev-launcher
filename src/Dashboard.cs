@@ -1039,6 +1039,7 @@ namespace VaumisDevLauncher
             control.BackColor = control is TextBoxBase || control is ComboBox || control is Button || Object.Equals(control.Tag, "sidebar") || Object.Equals(control.Tag,"card") ? surface : bg;
             control.ForeColor = fg;
             if(control is TextBoxBase)((TextBoxBase)control).BorderStyle=SystemInformation.HighContrast?BorderStyle.Fixed3D:BorderStyle.FixedSingle;
+            if(control is WorkspaceScrollRail){((WorkspaceScrollRail)control).Dark=dark;control.Invalidate();}
             if(control is WorkspaceProgress){control.BackColor=SystemInformation.HighContrast?SystemColors.ControlDark:dark?Color.FromArgb(62,67,74):Color.FromArgb(205,199,189);control.ForeColor=dark?Color.FromArgb(44,151,157):Color.FromArgb(17,109,117);control.Invalidate();}
             if(control is FlowLayoutPanel&&control.Parent!=null&&Object.Equals(control.Parent.Tag,"card"))control.BackColor=surface;
             if(control is Label)
@@ -1674,7 +1675,13 @@ namespace VaumisDevLauncher
                     if(page.Width!=1600||page.ContentWidth<700||page.ContentWidth>900||button.Width>900)return false;
                     page.Size=new Size(520,440);page.PerformLayout();
                     if(page.Width!=520||page.ContentWidth>520-48||page.ContentWidth<400||button.Width>page.ContentWidth)return false;
+                    page.SetOffset(0);
                 }
+                var longRow=new Label{AutoSize=false,Height=900,Dock=DockStyle.Fill,Text="Scrollable fixture"};
+                layout.RowCount=2;layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.Controls.Add(longRow,0,1);page.PerformLayout();
+                if(page.AutoScroll||page.ScrollRange<=0)return false;
+                page.SetOffset(Int32.MaxValue);if(page.ScrollOffset!=page.ScrollRange)return false;
+                page.SetOffset(-1);if(page.ScrollOffset!=0)return false;
             }
             TraceTest("Construct hidden dashboard");
             using (Dashboard d = new Dashboard(true))
