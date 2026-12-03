@@ -39,6 +39,7 @@ internal static class DiagnosticRunnerTests
         ProbeResult ok = DiagnosticRunner.Run(Child("--ok"), 5000, CancellationToken.None);
         Check(ok.ExitCode == 0 && !ok.TimedOut, "real process exit");
         Check(ok.OutputComplete && ok.Output.Contains("SYNTHETIC OUT") && ok.Output.Contains("SYNTHETIC ERR"), "both output streams drained");
+        Check(ok.StandardOutput.Contains("SYNTHETIC OUT")&&!ok.StandardOutput.Contains("SYNTHETIC ERR"),"stdout remains separate from stderr");
         Check(DiagnosticRunner.Run(Child("--fail"), 5000, CancellationToken.None).ExitCode == 7, "nonzero preserved");
         Stopwatch sw = Stopwatch.StartNew();
         Check(DiagnosticRunner.Run(Child("--wait"), 500, CancellationToken.None).TimedOut, "timeout");
@@ -71,6 +72,11 @@ internal static class DiagnosticRunnerTests
         string safe=ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
         Check(confirmed&&safe=="HTTP=ok; WebSocket=ok; overall=ok; exit=0","structured Doctor status allowlist");
         Check(!safe.Contains("must-not-be-logged"),"details not exported");
+        structured.StandardOutput=doctorJson;structured.Output=doctorJson+"\nsynthetic stderr warning";
+        ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
+        Check(confirmed,"stderr warning cannot corrupt valid JSON stdout");
+        structured.StandardOutput=null;
+
         structured.Output=doctorJson.Replace("\"status\":\"ok\",\"details\"","\"status\":\"warning\",\"details\"");
         safe=ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
         Check(!confirmed&&safe.Contains("WebSocket=warning"),"structured degraded websocket");
@@ -82,6 +88,9 @@ internal static class DiagnosticRunnerTests
         Check(!confirmed,"truncated structured output refused");
         var ca=new ProbeResult { ExitCode=0, OutputComplete=true, Output="{\"authMethod\":\"claude.ai\",\"email\":\"synthetic@example.invalid\"}" };
         Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Configured,"Claude structured local auth");
+        ca.StandardOutput="{\"authMethod\":\"claude.ai\",\"loggedIn\":false}";ca.Output="synthetic stderr";
+        Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.SignedOut,"explicit logged-out flag overrides cached auth method");
+        ca.StandardOutput=null;
         foreach(string method in new[]{"oauth_token","api_key","api_key_helper","third_party"})
         {
             ca.Output="{\"authMethod\":\""+method+"\"}";
