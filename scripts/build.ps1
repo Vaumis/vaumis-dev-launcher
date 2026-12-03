@@ -1,0 +1,35 @@
+$ErrorActionPreference = 'Stop'
+Set-Location (Join-Path $PSScriptRoot '..')
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (!(Test-Path -LiteralPath $csc)) { throw 'Framework compiler not found' }
+$dist = Join-Path (Get-Location).Path 'dist'
+New-Item -ItemType Directory -Force $dist | Out-Null
+$core = @((Resolve-Path 'src\core\RouteSessionGuard.cs').Path,(Resolve-Path 'src\core\CliPathGuard.cs').Path,(Resolve-Path 'src\core\RouteProfile.cs').Path,(Resolve-Path 'src\core\DiagnosticRunner.cs').Path)
+$tests = @(
+    @($core[0],(Resolve-Path 'tests\RouteSessionGuardTests.cs').Path),
+    @($core[1],(Resolve-Path 'tests\CliPathGuardTests.cs').Path),
+    @($core[2],(Resolve-Path 'tests\RouteProfileTests.cs').Path)
+)
+foreach ($pair in $tests) {
+    $out = Join-Path ([System.IO.Path]::GetTempPath()) ('vaumis-' + [guid]::NewGuid().ToString('N') + '.exe')
+    try {
+        & $csc /nologo /target:exe /warnaserror+ "/out:$out" @pair
+        if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed' }
+        & $out
+        if ($LASTEXITCODE -ne 0) { throw 'Test failed' }
+    } finally { Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue }
+}
+$exe = Join-Path $dist 'VAUMIS-Dev-Launcher.exe'
+$temp = Join-Path $dist ('build-' + [guid]::NewGuid().ToString('N') + '.exe')
+try {
+    $ui = (Resolve-Path 'src\Dashboard.cs').Path
+    & $csc /nologo /target:winexe /platform:anycpu /warnaserror+ /optimize+ /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll "/out:$temp" $ui @core
+    if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed' }
+    $p = Start-Process -FilePath $temp -ArgumentList '--self-test' -PassThru
+    if (!$p.WaitForExit(15000)) { $p.Kill(); throw 'Self-test timed out' }
+    if ($p.ExitCode -ne 0) { throw 'Application self-test failed' }
+    Move-Item -LiteralPath $temp -Destination $exe -Force
+    $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  VAUMIS-Dev-Launcher.exe" | Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
+    Write-Host 'Unsigned integration preview built and self-tested.'
+} finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }

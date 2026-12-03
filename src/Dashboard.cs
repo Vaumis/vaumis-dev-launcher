@@ -1,0 +1,183 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace VaumisDevLauncher
+{
+    internal sealed class Dashboard : Form
+    {
+        private readonly ComboBox tool = new ComboBox(), mode = new ComboBox(), theme = new ComboBox();
+        private readonly TextBox proxy = new TextBox(), folder = new TextBox(), log = new TextBox();
+        private readonly Label status = new Label(), heading = new Label();
+        private readonly Button scan = new Button(), launch = new Button(), cancel = new Button(), browse = new Button();
+        private readonly RouteSessionGuard guard = new RouteSessionGuard(120000);
+        private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+        private CancellationTokenSource active;
+        private RouteProfile verifiedRoute;
+        private string verifiedExe, verifiedFolder;
+        private bool closing;
+        internal Dashboard()
+        {
+            Text = "VAUMIS Dev Launcher | Development Preview";
+            Size = new Size(920, 680); MinimumSize = new Size(660, 540);
+            StartPosition = FormStartPosition.CenterScreen; Font = new Font("Segoe UI", 10F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 2, RowCount = 9 };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 154));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            for (int i = 0; i < 8; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            Controls.Add(grid);
+            heading.Text = "VAUMIS  /  DEV LAUNCHER"; heading.Font = new Font("Segoe UI Semibold", 18F); heading.AutoSize = true;
+            grid.Controls.Add(heading, 0, 0); grid.SetColumnSpan(heading, 2);
+            tool.DropDownStyle = mode.DropDownStyle = theme.DropDownStyle = ComboBoxStyle.DropDownList;
+            tool.Items.AddRange(new object[] { "Codex CLI", "Claude Code" }); tool.SelectedIndex = 0;
+            mode.Items.AddRange(new object[] { "System", "Manual", "Direct" }); mode.SelectedIndex = 0;
+            theme.Items.AddRange(new object[] { "Dark", "Light" }); theme.SelectedIndex = 0;
+            proxy.Text = ""; proxy.AccessibleName = "HTTP proxy URI"; proxy.Enabled = false;
+            folder.Text = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            var project = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill };
+            project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            folder.Dock = DockStyle.Fill; browse.Text = "Browse"; browse.AutoSize = true; project.Controls.Add(folder, 0, 0); project.Controls.Add(browse, 1, 0);
+            AddRow(grid, 1, "Tool", tool); AddRow(grid, 2, "Network route", mode); AddRow(grid, 3, "HTTP proxy", proxy);
+            AddRow(grid, 4, "Project", project); AddRow(grid, 5, "Appearance", theme);
+            var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+            scan.Text = "Check connection"; launch.Text = "Launch CLI"; cancel.Text = "Cancel";
+            foreach (Button b in new[] { scan, launch, cancel }) { b.AutoSize = true; b.Padding = new Padding(10,4,10,4); actions.Controls.Add(b); }
+            grid.Controls.Add(actions, 0, 6); grid.SetColumnSpan(actions, 2);
+            status.Text = "Choose an authorized route and check connection."; status.AutoSize = true; status.MaximumSize = new Size(760, 0);
+            grid.Controls.Add(status, 0, 7); grid.SetColumnSpan(status, 2);
+            log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Dock = DockStyle.Fill;
+            log.Font = new Font("Consolas", 10F); log.AccessibleName = "Diagnostic activity";
+            grid.Controls.Add(log, 0, 8); grid.SetColumnSpan(log, 2);
+            launch.Enabled = cancel.Enabled = false;
+            scan.Click += delegate { BeginScan(); }; cancel.Click += delegate { Invalidate("Cancelled."); };
+            launch.Click += delegate { Launch(); };
+            browse.Click += delegate { using (var d = new FolderBrowserDialog()) { if (d.ShowDialog(this) == DialogResult.OK) folder.Text = d.SelectedPath; } };
+            tool.SelectedIndexChanged += delegate { Invalidate("Tool changed."); };
+            mode.SelectedIndexChanged += delegate { proxy.Enabled = mode.Text == "Manual"; Invalidate("Route changed."); };
+            proxy.TextChanged += delegate { Invalidate("Proxy changed."); }; folder.TextChanged += delegate { Invalidate("Project changed."); };
+            theme.SelectedIndexChanged += delegate { ApplyTheme(this, theme.Text == "Dark"); };
+            ApplyTheme(this, true);
+            timer.Interval = 1000;
+            timer.Tick += delegate { if (verifiedRoute != null && !guard.IsFresh()) Invalidate("Check expired. Verify again."); };
+            timer.Start();
+            NetworkChange.NetworkAddressChanged += NetworkChanged;
+            SystemEvents.PowerModeChanged += PowerChanged;
+            FormClosing += delegate { closing = true; guard.Invalidate(); if (active != null) active.Cancel(); timer.Stop(); };
+            FormClosed += delegate { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; timer.Dispose(); };
+        }
+        private static void AddRow(TableLayoutPanel grid, int row, string label, Control control)
+        {
+            grid.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
+            control.Dock = DockStyle.Fill; control.Margin = new Padding(3,5,3,5); grid.Controls.Add(control, 1, row);
+        }
+        private static void ApplyTheme(Control control, bool dark)
+        {
+            Color bg = dark ? Color.FromArgb(25,27,30) : Color.FromArgb(245,242,235);
+            Color surface = dark ? Color.FromArgb(38,40,44) : Color.FromArgb(234,230,222);
+            Color fg = dark ? Color.FromArgb(228,230,233) : Color.FromArgb(35,37,40);
+            control.BackColor = control is TextBox || control is ComboBox || control is Button ? surface : bg;
+            control.ForeColor = fg;
+            foreach (Control child in control.Controls) ApplyTheme(child, dark);
+        }
+        private void NetworkChanged(object s, EventArgs e) { SignalChange(); }
+        private void PowerChanged(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume || e.Mode == PowerModes.Suspend) SignalChange(); }
+        private void SignalChange()
+        {
+            guard.Invalidate();
+            try { if (!closing && IsHandleCreated) BeginInvoke(new Action(delegate { Invalidate("Network or power state changed. Recheck."); })); } catch (InvalidOperationException) { }
+        }
+        private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); }
+        private void Invalidate(string reason)
+        {
+            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; launch.Enabled = false;
+            if (active != null) active.Cancel();
+            status.Text = reason;
+        }
+        private async void BeginScan()
+        {
+            if (active != null) return;
+            Invalidate("Checking configured route..."); log.Clear();
+            string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
+            string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
+            var own = new CancellationTokenSource();
+            active = own; scan.Enabled = false; cancel.Enabled = true;
+            long generation = guard.Begin();
+            try
+            {
+                var endpoints = selectedTool == "codex" ? new[] { new Uri("https://chatgpt.com/"), new Uri("https://auth.openai.com/") } : new[] { new Uri("https://api.anthropic.com/"), new Uri("https://claude.ai/") };
+                if (!Directory.Exists(project)) throw new InvalidOperationException("Choose an existing project directory.");
+                string full = Path.GetFullPath(project);
+                string exe = CliPathGuard.Resolve(selectedTool, Environment.GetEnvironmentVariable("PATH"), full);
+                if (exe == null) throw new InvalidOperationException("Official CLI not found in configured PATH.");
+                Write("Installed CLI path selected (publisher not verified).");
+                RouteProfile profile = await Task.Run(delegate { return RouteProfile.Select(selectedMode, manual, endpoints); }, own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                Write(profile.Description);
+                foreach (Uri endpoint in endpoints)
+                {
+                    int code = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    Write(endpoint.Host + ": HTTP " + (code == 0 ? "transport failed" : code.ToString()));
+                    if (!RouteProfile.IsReachableStatus(code)) throw new InvalidOperationException("Endpoint check failed; no alternate route will be attempted.");
+                }
+                // Probe outside the project. Never send a model prompt or log raw client output.
+                ProcessStartInfo psi = CliPathGuard.Create(exe, "--version", false, Environment.SystemDirectory);
+                profile.Apply(psi);
+                ProbeResult version = await Task.Run(delegate { return DiagnosticRunner.Run(psi, 10000, own.Token); }, own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if (version.TimedOut || version.ExitCode != 0) throw new InvalidOperationException("CLI version check failed.");
+                Write("CLI version command completed.");
+                if (!guard.TryComplete(generation)) throw new OperationCanceledException();
+                verifiedRoute = profile; verifiedExe = exe; verifiedFolder = full;
+                launch.Enabled = guard.IsFresh();
+                status.Text = "HTTPS reachable and CLI starts. Login, WebSocket and model readiness are NOT verified.";
+                Write("Launch available for 120 seconds. No credentials were read.");
+            }
+            catch (OperationCanceledException) { if (!closing) status.Text = "Check cancelled or invalidated. Verify again."; }
+            catch (Exception ex) { if (!closing) { status.Text = "Check failed. Verify the selected route and tool."; Write(ex is InvalidOperationException || ex is ArgumentException ? ex.Message : "Diagnostic error: " + ex.GetType().Name); } }
+            finally
+            {
+                active = null; own.Dispose();
+                if (!closing) { scan.Enabled = true; cancel.Enabled = false; }
+            }
+        }
+        private void Launch()
+        {
+            if (verifiedRoute == null || !guard.IsFresh()) { Invalidate("Check expired. Verify again."); return; }
+            try
+            {
+                ProcessStartInfo psi = CliPathGuard.Create(verifiedExe, "", true, verifiedFolder);
+                verifiedRoute.Apply(psi);
+                if (!guard.IsFresh()) { Invalidate("Network changed. Verify again."); return; }
+                using (Process p = Process.Start(psi)) { if (p == null) throw new InvalidOperationException(); }
+                status.Text = "CLI process started. Actual account and model status are shown by the official client.";
+                Write("CLI start requested; existing sessions not modified.");
+            }
+            catch { Invalidate("CLI could not be started. Verify again."); }
+        }
+    }
+    internal static class Program
+    {
+        [STAThread] private static int Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            if (args.Length == 1 && args[0] == "--self-test")
+            {
+                if (!RouteProfile.IsReachableStatus(401) || RouteProfile.IsReachableStatus(403)) return 1;
+                return 0;
+            }
+            Application.Run(new Dashboard());
+            return 0;
+        }
+    }
+}
