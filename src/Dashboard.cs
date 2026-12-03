@@ -1049,8 +1049,14 @@ namespace VaumisDevLauncher
                 if (!closing) { scan.Enabled = daily.Enabled = readinessButton.Enabled = true; cancel.Enabled = false; RenderUpdate(); }
             }
         }
+        internal static string SelfTestTrace;
+        private static void TraceTest(string stage)
+        {
+            if(SelfTestTrace!=null)File.AppendAllText(SelfTestTrace,stage+Environment.NewLine);
+        }
         internal static bool OfflineSmokeTest()
         {
+            TraceTest("Policy fixtures");
             if(RepairVersion("{\"name\":\"@openai/codex\",\"version\":\"0.173.0\",\"bin\":{\"codex\":\"bin/codex.js\"}}")!="0.173.0")return false;
             foreach(string invalid in new[]{"{}","{\"name\":\"@openai/codex\",\"version\":\"latest\"}","{\"name\":\"@openai/codex\",\"version\":\"1.2.3 & x\",\"bin\":{\"codex\":\"bin/codex.js\"}}"})if(RepairVersion(invalid)!=null)return false;
             if(!MissingCodexDependency(new ProbeResult{ExitCode=1,OutputComplete=true,Output="Missing optional dependency @openai/codex-win32-x64"})||MissingCodexDependency(new ProbeResult{ExitCode=1,OutputComplete=false,Output="Missing optional dependency @openai/codex-win32-x64"}))return false;
@@ -1068,8 +1074,10 @@ namespace VaumisDevLauncher
                 if(IsAdvisoryWebsiteFailure("codex","Direct",publicSite,new HttpsProbe(status,0,0,"fixture")))return false;
             foreach(int exit in new[]{28,35,60})
                 if(IsAdvisoryWebsiteFailure("codex","Direct",publicSite,new HttpsProbe(0,0,exit,"fixture")))return false;
+            TraceTest("Construct hidden dashboard");
             using (Dashboard d = new Dashboard(true))
             {
+                TraceTest("Hidden dashboard layout");
                 d.PerformLayout();
                 if(d.updateButton.Enabled||d.pages.Count!=4)return false;
                 foreach(string page in new[]{"Connection","Clients","Settings","Home"})d.ShowPage(page);
@@ -1093,6 +1101,7 @@ namespace VaumisDevLauncher
                 d.language.SelectedIndex=2;
                 if(d.navigation["Settings"].Text!="Einstellungen"||d.pageHost.RightToLeft!=RightToLeft.No)return false;
                 d.ShowSettingsSection("Appearance");
+                TraceTest("Language matrix");
                 foreach(string code in UiLanguage.LanguageCodes())
                 {
                     d.language.SelectedIndex=UiLanguage.Index(code);
@@ -1119,6 +1128,7 @@ namespace VaumisDevLauncher
                     d.active=null;d.updating=false;d.RenderUpdate();
                 }
                 if (d.launch.Enabled || !d.desktop.Enabled || d.cancel.Enabled || d.proxy.Enabled) return false;
+                TraceTest("Route input matrix");
                 d.mode.SelectedIndex = 1;
                 if (!d.proxy.Enabled || d.launch.Enabled || d.desktop.Enabled||d.daily.Enabled||d.scan.Enabled) return false;
                 d.proxy.Text="http://127.0.0.1:8080";
@@ -1136,6 +1146,7 @@ namespace VaumisDevLauncher
                 d.Invalidate("Synthetic invalidation");
                 if (d.progress.Value != 0 || !d.daily.Enabled) return false;
                 if(d.launch.Enabled||!d.desktop.Enabled||d.cancel.Enabled)return false;
+                TraceTest("Shown-window action test");
                 return UserActionSmokeTest();
             }
         }
@@ -1177,7 +1188,9 @@ namespace VaumisDevLauncher
             using(var d=new Dashboard(true,delegate(bool run){if(run)checkAndLaunch++;else check++;},delegate{open++;}))
             {
                 d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
+                TraceTest("Show window");
                 d.Show();Application.DoEvents();d.ShowPage("Home");
+                TraceTest("Window shown");
                 if(SendMessage(d.Handle,0x007F,IntPtr.Zero,IntPtr.Zero)==IntPtr.Zero||SendMessage(d.Handle,0x007F,new IntPtr(1),IntPtr.Zero)==IntPtr.Zero)return false;
                 if(!d.ShowIcon||d.Icon==null||!d.daily.Visible||!d.scan.Visible||!d.daily.Enabled||!d.scan.Enabled||!d.mode.Visible||!d.folder.Visible)return false;
                 d.daily.PerformClick();d.scan.PerformClick();
@@ -1193,7 +1206,8 @@ namespace VaumisDevLauncher
                 d.ShowPage("Settings");d.ShowSettingsSection("Software updates");
                 if(!d.checkUpdate.Visible||!d.checkUpdate.Enabled)return false;
                 d.Invalidate("Synthetic invalidation");if(d.launch.Enabled)return false;
-                d.Close();return true;
+                TraceTest("Close shown window");
+                d.Close();TraceTest("Shown-window test complete");return true;
             }
         }
         private bool DesktopAvailable()
@@ -1295,13 +1309,15 @@ namespace VaumisDevLauncher
                 try
                 {
                     if (!RouteProfile.IsReachableStatus(401) || RouteProfile.IsReachableStatus(403)) return 1;
+                    File.WriteAllText(report,"Self-test started"+Environment.NewLine);
+                    Dashboard.SelfTestTrace=report;
                     bool passed=Dashboard.OfflineSmokeTest();
-                    File.WriteAllText(report,passed?"PASS":"FAIL: offline assertions");
+                    File.AppendAllText(report,passed?"PASS":"FAIL: offline assertions");
                     return passed?0:2;
                 }
                 catch(Exception ex)
                 {
-                    try{File.WriteAllText(report,ex.ToString());}catch(IOException){}catch(UnauthorizedAccessException){}
+                    try{File.AppendAllText(report,ex.ToString());}catch(IOException){}catch(UnauthorizedAccessException){}
                     return 3;
                 }
             }
