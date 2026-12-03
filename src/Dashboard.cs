@@ -199,7 +199,10 @@ namespace VaumisDevLauncher
             var copyReport=new WorkspaceButton{Text="Copy diagnostic report"};
             copyReport.Click+=delegate{try{if(log.TextLength>0){Clipboard.SetText(log.Text);copyReport.Text="Report copied";}}catch(System.Runtime.InteropServices.ExternalException){copyReport.Text="Copy unavailable";}};
             log.TextChanged+=delegate{copyReport.Enabled=log.TextLength>0;if(sourceText.ContainsKey(copyReport)&&sourceText[copyReport]!="Copy diagnostic report")copyReport.Text="Copy diagnostic report";};copyReport.Enabled=false;
-            AddWide(details,Actions(copyReport,homeLink));AddWide(routes,details);
+            var saveReport=new WorkspaceButton{Text="Save diagnostic report"};saveReport.Enabled=false;
+            log.TextChanged+=delegate{saveReport.Enabled=log.TextLength>0;};
+            saveReport.Click+=delegate{using(var dialog=new SaveFileDialog{Filter="Text report (*.txt)|*.txt",FileName="VAUMIS-diagnostics.txt",OverwritePrompt=true}){if(dialog.ShowDialog(this)!=DialogResult.OK)return;try{File.WriteAllText(dialog.FileName,log.Text,System.Text.Encoding.UTF8);saveReport.Text="Report saved";}catch(IOException){saveReport.Text="Could not save report";}catch(UnauthorizedAccessException){saveReport.Text="Could not save report";}}};
+            AddWide(details,Actions(copyReport,saveReport,homeLink));AddWide(routes,details);
 
             var clients=NewPage("Clients","Development clients","Local installation is separate from sign-in and service access.");
             var codex=Card();AddTitle(codex,"Codex CLI");ConfigureLabel(codexCard,"Installation not checked.");AddWide(codex,codexCard);
@@ -527,8 +530,7 @@ namespace VaumisDevLauncher
             cancel.Visible=cancelDetails.Visible=!idle;cancelDetails.Enabled=cancel.Enabled;
             progress.Visible=!idle&&progress.Value>0;
             bool valid=ValidRouteInput(mode.Text,proxy.Text);
-            bool ready=verifiedRoute!=null&&guard.IsFresh()&&verifiedAuth&&(tool.Text!="Codex CLI"||verifiedDoctor)&&!verifiedWebsiteWarning;
-            bool review=checkStage=="Check failed"||checkStage=="Endpoint check stopped"||checkStage=="Client discovery failed"||checkStage=="Cancelled"||(progress.Value==6&&!ready);
+
             // Claude HTTPS/auth alone does not establish a live provider session.
             connectionTone=ToneFor(CurrentCheck,codexSelected,!idle&&!desktopChecking,valid);
             SetStatusButton((WorkspaceButton)daily,ToneFor(codexState,true,!idle&&!desktopChecking&&codexSelected,valid));
@@ -538,10 +540,10 @@ namespace VaumisDevLauncher
             connectionButton.StatusTone=connectionTone;
             connectionButton.AccessibleDescription=L(connectionTone=="success"?"Readiness checks passed":connectionTone=="busy"?"Checking environment":(connectionTone=="warning"||connectionTone=="error")?"Review check results":"Ready to check");
             ApplyTheme(connectionButton,theme.Text!="Light");
-            string summary=!idle?(progress.Value>0&&!updating?"Checking environment":"Operation in progress"):!ValidRouteInput(mode.Text,proxy.Text)?"Network settings need attention":ready?"Readiness checks passed":review?"Review check results":"Ready to check";
+            string summary=connectionTone=="busy"?"Checking environment":!valid?"Network settings need attention":connectionTone=="success"?"Readiness checks passed":connectionTone=="warning"||connectionTone=="error"?"Review check results":"Ready to check";
             string prior;if(!sourceText.TryGetValue(readinessSummary,out prior)||prior!=summary)readinessSummary.Text=summary;
             readinessSummary.Tag=connectionTone=="success"?"success-text":connectionTone=="error"?"error-text":connectionTone=="warning"?"warning-text":"muted";ApplyTheme(readinessSummary,theme.Text!="Light");
-            reportIssue.Tag=connectionTone=="warning"||connectionTone=="error"?"attention":"secondary";ApplyTheme(reportIssue,theme.Text!="Light");
+            reportIssue.Tag=connectionTone=="warning"||connectionTone=="error"||desktopTone=="error"?"attention":"secondary";ApplyTheme(reportIssue,theme.Text!="Light");
             string session;if(sourceText.TryGetValue(sessionStatus,out session))
             {homeSession.Visible=session!="No session started by this launcher.";string old;if(!sourceText.TryGetValue(homeSession,out old)||old!=session)homeSession.Text=session;}
         }
@@ -1032,10 +1034,10 @@ namespace VaumisDevLauncher
         {
             string prefix=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm");
             string shim=Path.Combine(prefix,client+".cmd");
-            if(expectedExe!=null&&!String.Equals(shim,expectedExe,StringComparison.OrdinalIgnoreCase))return null;
+            if(expectedExe!=null&&!String.Equals(shim,expectedExe,StringComparison.OrdinalIgnoreCase)){Write("["+client+"] Repair unavailable: installation is not the supported user npm shim.");return null;}
             string packageRelative=Path.Combine("node_modules",OfficialNpmPackage(client).Replace('/','\\'),"package.json");
             string package=Path.Combine(prefix,packageRelative);
-            string version=ReadRepairVersion(package,client);if(version==null)return null;
+            string version=ReadRepairVersion(package,client);if(version==null){Write("["+client+"] Repair unavailable: no valid existing official npm package metadata. No new installation attempted.");return null;}
             string root=Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"recovery",client);
             using(var lease=RecoveryStorage.TryAcquire(root))
             {
@@ -1071,7 +1073,7 @@ namespace VaumisDevLauncher
                 status.Text="Recovering the selected client in a separate folder...";
                 var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,300000,token);},token);
                 token.ThrowIfCancellationRequested();
-                if(result.TimedOut||result.ExitCode!=0||!result.OutputComplete){Write("Recovery did not complete. Original installation unchanged; no retry.");return null;}
+                if(result.TimedOut||result.ExitCode!=0||!result.OutputComplete){Write("["+client+"] Recovery failed: "+(result.TimedOut?"timeout":!result.OutputComplete?"incomplete output":"npm exit "+result.ExitCode)+". Original installation unchanged; no retry.");return null;}
                 string candidate=CliPathGuard.Resolve(client,stage,project);
                 if(ReadRepairVersion(Path.Combine(stage,packageRelative),client)!=version||!await CheckRecoveredCli(candidate,searchPath,version,token,client))
                 {Write("Staged recovery failed version validation. Original installation unchanged.");return null;}
@@ -1527,7 +1529,7 @@ namespace VaumisDevLauncher
             if(!DesktopAvailable())return;
             if(!explicitHome&&MessageBox.Show(this,L("Windows opens the registered Codex app using its own network settings. The launcher cannot verify Desktop proxy inheritance, login or connection. Existing sessions are not restarted. Open the app?"),L("Open Codex Desktop"),MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
             if(!DesktopAvailable())return;
-            var own=new CancellationTokenSource();active=own;
+            var own=new CancellationTokenSource();active=own;desktopChecking=true;
             scan.Enabled=daily.Enabled=readinessButton.Enabled=false;cancel.Enabled=true;RenderUpdate();
             try
             {
@@ -1541,20 +1543,19 @@ namespace VaumisDevLauncher
                 if(closing||mode.Text=="Manual")return;
                 if(id==null)
                 {
-                    status.Text="Desktop verification expired or unavailable.";Stage(0,"Check failed");Write("Official Desktop registration unavailable; no CLI fallback.");
+                    desktopTone="error";desktopRegistration=null;Write("[desktop] Official Desktop registration unavailable; no CLI fallback.");
                     return;
                 }
                 await DesktopActivation.RequestAsync(id,own.Token);
                 if(closing)return;
-                desktopTone="warning";
-                status.Text="Windows accepted Desktop activation. Actual Desktop connection remains unverified.";
+                desktopRegistration=id;desktopTone="warning";
                 Write("Official graphical app activation accepted. No CLI launched; Desktop network and model status not verified.");
             }
-            catch(OperationCanceledException){if(!closing){status.Text="Check cancelled or invalidated. Verify again.";Stage(0,"Cancelled");}}
-            catch(Exception){if(!closing){status.Text="Desktop activation failed. Use the official Start menu.";Stage(0,"Check failed");Write("Desktop activation failed; no alternate executable launched.");}}
+            catch(OperationCanceledException){desktopTone="neutral";}
+            catch(Exception){desktopTone="error";desktopRegistration=null;if(!closing)Write("[desktop] Activation failed; no alternate executable launched.");}
             finally
             {
-                active=null;own.Dispose();
+                desktopChecking=false;active=null;own.Dispose();
                 if(!closing){scan.Enabled=daily.Enabled=readinessButton.Enabled=true;cancel.Enabled=false;RenderUpdate();}
             }
         }
