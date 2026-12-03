@@ -128,13 +128,25 @@ namespace VaumisDevLauncher
                 "-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(script)))
             { UseShellExecute=false, WorkingDirectory=Environment.SystemDirectory };
         }
+        internal static string VersionRoot
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VAUMIS","DevLauncher","versions"); }
+        }
+        internal static bool VerifyStaged(ReleaseCandidate candidate,string path,CancellationToken token)
+        {
+            if(!TrustConfigured||candidate==null||candidate.Version.CompareTo(Current)<=0||!File.Exists(path)||
+                new FileInfo(path).Length!=candidate.Size||HashFile(path)!=candidate.Digest)return false;
+            if(!AcceptSignature(DiagnosticRunner.Run(SignatureCommand(path),30000,token),PublisherPin))return false;
+            FileVersionInfo info=FileVersionInfo.GetVersionInfo(path);
+            return info.ProductName=="VAUMIS Dev Launcher"&&new Version(info.FileMajorPart,info.FileMinorPart,info.FileBuildPart,info.FilePrivatePart)==candidate.Version;
+        }
         internal static string DownloadAndStage(ReleaseCandidate candidate,RouteProfile route,CancellationToken token)
         {
             if(!TrustConfigured) throw new InvalidOperationException("Publisher trust has not been enrolled. Installation is disabled.");
             if(candidate==null||candidate.Version.CompareTo(Current)<=0||!IsHex(candidate.Digest)||
                 candidate.Url!=Prefix+"v"+candidate.Version.ToString(3)+"/"+FileName||candidate.Size<=0||candidate.Size>MaxAsset)
                 throw new ArgumentException("Unacceptable update candidate.");
-            string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VAUMIS","DevLauncher","versions");
+            string root=VersionRoot;
             string staging=Path.Combine(root,"staging-"+Guid.NewGuid().ToString("N"));
             string version=Path.Combine(root,candidate.Digest);
             string file=Path.Combine(staging,FileName), target=Path.Combine(version,FileName);

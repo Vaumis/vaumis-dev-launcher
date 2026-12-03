@@ -31,7 +31,7 @@ namespace VaumisDevLauncher
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline)
         {
-            Text = "VAUMIS Dev Launcher | 2.4.0 Preview";
+            Text = "VAUMIS Dev Launcher | " + ReleaseUpdate.Current.ToString(3) + " Preview";
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Size = new Size(1100, 740); MinimumSize = new Size(820, 600);
             StartPosition = FormStartPosition.CenterScreen; Font = new Font("Segoe UI", 10F);
@@ -54,7 +54,7 @@ namespace VaumisDevLauncher
             updateButton.AccessibleName = "Check for stable product updates";
             updateButton.Click += delegate { CheckUpdates(); };
             nav.Controls.Add(updateButton);
-            nav.Controls.Add(new Label { Text = "2.4.0 Preview", AutoSize = true, Margin = new Padding(3,16,3,3) });
+            nav.Controls.Add(new Label { Text = ReleaseUpdate.Current.ToString(3) + " Preview", AutoSize = true, Margin = new Padding(3,16,3,3) });
             shell.Controls.Add(nav, 0, 0);
             var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 2, RowCount = 11 };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 154));
@@ -162,10 +162,10 @@ namespace VaumisDevLauncher
                     string path=await Task.Run(delegate { return ReleaseUpdate.DownloadAndStage(release,route,own.Token); },own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     status.Text="Signed update verified and staged. Previous version retained.";
-                    if(MessageBox.Show(this,"Open the verified new version now? Existing development sessions will not be stopped.","VAUMIS update",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK)
+                    if(MessageBox.Show(this,"Activate the verified new version and update the Start menu shortcut? The previous executable is retained and existing development sessions are not stopped.","VAUMIS update",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK)
                     {
                         own.Token.ThrowIfCancellationRequested();
-                        Process.Start(new ProcessStartInfo(path){UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(path)});
+                        UpdateActivation.Activate(release,path,own.Token);
                         Close();
                     }
                 }
