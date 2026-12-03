@@ -62,12 +62,13 @@ namespace VaumisDevLauncher
         }
         // Caller verifies the staged binary. This function owns only the product shortcut.
         // Do not touch unrelated shortcut targets; preserve the previous executable.
-        internal static void SwitchAndStart(string root,string programs,string current,string target,Action start)
+        internal static void SwitchAndStart(string root,string programs,string current,string target,Action start,string shortcutName=ShortcutName)
         {
+            if(shortcutName!=ShortcutName&&shortcutName!="VAUMIS Dev Launcher (Preview).lnk")throw new ArgumentException("Unexpected shortcut name.");
             if(start==null||!IsManagedTarget(root,target)||!File.Exists(target))
                 throw new InvalidOperationException("Invalid staged update location.");
             Directory.CreateDirectory(programs);
-            string link=Path.Combine(programs,ShortcutName);
+            string link=Path.Combine(programs,shortcutName);
             string temp=Path.Combine(programs,"VAUMIS-"+Guid.NewGuid().ToString("N")+".lnk");
             string backup=Path.Combine(programs,"VAUMIS-"+Guid.NewGuid().ToString("N")+".backup.lnk");
             bool switched=false,existing=false,started=false;

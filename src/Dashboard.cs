@@ -29,7 +29,7 @@ namespace VaumisDevLauncher
         private bool verifiedAuth, verifiedDoctor;
         private bool updating;
         private readonly PackageChannel packageChannel=PackageIdentity.Detect();
-        private readonly Button updateButton = new Button(), readinessButton = new Button();
+        private readonly Button updateButton = new Button(), readinessButton = new Button(), installPreview=new Button();
         private readonly UpdateStatus updates=new UpdateStatus();
         private readonly Button checkUpdate=new Button(), storeUpdate=new Button(), refreshClients=new Button(), advancedToggle=new Button();
         private readonly Label updateStatus=new Label(), codexCard=new Label(), claudeCard=new Label(), selectedClient=new Label(), routeSummary=new Label();
@@ -131,6 +131,9 @@ namespace VaumisDevLauncher
             var ready=Card();AddTitle(ready,"Privacy and diagnostics");
             var explanation=new Label{Tag="muted"};ConfigureLabel(explanation,"Inspect the device locally and copy a report without account information.");AddWide(ready,explanation);
             readinessButton.Text="Create local report";readinessButton.Click+=delegate{ShowDeviceReadiness();};AddWide(ready,Actions(readinessButton));AddWide(settings,ready);
+            var install=Card();AddTitle(install,"Install preview");
+            var installHint=new Label{Tag="muted"};ConfigureLabel(installHint,"Install the current unsigned preview for your Windows account. A matching checksum is not a publisher signature.");AddWide(install,installHint);
+            installPreview.Text="Install preview";installPreview.Click+=delegate{InstallCurrentPreview();};AddWide(install,Actions(installPreview));AddWide(settings,install);
             var preferences=Card();AddTitle(preferences,"Local preferences");AddWide(preferences,Actions(save,forget));AddWide(settings,preferences);
             RegisterText(this);
             language.SelectedIndexChanged+=delegate{SetLanguage(UiLanguage.CodeAt(language.SelectedIndex));};
@@ -303,6 +306,7 @@ namespace VaumisDevLauncher
             string summary=standalone?updates.Summary:packageChannel==PackageChannel.Packaged?"Updates are managed by Microsoft Store.":"Package identity unavailable; updates disabled.";
             updateStatus.Text=summary;
             autoUpdates.Enabled=standalone;
+            installPreview.Enabled=standalone&&active==null&&!updating;
         }
         private void ResetUpdate()
         {
@@ -325,6 +329,34 @@ namespace VaumisDevLauncher
             }
             catch(DllNotFoundException) {}
             catch(EntryPointNotFoundException) {}
+        }
+        private void InstallCurrentPreview()
+        {
+            if(packageChannel!=PackageChannel.Standalone||active!=null||updating)return;
+            using(var dialog=new Form())
+            {
+                dialog.Text=L("Install preview");dialog.StartPosition=FormStartPosition.CenterParent;
+                dialog.Size=new Size(660,280);dialog.MinimumSize=new Size(540,260);
+                dialog.Font=Font;dialog.Icon=Icon;
+                var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,AutoScroll=true,Padding=new Padding(16)};
+                var hint=new Label{AutoSize=true,MaximumSize=new Size(560,0),Text=L("Enter the expected SHA-256 from the verified build record. This unsigned preview has no verified publisher. No Windows security settings will be changed.")};
+                var digest=new TextBox{MaxLength=64,Dock=DockStyle.Top,RightToLeft=RightToLeft.No};
+                var ok=new Button{Text=L("Install preview"),DialogResult=DialogResult.OK,Enabled=false};
+                var no=new Button{Text=L("Cancel"),DialogResult=DialogResult.Cancel};
+                digest.TextChanged+=delegate{ok.Enabled=ReleaseUpdate.IsHex(digest.Text.Trim().ToLowerInvariant());};
+                AddWide(panel,hint);AddWide(panel,digest);AddWide(panel,Actions(ok,no));
+                dialog.Controls.Add(panel);dialog.AcceptButton=ok;dialog.CancelButton=no;
+                if(UiLanguage.IsRtl(uiLanguage)){panel.RightToLeft=RightToLeft.Yes;digest.RightToLeft=RightToLeft.No;}
+                ApplyTheme(dialog,theme.Text=="Dark");
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+                if(active!=null||updating)return;
+                try
+                {
+                    PreviewInstall.InstallCurrent(Application.ExecutablePath,digest.Text.Trim().ToLowerInvariant());
+                    MessageBox.Show(this,L("Preview installed. Open VAUMIS Dev Launcher (Preview) from the Start menu."),L("Install preview"));
+                }
+                catch(Exception){MessageBox.Show(this,L("Installation refused or unavailable. Check the expected checksum and local permissions."),L("Install preview"),MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+            }
         }
         private async void ShowDeviceReadiness()
         {

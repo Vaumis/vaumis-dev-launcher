@@ -15,6 +15,7 @@ namespace VaumisDevLauncher
         internal static bool IsRtl(string code){return code=="fa"||code=="he"||code=="ar";}
         private static readonly Dictionary<string,string[]> International=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Install preview",new[]{"Installer l’aperçu","Instalar versión preliminar","התקנת תצוגה מקדימה","Установить предварительную версию","安装预览版","安裝預覽版","プレビュー版をインストール","미리보기 설치","تثبيت النسخة التجريبية","Instalar prévia","Önizlemeyi kur","पूर्वावलोकन इंस्टॉल करें","Installa anteprima"}},
             {"Home",new[]{"Accueil","Inicio","בית","Главная","主页","首頁","ホーム","홈","الرئيسية","Início","Ana sayfa","मुखपृष्ठ","Home"}},
             {"Connection",new[]{"Connexion","Conexión","חיבור","Подключение","连接","連線","接続","연결","الاتصال","Conexão","Bağlantı","कनेक्शन","Connessione"}},
             {"Clients",new[]{"Clients","Clientes","כלים","Клиенты","客户端","用戶端","クライアント","클라이언트","الأدوات","Clientes","İstemciler","क्लाइंट","Client"}},
@@ -126,6 +127,11 @@ namespace VaumisDevLauncher
         }
         private static readonly Dictionary<string,string[]> Map=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Install preview",new[]{"نصب نسخه آزمایشی","Vorschau installieren"}},
+            {"Install the current unsigned preview for your Windows account. A matching checksum is not a publisher signature.",new[]{"نسخه آزمایشی بدون امضا را برای حساب ویندوز خود نصب کنید. تطابق هش به معنی امضای ناشر نیست.","Installieren Sie die unsignierte Vorschau für Ihr Windows-Konto. Eine passende Prüfsumme ist keine Herausgebersignatur."}},
+            {"Enter the expected SHA-256 from the verified build record. This unsigned preview has no verified publisher. No Windows security settings will be changed.",new[]{"هش SHA-256 مورد انتظار را از گزارش معتبر ساخت وارد کنید. ناشر این نسخه بدون امضا تأیید نشده است. تنظیمات امنیتی ویندوز تغییر نمی‌کنند.","Geben Sie den erwarteten SHA-256-Wert aus dem verifizierten Buildbericht ein. Diese unsignierte Vorschau hat keinen bestätigten Herausgeber. Windows-Sicherheitseinstellungen bleiben unverändert."}},
+            {"Preview installed. Open VAUMIS Dev Launcher (Preview) from the Start menu.",new[]{"نسخه آزمایشی نصب شد. VAUMIS Dev Launcher (Preview) را از منوی Start باز کنید.","Vorschau installiert. Öffnen Sie VAUMIS Dev Launcher (Preview) im Startmenü."}},
+            {"Installation refused or unavailable. Check the expected checksum and local permissions.",new[]{"نصب رد شد یا در دسترس نیست. هش مورد انتظار و دسترسی محلی را بررسی کنید.","Installation verweigert oder nicht verfügbar. Prüfsumme und lokale Berechtigungen prüfen."}},
             {"Home",new[]{"خانه","Start"}},
             {"Connection",new[]{"اتصال","Verbindung"}},
             {"Clients",new[]{"ابزارها","Clients"}},

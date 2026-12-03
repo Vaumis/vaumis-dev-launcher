@@ -26,7 +26,7 @@ internal static class UiLanguageTests
             if(UiLanguage.Translate(code,"HTTP 403; curl exit 0")!="HTTP 403; curl exit 0")return 16;count++;
             if(code!="en"&&UiLanguage.Translate(code,"Version 2.4.7 found. Installation requires trusted publisher enrollment.")=="Version 2.4.7 found. Installation requires trusted publisher enrollment.")return 17;count++;
         }
-        if(UiLanguage.InternationalKeyCount!=99)return 18;count++;
+        if(UiLanguage.InternationalKeyCount!=100)return 18;count++;
         Console.WriteLine("PASS: "+count+" localization assertions");return 0;
     }
 }

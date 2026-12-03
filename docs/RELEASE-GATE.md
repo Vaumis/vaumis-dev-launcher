@@ -21,3 +21,5 @@ MSIX packaging proof and sanitized device-readiness report are CI-verified. Actu
 2.4.5: six-page workspace and state-dependent update UX implemented. Automated UI smoke and update-state assertions passed. Actual user-device appearance, DPI/accessibility, usability and signed end-to-end update remain unverified; publisher enrollment remains mandatory.
 
 2.4.6: four-page workspace and consolidated settings, Persian RTL, German and English interface; 238 offline/install assertions passed. Actual device translation/layout review and production signing remain pending.
+
+Owner decision 2026-12-03: defer signing for unsigned preview milestone only. Production stable and executable auto-update gates unchanged. See [unsigned milestone](UNSIGNED-MILESTONE.md).
