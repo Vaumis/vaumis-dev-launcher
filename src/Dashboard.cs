@@ -28,6 +28,7 @@ namespace VaumisDevLauncher
         private readonly Stopwatch activityClock=new Stopwatch();
         private string activityClient;
         private bool activityRunning,activityIsCli;
+        private long activityLastHeartbeat;
         private readonly WorkspaceButton reportIssue=new WorkspaceButton{Text="Diagnostic details"};
         private readonly WorkspaceButton desktopHome=new WorkspaceButton{Text="Open Codex Desktop",Glyph="Launch"},desktopCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},codexOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"},claudeCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},claudeOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"};
         private string desktopRegistration,desktopTone="neutral";
@@ -1059,13 +1060,14 @@ namespace VaumisDevLauncher
         {
             activityClient=client;activityRunning=true;activityIsCli=cli;
             activityOwner.Text=client=="codex"?"Codex CLI":client=="claude"?"Claude Code":"Codex Desktop";
-            activityClock.Restart();activityProgress.Value=0;activityProgress.Visible=cli;
+            activityClock.Restart();activityLastHeartbeat=0;activityProgress.Value=0;activityProgress.Visible=cli;
             SetActivityStep(step);RenderActivityClock();
         }
         private void SetActivityStep(string step)
         {
             if(!activityRunning||closing)return;
             activityStep.Text=step;
+            activityLastHeartbeat=activityClock.ElapsedMilliseconds;
             WriteActivity(step);
         }
         private void RenderActivityClock()
@@ -1073,6 +1075,11 @@ namespace VaumisDevLauncher
             var elapsed=activityClock.Elapsed;
             string value=((int)elapsed.TotalMinutes).ToString("00")+":"+elapsed.Seconds.ToString("00");
             if(activityElapsed.Text!=value)activityElapsed.Text=value;
+            if(activityRunning&&activityClock.ElapsedMilliseconds-activityLastHeartbeat>=10000)
+            {
+                activityLastHeartbeat=activityClock.ElapsedMilliseconds;
+                WriteActivity("Operation still running; elapsed "+value+". No completion assumed.");
+            }
         }
         private void EndActivity(string result)
         {
@@ -1732,8 +1739,11 @@ namespace VaumisDevLauncher
                 if(!d.log.Visible||d.mode.Visible||d.folder.Visible||d.desktopDetailsCheck.Visible||d.desktopDetailsOpen.Visible||d.scan.Text!="Check Claude Code")return false;
                 d.BeginActivity("claude",true,"Checking repair eligibility");d.Stage(2,"2 / 6   Verify client startup");d.SetActivityStep("Validating recovered client");
                 if(!d.activityOwner.Visible||!d.activityStep.Visible||!d.activityProgress.Visible||d.activityProgress.Value!=2||d.activityOwner.Text!="Claude Code"||d.activityStep.Text!="Validating recovered client"||!d.log.Text.Contains("[claude] Validating recovered client"))return false;
+                d.activityLastHeartbeat=-10000;d.RenderActivityClock();if(!d.log.Text.Contains("[claude] Operation still running"))return false;
                 d.EndActivity("Cancelled");if(d.activityRunning||d.activityClock.IsRunning||d.activityStep.Text!="Cancelled"||!d.log.Text.Contains("[claude] Cancelled"))return false;
                 d.BeginActivity("desktop",false,"Checking official Desktop registration");if(d.activityProgress.Visible||d.activityOwner.Text!="Codex Desktop")return false;d.EndActivity("Desktop found; connection not verified.");
+                d.Stage(0,"Client discovery failed");d.RenderUpdate();if(!d.installClaudeDetails.Visible||!d.installClaudeDetails.Enabled)return false;
+                d.ShowPage("Home");if(!d.installClaude.Visible)return false;d.mode.SelectedItem="Manual";d.RenderUpdate();if(d.installClaude.Enabled)return false;d.mode.SelectedItem="System";
                 d.ShowPage("Settings");d.ShowSettingsSection("Privacy and diagnostics");
                 if(!d.autoRepair.Visible||!d.autoRepairClaude.Visible||d.autoRepair.Checked||d.autoRepairClaude.Checked)return false;
                 d.ShowSettingsSection("Software updates");
@@ -1770,9 +1780,21 @@ namespace VaumisDevLauncher
                 if(!listener){desktopTone="error";desktopEvidence="Configured local proxy is unavailable.";WriteActivity("Configured local proxy is unavailable; no route change attempted.");return;}
                 foreach(var endpoint in endpoints)
                 {
+                    WriteActivity("Checking "+endpoint.Host+" on configured Windows route.");
                     HttpsProbe probe=await Task.Run(delegate{return profile.Probe(endpoint,own.Token);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     WriteActivity(endpoint.Host+": "+probe.Detail+"; origin status="+probe.Status+"; proxy CONNECT="+probe.ConnectStatus);
+                    if(probe.TransientTransportFailure)
+                    {
+                        WriteActivity("Transient transport interruption. One recheck on unchanged Windows route.");
+                        await Task.Delay(1500,own.Token);
+                        RouteProfile recheck=await Task.Run(delegate{return RouteProfile.Select("System",null,endpoints);},own.Token);
+                        own.Token.ThrowIfCancellationRequested();
+                        if(!profile.SameRoute(recheck))throw new InvalidOperationException("Windows route changed during diagnostics.");
+                        probe=await Task.Run(delegate{return profile.Probe(endpoint,own.Token);},own.Token);
+                        own.Token.ThrowIfCancellationRequested();
+                        WriteActivity(endpoint.Host+" recheck: "+probe.Detail+"; origin status="+probe.Status+"; proxy CONNECT="+probe.ConnectStatus);
+                    }
                     if(!probe.Reachable){desktopTone="error";desktopEvidence=probe.ExitCode==28?"Network request timed out. Review diagnostic details.":"Windows network check failed; Desktop session not verified.";return;}
                 }
                 desktopEvidence="Windows HTTPS verified; Desktop session not verified.";
