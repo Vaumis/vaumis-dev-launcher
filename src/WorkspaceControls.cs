@@ -208,7 +208,7 @@ namespace VaumisDevLauncher
         }
         private void WatchFocus(Control control)
         {
-            control.Enter+=delegate{Reveal(control);};
+            control.GotFocus+=delegate{Reveal(control);};
             control.ControlAdded+=delegate(object sender,ControlEventArgs e){WatchFocus(e.Control);};
             foreach(Control child in control.Controls)WatchFocus(child);
         }
@@ -250,6 +250,7 @@ namespace VaumisDevLauncher
                 if(content.MaximumSize.Width!=width)content.MaximumSize=new Size(width,0);
                 if(content.MinimumSize.Width!=width)content.MinimumSize=new Size(width,0);
                 if(content.Width!=width)content.Width=width;
+                content.PerformLayout();
                 int x=Padding.Left+Math.Max(0,(available-width)/2);
                 range=Math.Max(0,content.Height+Padding.Vertical-viewport.Height);
                 offset=Math.Max(0,Math.Min(range,offset));
