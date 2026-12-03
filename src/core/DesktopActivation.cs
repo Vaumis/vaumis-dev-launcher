@@ -78,6 +78,19 @@ namespace VaumisDevLauncher
             worker.IsBackground=true;worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.Start();
             return completion.Task;
         }
+        internal static string ObserveProcess(uint processId)
+        {
+            if(processId==0||processId>Int32.MaxValue)return "unknown";
+            try
+            {
+                using(var process=Process.GetProcessById((int)processId))
+                    return process.HasExited?"not running":"running; session not verified";
+            }
+            catch(ArgumentException){return "not running";}
+            catch(InvalidOperationException){return "unknown";}
+            catch(System.ComponentModel.Win32Exception){return "unknown";}
+            catch(System.Security.SecurityException){return "unknown";}
+        }
         internal static uint Request(string id)
         {
             if (!IsSupportedId(id)) throw new ArgumentException("Unsupported package identity.");
