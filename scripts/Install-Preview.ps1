@@ -41,6 +41,7 @@ if ($CreateShortcut) {
         $shortcut = $shell.CreateShortcut($tempLink)
         $shortcut.TargetPath = $target
         $shortcut.WorkingDirectory = $version
+        $shortcut.IconLocation = "$target,0"
         $shortcut.Description = 'VAUMIS Dev Launcher (unsigned development preview)'
         $shortcut.Save()
         if (Test-Path -LiteralPath $link) {

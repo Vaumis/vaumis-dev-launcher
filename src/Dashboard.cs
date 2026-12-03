@@ -23,7 +23,7 @@ namespace VaumisDevLauncher
         private readonly Button scan = new WorkspaceButton(), launch = new WorkspaceButton(), cancel = new WorkspaceButton(), browse = new WorkspaceButton(), desktop = new WorkspaceButton(), daily = new WorkspaceButton(), save = new WorkspaceButton(), forget = new WorkspaceButton();
         private readonly RouteSessionGuard guard = new RouteSessionGuard(120000);
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
-        private CancellationTokenSource active;
+        private CancellationTokenSource active, updateCheck;
         private RouteProfile verifiedRoute;
         private string verifiedExe, verifiedFolder, verifiedDesktopId, verifiedSearchPath;
         private volatile bool closing;
@@ -58,10 +58,16 @@ namespace VaumisDevLauncher
         private readonly Dictionary<Control,string> sourceText=new Dictionary<Control,string>();
         private readonly CheckBox autoUpdates=new CheckBox{Text="Automatic release checks",AutoSize=true,Checked=true};
         internal Dashboard() : this(false) { }
-        private Dashboard(bool offline)
+        private Dashboard(bool offline,Action<bool> scanOverride=null,Action launchOverride=null)
         {
             Text = "VAUMIS Dev Launcher | " + ReleaseUpdate.Current.ToString(3) + " Preview";
-            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            // Load the actual approved mark directly from this assembly, not the shell icon cache.
+            using(var stream=typeof(Dashboard).Assembly.GetManifestResourceStream("VAUMIS.Launcher.ico"))
+            {
+                if(stream==null)throw new InvalidOperationException("Embedded VAUMIS icon missing.");
+                using(var mark=new Icon(stream,48,48))Icon=(Icon)mark.Clone();
+            }
+            ShowIcon=true;ShowInTaskbar=true;
             Size = new Size(1100, 740); MinimumSize = new Size(820, 600);
             StartPosition = FormStartPosition.CenterScreen; Font = new Font("Segoe UI", 10F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -95,7 +101,7 @@ namespace VaumisDevLauncher
             folder.Text=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             scan.Text="Check environment";daily.Text="Check & launch";launch.Text="Open selected client";
             desktop.Text="Open Codex Desktop";cancel.Text="Cancel";
-            scan.Tag="primary";launch.Tag="primary";daily.Tag="secondary";
+            scan.Tag="secondary";launch.Tag="secondary";daily.Tag="primary";
             save.Text="Save preferences";forget.Text="Forget preferences";
             browse.Text="Browse";browse.AutoSize=true;
             var home=NewPage("Home","Your development workspace","Choose your client and check readiness before opening a session.");
@@ -108,16 +114,20 @@ namespace VaumisDevLauncher
             phase.AutoSize=true;phase.Text="Ready to check";phase.Tag="muted";AddWide(connection,phase);
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=8;progress.Dock=DockStyle.Fill;progress.AccessibleName="Connection check progress";AddWide(connection,progress);
             AddWide(home,connection);
-            AddWide(home,Actions(scan,launch,cancel));
+            AddWide(home,Actions(daily,scan,launch,cancel));
+            var connectionLink=new WorkspaceButton{Text="Connection"};connectionLink.Click+=delegate{ShowPage("Connection");};
+            var toolsLink=new WorkspaceButton{Text="Clients"};toolsLink.Click+=delegate{ShowPage("Clients");};
+            AddWide(home,Actions(connectionLink,toolsLink));
             var routes=NewPage("Connection","Connection","Review the selected route and development directory. Technical details are optional.");
             var routeCard=Card();AddTitle(routeCard,"Network route");AddRow(routeCard,1,"Route",mode);
-            var details=Card();AddTitle(details,"Advanced settings");AddRow(details,1,"HTTP proxy",proxy);
+            AddRow(routeCard,2,"HTTP proxy",proxy);
+            var details=Card();AddTitle(details,"Diagnostic details");
             var project=new TableLayoutPanel{ColumnCount=2,AutoSize=true,Dock=DockStyle.Fill};
             project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             folder.Dock=DockStyle.Fill;project.Controls.Add(folder,0,0);project.Controls.Add(browse,1,0);
-            AddRow(details,2,"Project",project);AddWide(details,Actions(daily));
+            AddRow(routeCard,3,"Project",project);
             log.Multiline=true;log.ReadOnly=true;log.ScrollBars=RichTextBoxScrollBars.Vertical;log.Height=142;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
-            AddTitle(details,"Diagnostic details");AddWide(details,log);advancedPanel=details;
+            AddWide(details,log);advancedPanel=details;
             advancedToggle.Text="Show advanced settings";advancedToggle.Click+=delegate{advancedPanel.Visible=!advancedPanel.Visible;advancedToggle.Text=advancedPanel.Visible?"Hide advanced settings":"Show advanced settings";};
             AddWide(routeCard,Actions(advancedToggle));AddWide(routes,routeCard);AddWide(routes,details);details.Visible=false;
 
@@ -151,7 +161,7 @@ namespace VaumisDevLauncher
             var evidencePage=new WorkspaceButton{Text="Build verification"};evidencePage.Click+=delegate{OpenPreviewEvidence();};
             previewDownload.Text="Download preview";previewDownload.Click+=delegate{OpenPreviewDownload();};
             ConfigureLabel(previewDetails,"");
-            cancelUpdate.Text="Cancel";cancelUpdate.Click+=delegate{if(updating&&active!=null){active.Cancel();cancelUpdate.Enabled=false;}};
+            cancelUpdate.Text="Cancel";cancelUpdate.Click+=delegate{var operation=updateCheck??(updating?active:null);if(operation!=null){operation.Cancel();cancelUpdate.Enabled=false;}};
             AddWide(releaseCard,Actions(checkUpdate,previewDownload,updateButton,cancelUpdate,storeUpdate));AddWide(releaseCard,previewDetails);AddWide(releaseCard,Actions(evidencePage,releasePage));AddWide(releaseCard,autoUpdates);
             var autoHint=new Label{Tag="muted"};ConfigureLabel(autoHint,"Checks release metadata only. No automatic installation.");AddWide(releaseCard,autoHint);
             AddWide(settings,releaseCard);
@@ -172,9 +182,9 @@ namespace VaumisDevLauncher
             tool.AccessibleName = "AI development client"; mode.AccessibleName = "Network route";
             folder.AccessibleName = "Project directory"; theme.AccessibleName = "Color theme";
             launch.Enabled = cancel.Enabled = false;desktop.Enabled=DesktopAvailable();
-            scan.Click += delegate { BeginScan(false); }; daily.Click += delegate { BeginScan(true); };
+            scan.Click += delegate { if(scanOverride!=null)scanOverride(false);else BeginScan(false); }; daily.Click += delegate { if(scanOverride!=null)scanOverride(true);else BeginScan(true); };
             save.Click += delegate { SavePreferences(); }; forget.Click += delegate { ForgetPreferences(); }; cancel.Click += delegate { Invalidate("Cancelled."); };
-            launch.Click += delegate { Launch(); };
+            launch.Click += delegate { if(launchOverride!=null)launchOverride();else Launch(); };
             desktop.Click += delegate { OpenDesktop(); };
             browse.Click += delegate { using (var d = new FolderBrowserDialog()) { if (d.ShowDialog(this) == DialogResult.OK) folder.Text = d.SelectedPath; } };
             tool.SelectedIndexChanged += delegate { Invalidate("Tool changed.",!updating); };
@@ -188,7 +198,7 @@ namespace VaumisDevLauncher
                 if(verifiedRoute!=null&&!guard.IsFresh())Invalidate("Check expired. Verify again.",false);
                 if(updates.Expire())RenderUpdate();
                 if(previewNotice!=null&&!PreviewFresh()){previewNotice=null;previewSummary="Update status not checked.";RenderUpdate();}
-                if(autoUpdates.Checked&&!closing&&active==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
+                if(autoUpdates.Checked&&!closing&&updateCheck==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
                 { nextAutomaticCheck=DateTime.MaxValue; CheckUpdates(); }
             };
             if (!offline)
@@ -200,7 +210,7 @@ namespace VaumisDevLauncher
                 NetworkChange.NetworkAddressChanged += NetworkChanged;
                 SystemEvents.PowerModeChanged += PowerChanged;
             }
-            FormClosing += delegate { closing = true; guard.Invalidate(); if (active != null) active.Cancel(); timer.Stop(); };
+            FormClosing += delegate { closing = true; guard.Invalidate(); if (active != null) active.Cancel(); if(updateCheck!=null)updateCheck.Cancel(); timer.Stop(); };
             Disposed += delegate
             {
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
@@ -341,18 +351,20 @@ namespace VaumisDevLauncher
             checkUpdate.Visible=standalone;
             previewDownload.Visible=standalone&&!ReleaseUpdate.TrustConfigured;
             storeUpdate.Visible=packageChannel==PackageChannel.Packaged;
-            updateButton.Enabled=standalone&&updates.CanInstall(active!=null||updating,ReleaseUpdate.TrustConfigured);
-            checkUpdate.Enabled=standalone&&active==null&&!updating;
+            updateButton.Enabled=standalone&&updates.CanInstall(active!=null||updating||updateCheck!=null,ReleaseUpdate.TrustConfigured);
+            checkUpdate.Enabled=standalone&&updateCheck==null&&!updating;
+            launch.Enabled=active==null&&!updating&&verifiedRoute!=null&&verifiedExe!=null&&guard.IsFresh();
             storeUpdate.Enabled=active==null&&!updating;
             string summary=standalone?updates.Summary:packageChannel==PackageChannel.Packaged?"Updates are managed by Microsoft Store.":"Package identity unavailable; updates disabled.";
             if(standalone&&!ReleaseUpdate.TrustConfigured&&!String.IsNullOrEmpty(previewSummary))summary=previewSummary;
             updateStatus.Text=summary;
-            previewDownload.Enabled=standalone&&!ReleaseUpdate.TrustConfigured&&PreviewFresh()&&active==null&&!updating;
+            previewDownload.Enabled=standalone&&!ReleaseUpdate.TrustConfigured&&PreviewFresh()&&updateCheck==null&&!updating;
             bool notice=standalone&&(ReleaseUpdate.TrustConfigured?updates.State==UpdateState.Available&&updates.Fresh:PreviewFresh());
             updateAlert.Enabled=notice;updateAlert.Visible=notice;
             updateCheckDetail.Text=String.IsNullOrEmpty(updateFailure)?(previewCheckedUtc==DateTime.MinValue?"":"Last check (UTC): "+previewCheckedUtc.ToString("yyyy-MM-dd HH:mm")):updateFailure;
-            cancelUpdate.Visible=standalone&&updating;
-            cancelUpdate.Enabled=updating&&active!=null&&!active.IsCancellationRequested;
+            var updateOperation=updateCheck??(updating?active:null);
+            cancelUpdate.Visible=standalone&&updateOperation!=null;
+            cancelUpdate.Enabled=updateOperation!=null&&!updateOperation.IsCancellationRequested;
             previewDownload.Tag=previewDownload.Enabled?"primary":"secondary";
             updateButton.Tag=updateButton.Enabled?"primary":"secondary";
             ApplyTheme(previewDownload,theme.Text!="Light");ApplyTheme(updateButton,theme.Text!="Light");
@@ -364,7 +376,7 @@ namespace VaumisDevLauncher
         }
         private void ResetUpdate()
         {
-            updateGeneration++;updates.Reset();previewNotice=null;previewSummary="";updateFailure="";previewCheckedUtc=DateTime.MinValue;
+            updateGeneration++;if(updateCheck!=null)updateCheck.Cancel();updates.Reset();previewNotice=null;previewSummary="";updateFailure="";previewCheckedUtc=DateTime.MinValue;
             nextAutomaticCheck=autoUpdates.Checked&&automaticChecked?DateTime.UtcNow.AddMinutes(2):DateTime.MaxValue;RenderUpdate();
         }
         [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
@@ -465,10 +477,10 @@ namespace VaumisDevLauncher
         }
         private void OpenPreviewDownload()
         {
-            if(packageChannel!=PackageChannel.Standalone||ReleaseUpdate.TrustConfigured||active!=null||updating||!PreviewFresh())return;
+            if(packageChannel!=PackageChannel.Standalone||ReleaseUpdate.TrustConfigured||updateCheck!=null||updating||!PreviewFresh())return;
             PreviewNotice selected=previewNotice;
             if(MessageBox.Show(this,L("Open the official preview download page? This file is unsigned. Verify the build checksum independently before running it. No file will be installed automatically."),L("Download preview"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
-            if(selected!=previewNotice||!PreviewFresh()||active!=null||updating)return;
+            if(selected!=previewNotice||!PreviewFresh()||updateCheck!=null||updating)return;
             try{Process.Start(new ProcessStartInfo(selected.DownloadPage){UseShellExecute=true});}
             catch(Exception){previewSummary="Update check unavailable. Use Check now to try again.";previewNotice=null;RenderUpdate();}
         }
@@ -479,11 +491,10 @@ namespace VaumisDevLauncher
         }
         private async void CheckUpdates()
         {
-            if(closing||active!=null||updating||packageChannel!=PackageChannel.Standalone)return;
-            updating=true;updates.Checking();previewNotice=null;updateFailure="";previewSummary="Checking the official release channel...";nextAutomaticCheck=DateTime.MaxValue;
+            if(closing||updateCheck!=null||updating||packageChannel!=PackageChannel.Standalone)return;
+            updates.Checking();previewNotice=null;updateFailure="";previewSummary="Checking the official release channel...";nextAutomaticCheck=DateTime.MaxValue;
             int generation=++updateGeneration;
-            var own=new CancellationTokenSource();active=own;
-            scan.Enabled=daily.Enabled=readinessButton.Enabled=false;cancel.Enabled=true;RenderUpdate();
+            var own=new CancellationTokenSource();updateCheck=own;RenderUpdate();
             string selectedMode=mode.Text,manual=proxy.Text;
             try
             {
@@ -514,17 +525,17 @@ namespace VaumisDevLauncher
             catch(Exception ex){if(generation==updateGeneration){updates.Failure();previewNotice=null;previewCheckedUtc=DateTime.UtcNow;previewSummary="Update check unavailable. Use Check now to try again.";updateFailure=ex is InvalidOperationException||ex is ArgumentException||ex is FormatException?ex.Message:"Update diagnostic: "+ex.GetType().Name;}}
             finally
             {
-                active=null;own.Dispose();updating=false;
-                if(!closing){scan.Enabled=daily.Enabled=readinessButton.Enabled=true;cancel.Enabled=false;RenderUpdate();}
+                updateCheck=null;own.Dispose();
+                if(!closing)RenderUpdate();
             }
         }
         private async void InstallAvailableUpdate()
         {
-            if(packageChannel!=PackageChannel.Standalone||!updates.CanInstall(active!=null||updating,ReleaseUpdate.TrustConfigured))return;
+            if(packageChannel!=PackageChannel.Standalone||!updates.CanInstall(active!=null||updating||updateCheck!=null,ReleaseUpdate.TrustConfigured))return;
             ReleaseCandidate candidate=updates.Candidate;
             int generation=updateGeneration;
             if(MessageBox.Show(this,UiLanguage.Format(uiLanguage,"Download and verify version {0}? The current version will be retained.",candidate.Version.ToString(3)),L("VAUMIS update"),MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
-            if(generation!=updateGeneration||!updates.CanInstall(active!=null||updating,ReleaseUpdate.TrustConfigured)||updates.Candidate!=candidate)return;
+            if(generation!=updateGeneration||!updates.CanInstall(active!=null||updating||updateCheck!=null,ReleaseUpdate.TrustConfigured)||updates.Candidate!=candidate)return;
             Invalidate("Preparing an explicitly approved software update...");
             updating=true;updates.Installing();var own=new CancellationTokenSource();active=own;
             scan.Enabled=daily.Enabled=readinessButton.Enabled=false;cancel.Enabled=true;RenderUpdate();
@@ -785,7 +796,7 @@ namespace VaumisDevLauncher
                 if (!profile.SameRoute(current)) throw new InvalidOperationException("Configured route changed during diagnostics. Recheck before launch.");
                 if (!guard.TryComplete(generation)) throw new OperationCanceledException();
                 verifiedRoute = profile; verifiedSearchPath=searchPath;verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedAuth = authOk; verifiedDoctor = doctorOk;
-                launch.Enabled = DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool,guard.IsFresh(),authOk,doctorOk);
+                launch.Enabled = false; // RenderUpdate exposes explicit troubleshooting only when idle and fresh.
                 routeSummary.Text=selectedMode+" route • Checks completed";
                 RefreshClients();
                 desktop.Enabled=DesktopAvailable();
@@ -800,7 +811,7 @@ namespace VaumisDevLauncher
                 }
             }
             catch (OperationCanceledException) { if (!closing) { status.Text = "Check cancelled or invalidated. Verify again."; Stage(0, "Cancelled"); } }
-            catch (Exception ex) { if (!closing) { status.Text = "Check failed. Verify the selected route and tool."; Stage(0, "Check failed"); Write(ex is InvalidOperationException || ex is ArgumentException ? ex.Message : "Diagnostic error: " + ex.GetType().Name); } }
+            catch (Exception ex) { if (!closing) { string detail=ex is InvalidOperationException || ex is ArgumentException ? ex.Message : "Diagnostic error: " + ex.GetType().Name; status.Text=detail; Stage(0, "Check failed"); Write(detail); } }
             finally
             {
                 active = null; own.Dispose();
@@ -844,6 +855,14 @@ namespace VaumisDevLauncher
                 if(d.navigation["Settings"].Text!="Settings"||d.updateButton.Text!="Update")return false;
                 d.autoUpdates.Checked=false;
                 if(d.nextAutomaticCheck!=DateTime.MaxValue)return false;
+                using(var background=new CancellationTokenSource())
+                {
+                    d.updateCheck=background;d.RenderUpdate();
+                    if(!d.daily.Enabled||!d.scan.Enabled||!d.desktop.Enabled||d.checkUpdate.Enabled)return false;
+                    d.Invalidate("Synthetic tool change");if(background.IsCancellationRequested)return false;
+                    d.ResetUpdate();if(!background.IsCancellationRequested)return false;
+                    d.updateCheck=null;d.RenderUpdate();
+                }
                 using(var pending=new CancellationTokenSource())
                 {
                     d.active=pending;d.updating=true;d.Invalidate("Synthetic lease expiry",false);
@@ -865,7 +884,32 @@ namespace VaumisDevLauncher
                 if (d.progress.Value != 4) return false;
                 d.Invalidate("Synthetic invalidation");
                 if (d.progress.Value != 0 || !d.daily.Enabled) return false;
-                return !d.launch.Enabled && d.desktop.Enabled && !d.cancel.Enabled;
+                if(d.launch.Enabled||!d.desktop.Enabled||d.cancel.Enabled)return false;
+                return UserActionSmokeTest();
+            }
+        }
+        private static bool UserActionSmokeTest()
+        {
+            int check=0,checkAndLaunch=0,open=0;
+            using(var d=new Dashboard(true,delegate(bool run){if(run)checkAndLaunch++;else check++;},delegate{open++;}))
+            {
+                d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
+                d.Show();Application.DoEvents();d.ShowPage("Home");
+                if(!d.ShowIcon||d.Icon==null||!d.daily.Visible||!d.scan.Visible||!d.daily.Enabled||!d.scan.Enabled)return false;
+                d.daily.PerformClick();d.scan.PerformClick();
+                if(checkAndLaunch!=1||check!=1||d.launch.Enabled)return false;
+                long generation=d.guard.Begin();
+                if(!d.guard.TryComplete(generation))return false;
+                d.verifiedRoute=new RouteProfile(null);d.verifiedExe="synthetic";d.verifiedAuth=false;d.verifiedDoctor=false;
+                d.RenderUpdate();
+                if(!d.launch.Enabled)return false;
+                d.launch.PerformClick();if(open!=1)return false;
+                d.ShowPage("Connection");
+                if(!d.mode.Visible||!d.folder.Visible)return false;
+                d.ShowPage("Settings");d.ShowSettingsSection("Software updates");
+                if(!d.checkUpdate.Visible||!d.checkUpdate.Enabled)return false;
+                d.Invalidate("Synthetic invalidation");if(d.launch.Enabled)return false;
+                d.Close();return true;
             }
         }
         private bool DesktopAvailable()

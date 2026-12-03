@@ -42,6 +42,27 @@ namespace VaumisDevLauncher
                 if(shell!=null)Marshal.FinalReleaseComObject(shell);
             }
         }
+        internal static string ReadIconLocation(string link)
+        {
+            object shell=null,shortcut=null;
+            try
+            {
+                shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
+                shortcut=Invoke(shell,"CreateShortcut",BindingFlags.InvokeMethod,link);
+                return (string)Invoke(shortcut,"IconLocation",BindingFlags.GetProperty);
+            }
+            finally
+            {
+                if(shortcut!=null)Marshal.FinalReleaseComObject(shortcut);
+                if(shell!=null)Marshal.FinalReleaseComObject(shell);
+            }
+        }
+        internal static bool IconMatches(string location,string target)
+        {
+            if(String.IsNullOrEmpty(location))return false;
+            int comma=location.LastIndexOf(',');
+            return comma>0&&String.Equals(location.Substring(0,comma).Trim().Trim('"'),target,StringComparison.OrdinalIgnoreCase)&&location.Substring(comma+1).Trim()=="0";
+        }
         internal static void WriteLink(string link,string target)
         {
             object shell=null,shortcut=null;
@@ -51,6 +72,7 @@ namespace VaumisDevLauncher
                 shortcut=Invoke(shell,"CreateShortcut",BindingFlags.InvokeMethod,link);
                 Invoke(shortcut,"TargetPath",BindingFlags.SetProperty,target);
                 Invoke(shortcut,"WorkingDirectory",BindingFlags.SetProperty,Path.GetDirectoryName(target));
+                Invoke(shortcut,"IconLocation",BindingFlags.SetProperty,target+",0");
                 Invoke(shortcut,"Description",BindingFlags.SetProperty,"VAUMIS Dev Launcher");
                 Invoke(shortcut,"Save",BindingFlags.InvokeMethod);
             }
@@ -88,7 +110,7 @@ namespace VaumisDevLauncher
                             throw new InvalidOperationException("Existing shortcut points outside the managed application; no change made.");
                     }
                     WriteLink(temp,target);
-                    if(!Equal(ReadTarget(temp),target))throw new InvalidOperationException("Shortcut verification failed.");
+                    if(!Equal(ReadTarget(temp),target)||!IconMatches(ReadIconLocation(temp),target))throw new InvalidOperationException("Shortcut verification failed.");
                     if(existing)File.Replace(temp,link,backup);
                     else File.Move(temp,link);
                     switched=true;

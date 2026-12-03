@@ -112,3 +112,6 @@ Source bbdfe73786d28294e371946b112832ffa1740871; [CI](https://github.com/Vaumis/
 
 ## 2.4.11 preview
 Source 35b113666898fb2ea40bcefb9e3e998b9849a8f5; Windows CI 47155858323 successful, 375 core + 12 installation assertions. EXE SHA-256 89fe6f9f43f7da378b92acea45aa93b7102b12c508618cea8d14828cb7aaf805; artifact 15751447237 expires 2026-12-10T16:55:42Z. Settings sections and notification smoke passed. Actual device update and visual acceptance pending.
+
+## 2.4.12 verified build
+Source 42420e799fa1ee0dee7a5a12d9a0737600eb6b38; CI 47158492422 successful. 407 automated core/install assertions including 20 independent appearance tests. EXE SHA-256 ed2aff06cb74f09a639d33bca690f033c61700c6fc2846a93303e56d79984365. Artifact 15750839921 expires 2026-12-10T17:07:44Z. Device acceptance pending; user reports functional and icon regressions.

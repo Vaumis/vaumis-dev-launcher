@@ -26,6 +26,8 @@ internal static class UpdateActivationTests
             called=false;
             UpdateActivation.SwitchAndStart(root,links,old,next,delegate{called=true;});
             Check(called&&UpdateActivation.ReadTarget(link)==next&&File.Exists(old),"persistent side-by-side upgrade");
+            Check(UpdateActivation.IconMatches(UpdateActivation.ReadIconLocation(link),next),"shortcut uses explicit current executable icon");
+            Check(!UpdateActivation.IconMatches(old+",0",next)&&!UpdateActivation.IconMatches(next+",1",next),"stale or wrong icon rejected");
             bool rejected=false;
             try{UpdateActivation.SwitchAndStart(root,links,next,old,delegate{throw new InvalidOperationException("synthetic start failure");});}
             catch(InvalidOperationException){rejected=true;}
