@@ -682,7 +682,7 @@ namespace VaumisDevLauncher
             installClaude.Visible=installClaudeDetails.Visible=idle&&!codexSelected&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
             installClaude.Enabled=installClaudeDetails.Enabled=idle&&!codexSelected&&mode.Text=="System";
             repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
-            desktopHome.Enabled=desktopDetailsOpen.Enabled=DesktopCanOpen();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopAvailable();
+            desktopHome.Enabled=desktopDetailsOpen.Enabled=DesktopCanOpen();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopCanOpen();
             if(desktopDiagnosticActions!=null)desktopDiagnosticActions.Visible=codexSelected;
             desktopActionHeading.Visible=codexSelected;
             string cliHeading=codexSelected?"Codex CLI":"Claude Code";
@@ -1974,10 +1974,11 @@ namespace VaumisDevLauncher
                 }
 
                 d.desktopHome.PerformClick();if(graphical!=1||checkAndLaunch!=0||open!=0)return false;
+                d.desktopCheck.PerformClick();if(graphical!=2||checkAndLaunch!=0||open!=0)return false;
                 d.chooseClaude.PerformClick();if(d.tool.Text!="Claude Code"||d.chooseCodex.SelectedClient||!d.chooseClaude.SelectedClient||d.desktopHome.Visible||d.daily.Visible||!d.claudeCheck.Visible)return false;
                 d.chooseCodex.PerformClick();if(d.tool.Text!="Codex CLI"||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
                 d.quickTheme.PerformClick();if(d.theme.Text!="Light")return false;d.quickTheme.PerformClick();if(d.theme.Text!="Dark")return false;
-                d.mode.SelectedItem="Manual";if(d.daily.Enabled||d.desktopHome.Enabled)return false;d.desktopHome.PerformClick();if(graphical!=1)return false;d.proxy.Text="http://127.0.0.1:8080";if(!d.daily.Enabled)return false;d.mode.SelectedItem="System";
+                d.mode.SelectedItem="Manual";if(d.daily.Enabled||d.desktopHome.Enabled)return false;d.desktopHome.PerformClick();if(graphical!=2)return false;d.proxy.Text="http://127.0.0.1:8080";if(!d.daily.Enabled)return false;d.mode.SelectedItem="System";
                 d.status.Text="Synthetic fault";d.Stage(0,"Check failed");if(d.readinessSummary.Text!="Review check results"||d.connectionTone!="error"||d.codexStateText.Text!="Synthetic fault")return false;d.Invalidate("Synthetic invalidation");
                 d.daily.PerformClick();d.ShowPage("Connection");if(!d.scan.Visible||!d.scan.Enabled||d.scan.Text!="Connect"||!d.desktopActionHeading.Visible||d.cliActionHeading.Text!="Codex CLI"||!d.desktopDetailsCheck.Visible||!d.desktopDetailsOpen.Visible)return false;d.scan.PerformClick();
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
@@ -2023,7 +2024,7 @@ namespace VaumisDevLauncher
                 }
                 d.chooseCodex.PerformClick();
                 var broker=new TaskCompletionSource<uint>();d.desktopActivationPending=broker.Task;d.RenderUpdate();
-                if(d.desktopHome.Enabled||!d.desktopCheck.Enabled||!d.codexOpen.Enabled)return false;
+                if(d.desktopHome.Enabled||d.desktopCheck.Enabled||!d.codexOpen.Enabled)return false;
                 broker.SetResult(1);d.RenderUpdate();if(!d.desktopHome.Enabled)return false;
                 d.desktopActivationPending=null;d.chooseClaude.PerformClick();d.ShowPage("Connection");
                 d.ShowPage("Home");if(!d.installClaude.Visible)return false;d.mode.SelectedItem="Manual";d.RenderUpdate();if(d.installClaude.Enabled)return false;d.mode.SelectedItem="System";
@@ -2056,7 +2057,7 @@ namespace VaumisDevLauncher
         }
         private async void CheckDesktop(bool connect)
         {
-            if(!DesktopAvailable())return;
+            if(!DesktopAvailable()||(connect&&!DesktopCanOpen()))return;
             bool activateAfterCheck=false;
             var own=new CancellationTokenSource();active=own;desktopChecking=true;desktopRegistration=null;desktopRepairSuggested=false;cancel.Enabled=true;BeginActivity("desktop",false,"Checking official Desktop registration");SetActivityProgress(0,8,false);RenderUpdate();
             try
