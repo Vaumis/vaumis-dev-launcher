@@ -55,7 +55,7 @@ namespace VaumisDevLauncher
         private string uiLanguage="en";
         private bool translating;
         private readonly Dictionary<Control,string> sourceText=new Dictionary<Control,string>();
-        private readonly CheckBox autoRepair=new CheckBox{Text="Automatic Codex repair (local cache)",AutoSize=true,Checked=false};
+        private readonly CheckBox autoRepair=new CheckBox{Text="Automatic Codex repair (official npm; may download)",AutoSize=true,Checked=false};
         private bool restoringRepair;
         private readonly CheckBox autoUpdates=new CheckBox{Text="Automatic release checks",AutoSize=true,Checked=true};
         internal Dashboard() : this(false) { }
@@ -617,7 +617,7 @@ namespace VaumisDevLauncher
             }
             catch(Exception){Write("Appearance preferences unreadable; current defaults retained.");}
         }
-        private static string RepairConsentPath(){return Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"repair-consent.v1");}
+        private static string RepairConsentPath(){return Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"repair-consent.v2");}
         private void RestoreRepairConsent()
         {
             restoringRepair=true;
@@ -723,7 +723,7 @@ namespace VaumisDevLauncher
                 result!=null&&result.Status==0&&result.ConnectStatus==0&&result.ExitCode==7;
         }
         // Only the existing official npm package, exact stable version, standard user prefix.
-        // Offline cache only, no lifecycle scripts, no shell, no elevation or global PATH changes.
+        // Isolated recovery copy, no lifecycle scripts, no shell, no elevation or global PATH changes.
         private static string RepairVersion(string json)
         {
             try
@@ -738,35 +738,85 @@ namespace VaumisDevLauncher
             }
             catch(ArgumentException){return null;}catch(InvalidOperationException){return null;}
         }
-        private static ProcessStartInfo CreateOfflineRepair(string prefix,string nodeRoot,string version)
+        private static ProcessStartInfo CreateStagedRepair(string prefix,string nodeRoot,string version,bool online)
         {
             if(String.IsNullOrEmpty(version)||!System.Text.RegularExpressions.Regex.IsMatch(version,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z"))throw new ArgumentException("Invalid repair version.");
             if(!Path.IsPathRooted(prefix)||prefix.IndexOfAny(new[]{'"','\r','\n'})>=0)throw new ArgumentException("Invalid repair prefix.");
             string node=Path.Combine(nodeRoot,"node.exe"),npm=Path.Combine(nodeRoot,@"node_modules\npm\bin\npm-cli.js");
             if(!File.Exists(node)||!File.Exists(npm))throw new InvalidOperationException("Standard Node.js / npm installation not found; automatic repair unavailable.");
-            var psi=new ProcessStartInfo(node,"\""+npm+"\" install --global @openai/codex@"+version+" --prefix \""+prefix+"\" --offline --include=optional --bin-links=true --ignore-scripts --no-audit --no-fund --fetch-retries=0 --loglevel=error"){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
-            foreach(string key in new[]{"NODE_OPTIONS","NODE_PATH","NPM_CONFIG_NODE_OPTIONS"})psi.EnvironmentVariables.Remove(key);
+            string userConfig=Path.Combine(prefix,"repair-user.npmrc"),globalConfig=Path.Combine(prefix,"repair-global.npmrc");
+            string cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"npm-cache");
+            if(cache.IndexOfAny(new[]{'"','\r','\n'})>=0)throw new ArgumentException("Invalid npm cache location.");
+            var psi=new ProcessStartInfo(node,"\""+npm+"\" install --global @openai/codex@"+version+" --prefix \""+prefix+"\" --cache \""+cache+"\" --userconfig \""+userConfig+"\" --globalconfig \""+globalConfig+"\" --registry=https://registry.npmjs.org/ --strict-ssl=true "+(online?"--prefer-offline":"--offline")+" --include=optional --bin-links=true --ignore-scripts --no-audit --no-fund --fetch-retries=0 --loglevel=error"){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+            var remove=new List<string>();
+            foreach(string key in psi.EnvironmentVariables.Keys)
+                if(key.StartsWith("npm_config_",StringComparison.OrdinalIgnoreCase)||key.Equals("NODE_OPTIONS",StringComparison.OrdinalIgnoreCase)||key.Equals("NODE_PATH",StringComparison.OrdinalIgnoreCase)||key.Equals("NODE_EXTRA_CA_CERTS",StringComparison.OrdinalIgnoreCase)||key.Equals("NODE_TLS_REJECT_UNAUTHORIZED",StringComparison.OrdinalIgnoreCase))remove.Add(key);
+            foreach(string key in remove)psi.EnvironmentVariables.Remove(key);
+            new RouteProfile(null).Apply(psi);
             psi.EnvironmentVariables["NoDefaultCurrentDirectoryInExePath"]="1";
             return psi;
         }
         private static bool MissingCodexDependency(ProbeResult result)
         {return result!=null&&!result.TimedOut&&result.ExitCode!=0&&result.OutputComplete&&(result.Output??"").IndexOf("Missing optional dependency @openai/codex-",StringComparison.Ordinal)>=0;}
-        private async Task<bool> RepairCodexFromCache(string expectedExe,CancellationToken token)
+        private static string ReadRepairVersion(string package)
+        {
+            if(!File.Exists(package)||new FileInfo(package).Length>16384)return null;
+            return RepairVersion(File.ReadAllText(package));
+        }
+        private static async Task<bool> CheckRecoveredCli(string executable,string searchPath,string version,CancellationToken token)
+        {
+            if(executable==null)return false;
+            var psi=CliPathGuard.Create(executable,"--version",false,Environment.SystemDirectory,searchPath);
+            new RouteProfile(null).Apply(psi);
+            var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,15000,token);},token);
+            return !result.TimedOut&&result.ExitCode==0&&result.OutputComplete&&
+                (result.Output??"").Trim().Equals("codex-cli "+version,StringComparison.Ordinal);
+        }
+        private async Task<string> RepairCodexFromCache(string expectedExe,string project,string searchPath,bool online,CancellationToken token)
         {
             string prefix=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm");
             string shim=Path.Combine(prefix,"codex.cmd");
-            if(expectedExe!=null&&!String.Equals(shim,expectedExe,StringComparison.OrdinalIgnoreCase))return false;
+            if(expectedExe!=null&&!String.Equals(shim,expectedExe,StringComparison.OrdinalIgnoreCase))return null;
             string package=Path.Combine(prefix,@"node_modules\@openai\codex\package.json");
-            if(!File.Exists(package)||new FileInfo(package).Length>16384)return false;
-            string version=RepairVersion(File.ReadAllText(package));if(version==null)return false;
+            string version=ReadRepairVersion(package);if(version==null)return null;
+            string root=Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"recovery","codex");
+            Directory.CreateDirectory(root);
+            string recovered=Path.Combine(root,version);
+            string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if(Directory.Exists(recovered))
+            {
+                string candidate=CliPathGuard.ResolveInstalled("codex",project,recovered,home);
+                if(ReadRepairVersion(Path.Combine(recovered,@"node_modules\@openai\codex\package.json"))==version&&await CheckRecoveredCli(candidate,searchPath,version,token))
+                {Write("Previously recovered Codex verified; original installation retained.");return candidate;}
+                Write("Existing recovery copy failed validation; no overwrite attempted.");return null;
+            }
+            string stage=Path.Combine(root,"stage-"+Guid.NewGuid().ToString("N"));
             string nodeRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs");
-            var psi=CreateOfflineRepair(prefix,nodeRoot,version);
-            Write("Attempting one offline repair of the existing Codex version "+version+". No account or network changes.");
-            status.Text="Repairing Codex from local npm cache...";
-            var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,180000,token);},token);
-            token.ThrowIfCancellationRequested();
-            if(result.TimedOut||result.ExitCode!=0||!result.OutputComplete){Write("Offline repair did not complete successfully. No automatic download or retry.");return false;}
-            Write("Repair command completed. Verifying installation again.");return true;
+            var psi=CreateStagedRepair(stage,nodeRoot,version,online);
+            Directory.CreateDirectory(stage);
+            File.WriteAllText(Path.Combine(stage,"repair-user.npmrc"),"");
+            File.WriteAllText(Path.Combine(stage,"repair-global.npmrc"),"");
+            try
+            {
+                Write("Staging one recovery of Codex "+version+(online?" using official npm (cache preferred).":" from local npm cache only."));
+                status.Text="Recovering Codex in a separate folder...";
+                var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,300000,token);},token);
+                token.ThrowIfCancellationRequested();
+                if(result.TimedOut||result.ExitCode!=0||!result.OutputComplete){Write("Recovery did not complete. Original installation unchanged; no retry.");return null;}
+                string candidate=CliPathGuard.ResolveInstalled("codex",project,stage,home);
+                if(ReadRepairVersion(Path.Combine(stage,@"node_modules\@openai\codex\package.json"))!=version||!await CheckRecoveredCli(candidate,searchPath,version,token))
+                {Write("Staged recovery failed version validation. Original installation unchanged.");return null;}
+                token.ThrowIfCancellationRequested();
+                Directory.Move(stage,recovered);
+                candidate=CliPathGuard.ResolveInstalled("codex",project,recovered,home);
+                if(!await CheckRecoveredCli(candidate,searchPath,version,token))return null;
+                Write("Recovered Codex verified. Original installation and account files retained.");return candidate;
+            }
+            finally
+            {
+                // Only the unique folder created for this operation; never the original install.
+                try{if(Directory.Exists(stage))Directory.Delete(stage,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+            }
         }
         private async void BeginScan(bool launchAfterCheck)
         {
@@ -790,7 +840,7 @@ namespace VaumisDevLauncher
                 if(exe==null&&allowRepair)
                 {
                     repairAttempted=true;
-                    if(await RepairCodexFromCache(null,own.Token))exe=CliPathGuard.ResolveInstalled(selectedTool,full,searchPath,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                    exe=await RepairCodexFromCache(null,full,searchPath,selectedMode=="Direct",own.Token);
                     own.Token.ThrowIfCancellationRequested();
                 }
                 if (exe == null)
@@ -838,10 +888,10 @@ namespace VaumisDevLauncher
                 if(allowRepair&&!repairAttempted&&MissingCodexDependency(version))
                 {
                     repairAttempted=true;
-                    if(await RepairCodexFromCache(exe,own.Token))
+                    string recoveredExe=await RepairCodexFromCache(exe,full,searchPath,selectedMode=="Direct",own.Token);
+                    if(recoveredExe!=null)
                     {
-                        exe=CliPathGuard.ResolveInstalled(selectedTool,full,searchPath,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-                        if(exe==null)throw new InvalidOperationException("Codex still not discoverable after repair.");
+                        exe=recoveredExe;
                         psi=CliPathGuard.Create(exe,"--version",false,Environment.SystemDirectory,searchPath);profile.Apply(psi);
                         version=await Task.Run(delegate{return DiagnosticRunner.Run(psi,10000,own.Token);},own.Token);
                         own.Token.ThrowIfCancellationRequested();
