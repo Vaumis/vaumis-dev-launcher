@@ -15,6 +15,7 @@ namespace VaumisDevLauncher
         internal static bool IsRtl(string code){return code=="fa"||code=="he"||code=="ar";}
         private static readonly Dictionary<string,string[]> International=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Installation failed",new[]{"Échec de l’installation","Instalación fallida","ההתקנה נכשלה","Ошибка установки","安装失败","安裝失敗","インストール失敗","설치 실패","فشل التثبيت","Falha na instalação","Yükleme başarısız","इंस्टॉलेशन विफल","Installazione fallita"}},
             {"Connect",new[]{"Connecter","Conectar","התחברות","Подключить","连接","連線","接続","연결","اتصال","Conectar","Bağlan","कनेक्ट करें","Connetti"}},
             {"Connecting…",new[]{"Connexion…","Conectando…","מתחבר…","Подключение…","连接中…","連線中…","接続中…","연결 중…","جارٍ الاتصال…","Conectando…","Bağlanıyor…","कनेक्ट हो रहा है…","Connessione…"}},
             {"Network connected",new[]{"Réseau connecté","Red conectada","הרשת מחוברת","Сеть подключена","网络已连接","網路已連線","ネットワーク接続済み","네트워크 연결됨","الشبكة متصلة","Rede conectada","Ağ bağlı","नेटवर्क कनेक्ट है","Rete connessa"}},
@@ -199,6 +200,7 @@ namespace VaumisDevLauncher
         }
         private static readonly Dictionary<string,string[]> Map=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Installation failed",new[]{"نصب ناموفق","Installation fehlgeschlagen"}},
             {"Connect",new[]{"اتصال","Verbinden"}},
             {"Connecting…",new[]{"در حال اتصال…","Verbindet…"}},
             {"Network connected",new[]{"شبکه متصل است","Netz verbunden"}},
