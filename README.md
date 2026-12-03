@@ -45,3 +45,6 @@ Includes a dedicated proposed Launch Mark vector icon and in-app stable release 
 
 ## 2.4.1 preview
 The owner accepted the independent launcher mark. Persistent shortcut activation and rollback on process-start failure are implemented and tested with synthetic files. Trusted publisher enrollment is still required; no signed update or stable release is claimed. [Latest verified CI](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47130303225).
+
+## 2.4.2 preview
+Native Claude Code discovery and conservative local authentication classification, official setup links and explicit access-denial diagnostics. [Verified Windows CI](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47132125152). Real Claude account access, actual signed update and production signing remain release blockers.
