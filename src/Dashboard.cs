@@ -27,6 +27,7 @@ namespace VaumisDevLauncher
         private volatile bool closing;
         private bool verifiedAuth, verifiedDoctor;
         private bool updating;
+        private readonly PackageChannel packageChannel=PackageIdentity.Detect();
         private readonly Button updateButton = new Button(), setupHelp = new Button();
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline)
@@ -50,7 +51,7 @@ namespace VaumisDevLauncher
             var releases = new Button { Text = "Project releases", AutoSize = true, AccessibleName = "Open official project releases in browser" };
             releases.Click += delegate { OpenProjectPage(); };
             nav.Controls.Add(releases);
-            updateButton.Text = "Check for updates"; updateButton.AutoSize = true;
+            updateButton.Text = packageChannel==PackageChannel.Packaged ? "Store updates" : "Check for updates"; updateButton.AutoSize = true;
             updateButton.AccessibleName = "Check for stable product updates";
             updateButton.Click += delegate { CheckUpdates(); };
             nav.Controls.Add(updateButton);
@@ -151,6 +152,17 @@ namespace VaumisDevLauncher
         private async void CheckUpdates()
         {
             if (updating || active != null) return;
+            if(packageChannel==PackageChannel.Packaged)
+            {
+                try { Process.Start(new ProcessStartInfo("ms-windows-store://downloadsandupdates"){UseShellExecute=true}); }
+                catch(Exception){Write("Open Microsoft Store Library to manage package updates.");}
+                return;
+            }
+            if(packageChannel!=PackageChannel.Standalone)
+            {
+                Write("Package identity unavailable; standalone update is disabled.");
+                return;
+            }
             updating=true; updateButton.Enabled=scan.Enabled=daily.Enabled=false;
             Invalidate("Checking the official project release channel...");
             var own = new CancellationTokenSource();
