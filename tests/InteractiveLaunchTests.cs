@@ -14,6 +14,7 @@ internal static class InteractiveLaunchTests
     private static int Main(string[] args)
     {
         if(args.Length==1 && args[0]=="--synthetic-exit")return 17;
+        if(args.Length==1 && args[0]=="--synthetic-control-exit")return unchecked((int)0xC000013AU);
         if(args.Length==1 && args[0]=="--synthetic-delayed-exit"){Thread.Sleep(2600);return 23;}
         if(args.Length==1 && args[0]=="--synthetic-child")
         {
@@ -59,6 +60,11 @@ internal static class InteractiveLaunchTests
             System.Threading.Tasks.Task<int?> observation;
             Check(DiagnosticRunner.StartInteractiveObserved(early,out observation)>0,"observed interactive process identity");
             Check(observation.Wait(8000)&&observation.Result==17,"exact early exit status captured");
+            var interrupted=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--synthetic-control-exit"){UseShellExecute=false,WorkingDirectory=dir};
+            Check(DiagnosticRunner.StartInteractiveObserved(interrupted,out observation)>0,"observe control-exit fixture");
+            Check(observation.Wait(8000)&&observation.Result.HasValue&&DiagnosticRunner.IsConsoleControlExit(observation.Result.Value),"Windows control exit distinguished");
+            Check(DiagnosticRunner.DescribeInteractiveExit(unchecked((int)0xC000013AU)).Contains("initiator unknown"),"do not attribute control exit to user");
+            Check(!DiagnosticRunner.IsConsoleControlExit(17)&&!DiagnosticRunner.IsConsoleControlExit(0),"ordinary exits distinct");
             using(var observerCancellation=new CancellationTokenSource())
             {
                 var delayed=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--synthetic-delayed-exit"){UseShellExecute=false,WorkingDirectory=dir};
