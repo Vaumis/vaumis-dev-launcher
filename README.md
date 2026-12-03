@@ -10,7 +10,7 @@ Independent MIT-licensed connectivity diagnostics and launcher for the installed
 
 - Windows Forms workspace with a left navigation rail, matte dark/light themes, high-contrast fallback, project selection and six diagnostic stages.
 - Explicit Windows system proxy, manually configured HTTP proxy, or user-selected direct/OS-managed route. No automatic alternate route, no automatic changes to global proxy settings.
-- Bounded HTTPS probes, official local auth status checks, and Codex Doctor HTTP/WebSocket checks.
+- Bounded HTTPS probes using Windows system curl, official local auth status checks, and Codex Doctor HTTP/WebSocket checks.
 - Stale-verification invalidation on network/power/input changes and a short-lived launch gate.
 - Absolute CLI path selection and explicit launch in an independent Windows console, with a scoped environment.
 - Cancellation, creation-time Windows Job Object containment, explicit handle inheritance, and bounded diagnostic output; no unattended inference or persistent raw diagnostic logs.
@@ -23,7 +23,7 @@ An HTTP response or local auth status is not proof of subscription, VPN use or m
 
 ## Build and tests
 
-The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/81cc56234825a84f6a0b3e229fb73866ec355783) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47122121238).
+The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/22571d951cbb08592e0a8d1b128a6530ae32c248) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47125051372).
 
 Download the development artifact from that run if you need to inspect it (GitHub login may be required; artifacts expire). This is not a signed release. Do not disable Windows security tools to run it. To compile locally, review the source and run `scripts/build.ps1` from an authorized PowerShell environment with the Microsoft .NET Framework compiler installed. Build output is in `dist/`.
 
