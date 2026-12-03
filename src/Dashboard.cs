@@ -198,7 +198,7 @@ namespace VaumisDevLauncher
             AddWide(home,anthropicActions);
             missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;repairNow.Visible=false;repairNow.Click+=delegate{RequestRepair();};installClaude.Visible=false;installClaude.Click+=delegate{InstallMissingClaude();};AddWide(home,Actions(repairNow,installClaude,missingClientSetup));
             desktopCheck.Click+=delegate{CheckDesktop();};
-            claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan();};
+            claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan(true);};
             codexOpen.Click+=delegate{if(!codexOpen.Enabled)return;tool.SelectedIndex=0;if(launch.Enabled){if(launchOverride!=null)launchOverride();else Launch();}};
             claudeOpen.Click+=delegate{if(!claudeOpen.Enabled)return;tool.SelectedIndex=1;if(launch.Enabled){if(launchOverride!=null)launchOverride();else Launch();}};
             desktopHome.Click+=delegate{if(!DesktopAvailable())return;if(desktopOverride!=null)desktopOverride();else OpenDesktop(true);};
@@ -290,7 +290,7 @@ namespace VaumisDevLauncher
             tool.AccessibleName = "AI development client"; mode.AccessibleName = "Network route";
             folder.AccessibleName = "Project directory"; theme.AccessibleName = "Color theme";
             launch.Enabled = cancel.Enabled = false;desktop.Enabled=DesktopAvailable();
-            scan.Click += delegate { if(scanOverride!=null)scanOverride(false);else BeginScan(); }; daily.Click += delegate { if(active!=null||updating||launchPending)return;tool.SelectedIndex=0;if(scanOverride!=null)scanOverride(false);else BeginScan(); };
+            scan.Click += delegate { if(scanOverride!=null)scanOverride(false);else BeginScan(true); }; daily.Click += delegate { if(active!=null||updating||launchPending)return;tool.SelectedIndex=0;if(scanOverride!=null)scanOverride(false);else BeginScan(); };
             save.Click += delegate { SavePreferences(); }; forget.Click += delegate { ForgetPreferences(); }; cancel.Click += delegate { CancelCurrentCheck(); };
             launch.Click += delegate { if(launchOverride!=null)launchOverride();else Launch(); };
             desktop.Click += delegate { OpenDesktop(false); };
@@ -1276,7 +1276,7 @@ namespace VaumisDevLauncher
             }
             }
         }
-        private async void BeginScan()
+        private async void BeginScan(bool offerMissingInstall=false)
         {
             if (active != null || updating || launchPending) return;
             if(!ValidRouteInput(mode.Text,proxy.Text)){RenderRouteInput();return;}
@@ -1284,7 +1284,7 @@ namespace VaumisDevLauncher
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             BeginActivity(selectedTool,true,"Starting a new readiness check.");
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
-            bool allowRepair=selectedTool=="codex"?autoRepair.Checked:autoRepairClaude.Checked,repairAttempted=false;
+            bool allowRepair=selectedTool=="codex"?autoRepair.Checked:autoRepairClaude.Checked,repairAttempted=false,offerInstall=false;
             var own = new CancellationTokenSource();
             active = own; scan.Enabled = daily.Enabled = readinessButton.Enabled = false; cancel.Enabled = true; RenderUpdate();
             long generation = guard.Begin();
@@ -1316,6 +1316,7 @@ namespace VaumisDevLauncher
                     CurrentCheck.RepairEligible=await Task.Run(delegate{return ReadRepairVersion(packagePath,selectedTool)!=null;},own.Token);
                     status.Text = npmPackagePresent?"Official npm package found but CLI launcher missing or not discoverable. No network check was performed.":"Client installation not found; no network check was performed.";
                     Stage(0, "Client discovery failed");
+                    offerInstall=offerMissingInstall&&selectedTool=="claude"&&!CurrentCheck.RepairEligible&&selectedMode=="System";
                     WriteActivity("["+selectedTool+"] "+(npmPackagePresent?"Possible incomplete npm installation. "+(allowRepair?"Recovery did not succeed.":"Enable repair consent in Settings and recheck."):"CLI not installed or not discovered in supported local locations. Use Clients > Official setup. No installation attempted."));
                     return;
                 }
@@ -1449,7 +1450,9 @@ namespace VaumisDevLauncher
             {
                 EndActivity(CurrentCheck.Stage=="Cancelled"?"Cancelled":CurrentCheck.Status);
                 active = null; own.Dispose();
-                if (!closing) { scan.Enabled = daily.Enabled = readinessButton.Enabled = true; cancel.Enabled = false; RenderUpdate(); }
+                if (!closing) { scan.Enabled = daily.Enabled = readinessButton.Enabled = true; cancel.Enabled = false; RenderUpdate();
+                    if(offerInstall&&!offlineMode&&tool.SelectedIndex==1&&mode.Text=="System"&&CurrentCheck.Stage=="Client discovery failed"){ShowPage("Connection");InstallMissingClaude();}
+                }
             }
         }
         internal static string SelfTestTrace;
@@ -1798,7 +1801,6 @@ namespace VaumisDevLauncher
                     if(!probe.Reachable){desktopTone="error";desktopEvidence=probe.ExitCode==28?"Network request timed out. Review diagnostic details.":"Windows network check failed; Desktop session not verified.";return;}
                 }
                 desktopEvidence="Windows HTTPS verified; Desktop session not verified.";
-                WriteActivity(desktopEvidence);
             }
             catch(OperationCanceledException){desktopTone="neutral";}
             catch(Exception){desktopTone="error";desktopEvidence=desktopRegistration==null?"Desktop verification expired or unavailable.":"Windows network check failed; Desktop session not verified.";if(!closing)WriteActivity("Desktop diagnostic failed; no alternate route attempted.");}
