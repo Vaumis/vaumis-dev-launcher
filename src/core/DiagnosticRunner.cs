@@ -152,6 +152,14 @@ namespace VaumisDevLauncher
         // Closing the launcher must not end the user's development session.
         internal static int StartInteractive(ProcessStartInfo psi)
         {
+            Task<int?> unused;
+            return StartInteractiveCore(psi,false,out unused);
+        }
+        internal static int StartInteractiveObserved(ProcessStartInfo psi,out Task<int?> earlyExit)
+        {return StartInteractiveCore(psi,true,out earlyExit);}
+        private static int StartInteractiveCore(ProcessStartInfo psi,bool observe,out Task<int?> earlyExit)
+        {
+            earlyExit=null;
             if (psi == null || !Path.IsPathRooted(psi.FileName) || !File.Exists(psi.FileName))
                 throw new ArgumentException("Absolute executable required.");
             if (!Directory.Exists(psi.WorkingDirectory) || psi.UseShellExecute ||
@@ -166,6 +174,25 @@ namespace VaumisDevLauncher
                 // CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT
                 Require(CreateInteractiveProcess(psi.FileName, new StringBuilder("\"" + psi.FileName + "\" " + psi.Arguments),
                     IntPtr.Zero, IntPtr.Zero, false, 0x00000410, env, psi.WorkingDirectory, ref startup, out proc), "interactive console creation");
+                if(observe)
+                {
+                    // Observe this exact process handle, not a potentially reused PID.
+                    // Closing our observation handle never terminates an interactive session.
+                    IntPtr observed=proc.Process;
+                    earlyExit=Task.Factory.StartNew<int?>(delegate
+                    {
+                        try
+                        {
+                            uint wait=WaitForSingleObject(observed,2000);
+                            if(wait==258)return null;
+                            Require(wait==0,"interactive start observation");
+                            uint exit;Require(GetExitCodeProcess(observed,out exit),"interactive exit status");
+                            return unchecked((int)exit);
+                        }
+                        finally{CloseHandle(observed);}
+                    },CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
+                    proc.Process=IntPtr.Zero;
+                }
                 return checked((int)proc.Id);
             }
             finally
