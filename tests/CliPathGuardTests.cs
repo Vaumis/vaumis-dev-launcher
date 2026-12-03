@@ -39,7 +39,7 @@ internal static class CliPathGuardTests
             Check(p.Arguments == "/d /v:off /s /c \"\"" + shim + "\" --version\"", "correct batch quoting");
             Check(p.EnvironmentVariables["NoDefaultCurrentDirectoryInExePath"] == "1", "CWD lookup disabled");
             Check(!p.UseShellExecute && p.WorkingDirectory == project, "scope to child and working dir");
-            Check(CliPathGuard.Create(shim, "", true, project).Arguments.Contains(" /k "), "interactive batch");
+            Check(CliPathGuard.Create(shim, "", true, project).Arguments=="/d /v:off /s /c \"\""+shim+"\"\"", "interactive shell exits with official shim");
             p.RedirectStandardOutput = true;
             p.CreateNoWindow = true;
             using (Process child = Process.Start(p))
