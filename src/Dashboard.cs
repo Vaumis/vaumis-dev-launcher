@@ -15,7 +15,7 @@ namespace VaumisDevLauncher
 {
     internal sealed class Dashboard : Form
     {
-        private readonly ComboBox tool = new ComboBox(), mode = new ComboBox(), theme = new ComboBox();
+        private readonly ComboBox tool = new ComboBox(), mode = new ComboBox(), theme = new ComboBox(), language = new ComboBox();
         private readonly TextBox proxy = new TextBox(), folder = new TextBox(), log = new TextBox();
         private readonly Label status = new Label(), phase = new Label(), navTitle = new Label();
         private readonly ProgressBar progress = new ProgressBar();
@@ -32,7 +32,7 @@ namespace VaumisDevLauncher
         private readonly Button updateButton = new Button(), readinessButton = new Button();
         private readonly UpdateStatus updates=new UpdateStatus();
         private readonly Button checkUpdate=new Button(), storeUpdate=new Button(), refreshClients=new Button(), advancedToggle=new Button();
-        private readonly Label updateStatus=new Label(), homeUpdate=new Label(), codexCard=new Label(), claudeCard=new Label(), selectedClient=new Label(), routeSummary=new Label();
+        private readonly Label updateStatus=new Label(), codexCard=new Label(), claudeCard=new Label(), selectedClient=new Label(), routeSummary=new Label();
         private readonly Dictionary<string,Control> pages=new Dictionary<string,Control>();
         private readonly Dictionary<string,Button> navigation=new Dictionary<string,Button>();
         private readonly Panel pageHost=new Panel();
@@ -41,6 +41,10 @@ namespace VaumisDevLauncher
         private bool automaticChecked;
         private DateTime nextAutomaticCheck=DateTime.MaxValue;
         private int updateGeneration;
+        private string uiLanguage="en";
+        private bool translating;
+        private readonly Dictionary<Control,string> sourceText=new Dictionary<Control,string>();
+        private readonly CheckBox autoUpdates=new CheckBox{Text="Automatic release checks",AutoSize=true,Checked=true};
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline)
         {
@@ -60,7 +64,7 @@ namespace VaumisDevLauncher
             navTitle.Text="VAUMIS";navTitle.Font=new Font("Segoe UI Semibold",19F);navTitle.AutoSize=true;
             nav.Controls.Add(navTitle);
             nav.Controls.Add(new Label{Text="DEV LAUNCHER",AutoSize=true,Margin=new Padding(3,0,3,24),Tag="muted"});
-            foreach(string name in new[]{"Home","Connection","Clients","Readiness","Updates","Settings"})
+            foreach(string name in new[]{"Home","Connection","Clients","Settings"})
             {
                 string pageName=name;
                 var b=new Button{Text=name,Size=new Size(148,40),TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(10,0,0,0),Tag="nav",Margin=new Padding(2,2,2,2)};
@@ -91,11 +95,6 @@ namespace VaumisDevLauncher
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=8;progress.Dock=DockStyle.Fill;progress.AccessibleName="Connection check progress";AddWide(connection,progress);
             AddWide(home,connection);
             AddWide(home,Actions(scan,launch,cancel));
-            var updateCard=Card();AddTitle(updateCard,"Software updates");
-            ConfigureLabel(homeUpdate,"Update status not checked.");AddWide(updateCard,homeUpdate);
-            var goUpdate=new Button{Text="View updates"};goUpdate.Click+=delegate{ShowPage("Updates");};AddWide(updateCard,Actions(goUpdate));
-            AddWide(home,updateCard);
-
             var routes=NewPage("Connection","Connection","Review the selected route and development directory. Technical details are optional.");
             var routeCard=Card();AddTitle(routeCard,"Network route");AddRow(routeCard,1,"Route",mode);
             var details=Card();AddTitle(details,"Advanced settings");AddRow(details,1,"HTTP proxy",proxy);
@@ -116,19 +115,26 @@ namespace VaumisDevLauncher
             var useClaude=new Button{Text="Select Claude Code"};useClaude.Click+=delegate{tool.SelectedIndex=1;ShowPage("Home");};
             var claudeGuide=new Button{Text="Official setup"};claudeGuide.Click+=delegate{OpenSetup("claude");};AddWide(claude,Actions(useClaude,claudeGuide));AddWide(clients,claude);
             refreshClients.Text="Refresh local inventory";refreshClients.Click+=delegate{RefreshClients();};AddWide(clients,Actions(refreshClients));
-            var ready=NewPage("Readiness","Device readiness","Inspect the device locally and copy a report without account information.");
-            readinessButton.Text="Create local report";readinessButton.Tag="primary";readinessButton.Click+=delegate{ShowDeviceReadiness();};AddWide(ready,Actions(readinessButton));
-            var releases=NewPage("Updates","Software updates","Only install a newer release after explicit approval and publisher verification.");
-            var releaseCard=Card();AddTitle(releaseCard,"Installed version "+ReleaseUpdate.Current.ToString(3));
+            var settings=NewPage("Settings","Settings","Personalize the workspace. Preferences are saved only on request.");
+            var appearance=Card();AddTitle(appearance,"Appearance");AddRow(appearance,1,"Theme",theme);
+            language.DropDownStyle=ComboBoxStyle.DropDownList;language.Items.AddRange(new object[]{"English","فارسی","Deutsch"});language.SelectedIndex=0;
+            AddRow(appearance,2,"Language",language);AddWide(settings,appearance);
+            var releaseCard=Card();AddTitle(releaseCard,"Software updates");AddTitle(releaseCard,"Installed version "+ReleaseUpdate.Current.ToString(3));
             ConfigureLabel(updateStatus,"Update status not checked.");AddWide(releaseCard,updateStatus);
             updateButton.Text="Update";updateButton.Tag="primary";updateButton.Click+=delegate{InstallAvailableUpdate();};
             checkUpdate.Text="Check now";checkUpdate.Click+=delegate{CheckUpdates();};
             storeUpdate.Text="Open Store updates";storeUpdate.Click+=delegate{OpenStoreUpdates();};
             var releasePage=new Button{Text="Release notes"};releasePage.Click+=delegate{OpenProjectPage();};
-            AddWide(releaseCard,Actions(updateButton,checkUpdate,storeUpdate,releasePage));AddWide(releases,releaseCard);
-            var settings=NewPage("Settings","Settings","Personalize the workspace. Preferences are saved only on request.");
-            var appearance=Card();AddTitle(appearance,"Appearance");AddRow(appearance,1,"Theme",theme);AddWide(settings,appearance);
+            AddWide(releaseCard,Actions(updateButton,checkUpdate,storeUpdate,releasePage));AddWide(releaseCard,autoUpdates);
+            var autoHint=new Label{Tag="muted"};ConfigureLabel(autoHint,"Checks release metadata only. No automatic installation.");AddWide(releaseCard,autoHint);
+            AddWide(settings,releaseCard);
+            var ready=Card();AddTitle(ready,"Privacy and diagnostics");
+            var explanation=new Label{Tag="muted"};ConfigureLabel(explanation,"Inspect the device locally and copy a report without account information.");AddWide(ready,explanation);
+            readinessButton.Text="Create local report";readinessButton.Click+=delegate{ShowDeviceReadiness();};AddWide(ready,Actions(readinessButton));AddWide(settings,ready);
             var preferences=Card();AddTitle(preferences,"Local preferences");AddWide(preferences,Actions(save,forget));AddWide(settings,preferences);
+            RegisterText(this);
+            language.SelectedIndexChanged+=delegate{SetLanguage(language.SelectedIndex==1?"fa":language.SelectedIndex==2?"de":"en");};
+            autoUpdates.CheckedChanged+=delegate{nextAutomaticCheck=autoUpdates.Checked?DateTime.UtcNow.AddSeconds(3):DateTime.MaxValue;};
             ShowPage("Home");RenderUpdate();
             tool.AccessibleName = "AI development client"; mode.AccessibleName = "Network route";
             folder.AccessibleName = "Project directory"; theme.AccessibleName = "Color theme";
@@ -148,7 +154,7 @@ namespace VaumisDevLauncher
             {
                 if(verifiedRoute!=null&&!guard.IsFresh())Invalidate("Check expired. Verify again.");
                 if(updates.Expire())RenderUpdate();
-                if(!closing&&active==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
+                if(autoUpdates.Checked&&!closing&&active==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
                 { nextAutomaticCheck=DateTime.MaxValue; CheckUpdates(); }
             };
             if (!offline)
@@ -166,6 +172,42 @@ namespace VaumisDevLauncher
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
                 timer.Dispose();
             };
+        }
+        private string L(string value){return UiLanguage.Translate(uiLanguage,value);}
+        private void RegisterText(Control control)
+        {
+            if(control is Label||control is Button||control is CheckBox)
+            {
+                sourceText[control]=control.Text;
+                control.TextChanged+=delegate
+                {
+                    if(translating)return;
+                    sourceText[control]=control.Text;
+                    translating=true;
+                    try{control.Text=L(control.Text);}finally{translating=false;}
+                };
+            }
+            foreach(Control child in control.Controls)RegisterText(child);
+        }
+        private void SetLanguage(string code)
+        {
+            if(!UiLanguage.Supported(code))return;
+            uiLanguage=code;
+            bool rtl=UiLanguage.IsRtl(code);
+            SuspendLayout();
+            translating=true;
+            try
+            {
+                foreach(var entry in sourceText)entry.Key.Text=L(entry.Value);
+                // The fixed navigation rail remains on the left. Page content is RTL.
+                pageHost.RightToLeft=rtl?RightToLeft.Yes:RightToLeft.No;
+                foreach(var page in pages.Values)page.RightToLeft=rtl?RightToLeft.Yes:RightToLeft.No;
+                foreach(var nav in navigation.Values){nav.RightToLeft=rtl?RightToLeft.Yes:RightToLeft.No;nav.TextAlign=rtl?ContentAlignment.MiddleRight:ContentAlignment.MiddleLeft;}
+                foreach(var control in new Control[]{folder,proxy,log,tool,mode,theme,language})control.RightToLeft=RightToLeft.No;
+                tool.Invalidate();mode.Invalidate();theme.Invalidate();
+            }
+            finally{translating=false;ResumeLayout(true);}
+            RefreshClients();RenderUpdate();
         }
         private static TableLayoutPanel Card()
         {
@@ -245,7 +287,8 @@ namespace VaumisDevLauncher
             checkUpdate.Enabled=standalone&&active==null&&!updating;
             storeUpdate.Enabled=active==null&&!updating;
             string summary=standalone?updates.Summary:packageChannel==PackageChannel.Packaged?"Updates are managed by Microsoft Store.":"Package identity unavailable; updates disabled.";
-            updateStatus.Text=homeUpdate.Text=summary;
+            updateStatus.Text=summary;
+            autoUpdates.Enabled=standalone;
         }
         private void ResetUpdate()
         {
@@ -289,16 +332,16 @@ namespace VaumisDevLauncher
                 status.Text="Local inventory completed. No model requests or provider network checks.";
                 using(var dialog=new Form())
                 {
-                    dialog.Text="VAUMIS | Device readiness";
+                    dialog.Text="VAUMIS | "+L("Device readiness");
                     dialog.StartPosition=FormStartPosition.CenterParent;
                     dialog.Size=new Size(760,520);
                     dialog.MinimumSize=new Size(540,360);
                     dialog.Font=Font; dialog.Icon=Icon;
                     var body=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,Text=report,WordWrap=false};
                     var buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(8)};
-                    var copy=new Button{Text="Copy report",AutoSize=true};
-                    var done=new Button{Text="Close",AutoSize=true,DialogResult=DialogResult.OK};
-                    copy.Click+=delegate { try{Clipboard.SetText(report);copy.Text="Copied";}catch(ExternalException){copy.Text="Clipboard unavailable";} };
+                    var copy=new Button{Text=L("Copy report"),AutoSize=true};
+                    var done=new Button{Text=L("Close"),AutoSize=true,DialogResult=DialogResult.OK};
+                    copy.Click+=delegate { try{Clipboard.SetText(report);copy.Text=L("Copied");}catch(ExternalException){copy.Text=L("Clipboard unavailable");} };
                     buttons.Controls.Add(copy);buttons.Controls.Add(done);
                     dialog.Controls.Add(body);dialog.Controls.Add(buttons);
                     dialog.AcceptButton=done;dialog.CancelButton=done;
@@ -330,7 +373,7 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if(generation!=updateGeneration)return;
                 updates.Result(candidate,ReleaseUpdate.TrustConfigured);
-                nextAutomaticCheck=DateTime.UtcNow.AddHours(12);
+                nextAutomaticCheck=autoUpdates.Checked?DateTime.UtcNow.AddHours(12):DateTime.MaxValue;
             }
             catch(OperationCanceledException){if(generation==updateGeneration)updates.Reset();}
             catch(Exception){if(generation==updateGeneration)updates.Failure();}
@@ -345,7 +388,7 @@ namespace VaumisDevLauncher
             if(packageChannel!=PackageChannel.Standalone||!updates.CanInstall(active!=null||updating,ReleaseUpdate.TrustConfigured))return;
             ReleaseCandidate candidate=updates.Candidate;
             int generation=updateGeneration;
-            if(MessageBox.Show(this,"Download and verify version "+candidate.Version.ToString(3)+"? The current version will be retained.","VAUMIS update",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
+            if(MessageBox.Show(this,UiLanguage.Format(uiLanguage,"Download and verify version {0}? The current version will be retained.",candidate.Version.ToString(3)),L("VAUMIS update"),MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
             if(generation!=updateGeneration||!updates.CanInstall(active!=null||updating,ReleaseUpdate.TrustConfigured)||updates.Candidate!=candidate)return;
             Invalidate("Preparing an explicitly approved software update...");
             updating=true;updates.Installing();var own=new CancellationTokenSource();active=own;
@@ -361,7 +404,7 @@ namespace VaumisDevLauncher
                     throw new InvalidOperationException("Release changed. Check again.");
                 string path=await Task.Run(delegate{return ReleaseUpdate.DownloadAndStage(candidate,route,own.Token);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                if(MessageBox.Show(this,"Signature and integrity verified. Activate this update? Existing client sessions will not be stopped.","VAUMIS update",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK)
+                if(MessageBox.Show(this,L("Signature and integrity verified. Activate this update? Existing client sessions will not be stopped."),L("VAUMIS update"),MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK)
                 { own.Token.ThrowIfCancellationRequested();UpdateActivation.Activate(candidate,path,own.Token);Close(); }
                 else updates.Reset();
             }
@@ -388,10 +431,10 @@ namespace VaumisDevLauncher
         {
             try
             {
-                new LauncherPreferences(tool.Text, mode.Text, proxy.Text, folder.Text, theme.Text).Save(LauncherPreferences.DefaultPath());
-                Write("Preferences saved locally; no account or verification state saved.");
+                new LauncherPreferences(tool.Text, mode.Text, proxy.Text, folder.Text, theme.Text,uiLanguage,autoUpdates.Checked).Save(LauncherPreferences.DefaultPath());
+                Write("Preferences saved locally; no account or verification state saved."); MessageBox.Show(this,L("Preferences saved."),L("Settings"));
             }
-            catch (Exception) { Write("Preferences could not be saved. Check route input and local storage permissions."); }
+            catch (Exception) { MessageBox.Show(this,L("Could not save preferences."),L("Settings")); }
         }
         private void RestorePreferences()
         {
@@ -400,14 +443,15 @@ namespace VaumisDevLauncher
                 LauncherPreferences p = LauncherPreferences.Load(LauncherPreferences.DefaultPath());
                 if (p == null) return;
                 tool.SelectedItem = p.Tool; mode.SelectedItem = p.Mode; proxy.Text = p.Proxy; folder.Text = p.Project; theme.SelectedItem = p.Theme;
+                language.SelectedIndex=p.Language=="fa"?1:p.Language=="de"?2:0;autoUpdates.Checked=p.AutoUpdates;
                 Invalidate("Preferences restored. Check the current connection before launching.");
             }
             catch (Exception) { Invalidate("Saved preferences unreadable. Review current settings; no automatic launch."); }
         }
         private void ForgetPreferences()
         {
-            try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); Write("Saved preferences deleted; current form remains unchanged."); }
-            catch (Exception) { Write("Could not delete saved preferences."); }
+            try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); Write("Saved preferences deleted; current form remains unchanged."); MessageBox.Show(this,L("Preferences deleted."),L("Settings")); }
+            catch (Exception) { MessageBox.Show(this,L("Could not delete preferences."),L("Settings")); }
         }
         private static void AddRow(TableLayoutPanel grid, int row, string label, Control control)
         {
@@ -415,7 +459,7 @@ namespace VaumisDevLauncher
             grid.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
             control.Dock = DockStyle.Fill; control.Margin = new Padding(3,5,3,5); grid.Controls.Add(control, 1, row);
         }
-        private static void ApplyTheme(Control control, bool dark)
+        private void ApplyTheme(Control control, bool dark)
         {
             Color bg = dark ? Color.FromArgb(25,27,30) : Color.FromArgb(245,242,235);
             Color surface = dark ? Color.FromArgb(38,40,44) : Color.FromArgb(234,230,222);
@@ -453,7 +497,7 @@ namespace VaumisDevLauncher
             }
             foreach (Control child in control.Controls) ApplyTheme(child, dark);
         }
-        private static void DrawComboItem(object sender, DrawItemEventArgs e)
+        private void DrawComboItem(object sender, DrawItemEventArgs e)
         {
             var combo=(ComboBox)sender;
             bool selected=(e.State & DrawItemState.Selected)!=0 && (e.State & DrawItemState.ComboBoxEdit)==0;
@@ -461,7 +505,7 @@ namespace VaumisDevLauncher
             Color fg=selected?SystemColors.HighlightText:combo.ForeColor;
             using(var brush=new SolidBrush(bg)) e.Graphics.FillRectangle(brush,e.Bounds);
             if(e.Index>=0)
-                TextRenderer.DrawText(e.Graphics,combo.GetItemText(combo.Items[e.Index]),e.Font,e.Bounds,fg,
+                TextRenderer.DrawText(e.Graphics,L(combo.GetItemText(combo.Items[e.Index])),e.Font,e.Bounds,fg,
                     TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
             e.DrawFocusRectangle();
         }
@@ -610,13 +654,21 @@ namespace VaumisDevLauncher
             using (Dashboard d = new Dashboard(true))
             {
                 d.PerformLayout();
-                if(d.updateButton.Enabled||d.pages.Count!=6)return false;
-                foreach(string page in new[]{"Connection","Clients","Readiness","Updates","Settings","Home"})d.ShowPage(page);
+                if(d.updateButton.Enabled||d.pages.Count!=4)return false;
+                foreach(string page in new[]{"Connection","Clients","Settings","Home"})d.ShowPage(page);
                 if(d.currentPage!="Home"||d.updateButton.Enabled)return false;
                 d.updates.Result(new ReleaseCandidate(new Version(9,0,0,0),"fixture",new string('a',64),1),false);
                 d.RenderUpdate();if(d.updateButton.Enabled||!d.updateStatus.Text.Contains("trusted publisher"))return false;
                 d.updates.Result(null,true);d.RenderUpdate();if(d.updateButton.Enabled||!d.updateStatus.Text.Contains("No newer"))return false;
                 d.ResetUpdate();
+                d.language.SelectedIndex=1;
+                if(d.navigation["Settings"].Text!="تنظیمات"||d.pageHost.RightToLeft!=RightToLeft.Yes||d.log.RightToLeft!=RightToLeft.No||d.updateButton.Enabled)return false;
+                d.language.SelectedIndex=2;
+                if(d.navigation["Settings"].Text!="Einstellungen"||d.pageHost.RightToLeft!=RightToLeft.No)return false;
+                d.language.SelectedIndex=0;
+                if(d.navigation["Settings"].Text!="Settings"||d.updateButton.Text!="Update")return false;
+                d.autoUpdates.Checked=false;
+                if(d.nextAutomaticCheck!=DateTime.MaxValue)return false;
                 if (d.launch.Enabled || d.desktop.Enabled || d.cancel.Enabled || d.proxy.Enabled) return false;
                 d.mode.SelectedIndex = 1;
                 if (!d.proxy.Enabled || d.launch.Enabled || d.desktop.Enabled) return false;
@@ -639,7 +691,7 @@ namespace VaumisDevLauncher
             if (active!=null||updating)return;
             if (!DesktopActivation.CanRequest("codex", verifiedMode, verifiedDesktopId, guard.IsFresh()))
             { Invalidate("Desktop verification expired or unavailable."); return; }
-            if (MessageBox.Show(this, "Windows opens the registered Codex app using its own network settings. The launcher cannot verify Desktop proxy inheritance, login or connection. Existing sessions are not restarted. Open the app?", "Open Codex Desktop", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+            if (MessageBox.Show(this,L("Windows opens the registered Codex app using its own network settings. The launcher cannot verify Desktop proxy inheritance, login or connection. Existing sessions are not restarted. Open the app?"),L("Open Codex Desktop"), MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
             if (!DesktopActivation.CanRequest("codex", verifiedMode, verifiedDesktopId, guard.IsFresh()))
             { Invalidate("Desktop verification expired. Recheck."); return; }
             try
@@ -657,7 +709,7 @@ namespace VaumisDevLauncher
             if (!DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool, guard.IsFresh(), verifiedAuth, verifiedDoctor))
             {
                 if (!guard.IsFresh()) { Invalidate("Check expired. Verify again."); return; }
-                if (MessageBox.Show(this, "Required checks are not confirmed. Open the official CLI for manual troubleshooting only?", "Unconfirmed readiness", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+                if (MessageBox.Show(this,L("Required checks are not confirmed. Open the official CLI for manual troubleshooting only?"),L("Unconfirmed readiness"), MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
             }
             LaunchVerified();
         }

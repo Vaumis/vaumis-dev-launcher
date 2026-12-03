@@ -43,6 +43,14 @@ internal static class LauncherPreferencesTests
             Check(!DailyLaunchPolicy.CanLaunchAfterCheck("claude",true,false,false),"auth unconfirmed");
             Check(DailyLaunchPolicy.CanLaunchAfterCheck("claude",true,true,false),"Claude HTTPS and auth preflight only");
             Check(!DailyLaunchPolicy.CanLaunchAfterCheck("other",true,true,true),"unknown tool");
+            var localized=new LauncherPreferences("Codex CLI","Direct","",@"C:\Work","Dark","fa",false);
+            var restored=LauncherPreferences.Parse(localized.Serialize());
+            Check(restored.Language=="fa"&&!restored.AutoUpdates,"language and auto-check persisted");
+            string old=String.Join("\n",new[]{"VAUMIS-PREFERENCES-1",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Codex CLI")),Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Direct")),"","",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Dark"))});
+            var legacy=LauncherPreferences.Parse(old);
+            Check(legacy.Language=="en"&&legacy.AutoUpdates,"legacy settings migration");
+            Reject(delegate{new LauncherPreferences("Codex CLI","Direct","","","Dark","unknown",true);});
+            Reject(delegate{LauncherPreferences.Parse(localized.Serialize().Substring(0,localized.Serialize().Length-1)+"x");});
             Console.WriteLine("PASS: "+count+" preferences/daily-launch assertions"); return 0;
         }
         finally { if(Directory.Exists(Path.GetDirectoryName(path))) Directory.Delete(Path.GetDirectoryName(path),true); }

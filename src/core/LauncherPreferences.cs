@@ -6,11 +6,14 @@ namespace VaumisDevLauncher
 {
     internal sealed class LauncherPreferences
     {
-        internal readonly string Tool, Mode, Proxy, Project, Theme;
+        internal readonly string Tool, Mode, Proxy, Project, Theme, Language;
+        internal readonly bool AutoUpdates;
         private const int MaxBytes = 16384;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        internal LauncherPreferences(string tool, string mode, string proxy, string project, string theme)
+        internal LauncherPreferences(string tool, string mode, string proxy, string project, string theme, string language="en", bool autoUpdates=true)
         {
+            if(language!="en"&&language!="fa"&&language!="de")throw new ArgumentException("Invalid language.");
+            Language=language;AutoUpdates=autoUpdates;
             if (tool != "Codex CLI" && tool != "Claude Code") throw new ArgumentException("Invalid tool.");
             if (mode != "System" && mode != "Manual" && mode != "Direct") throw new ArgumentException("Invalid route mode.");
             if (theme != "Dark" && theme != "Light") throw new ArgumentException("Invalid theme.");
@@ -25,14 +28,16 @@ namespace VaumisDevLauncher
         private static string Decode(string value) { return Utf8.GetString(Convert.FromBase64String(value)); }
         internal string Serialize()
         {
-            return String.Join("\n", new[] {"VAUMIS-PREFERENCES-1", Encode(Tool), Encode(Mode), Encode(Proxy), Encode(Project), Encode(Theme)});
+            return String.Join("\n", new[] {"VAUMIS-PREFERENCES-2", Encode(Tool), Encode(Mode), Encode(Proxy), Encode(Project), Encode(Theme), Encode(Language), AutoUpdates?"1":"0"});
         }
         internal static LauncherPreferences Parse(string text)
         {
             if (text == null || text.Length > MaxBytes) throw new FormatException("Invalid preferences size.");
             string[] lines = text.Split('\n');
-            if (lines.Length != 6 || lines[0] != "VAUMIS-PREFERENCES-1") throw new FormatException("Unsupported preferences format.");
-            return new LauncherPreferences(Decode(lines[1]), Decode(lines[2]), Decode(lines[3]), Decode(lines[4]), Decode(lines[5]));
+            if(lines.Length==6&&lines[0]=="VAUMIS-PREFERENCES-1")
+                return new LauncherPreferences(Decode(lines[1]),Decode(lines[2]),Decode(lines[3]),Decode(lines[4]),Decode(lines[5]));
+            if(lines.Length!=8||lines[0]!="VAUMIS-PREFERENCES-2"||(lines[7]!="1"&&lines[7]!="0"))throw new FormatException("Unsupported preferences format.");
+            return new LauncherPreferences(Decode(lines[1]),Decode(lines[2]),Decode(lines[3]),Decode(lines[4]),Decode(lines[5]),Decode(lines[6]),lines[7]=="1");
         }
         internal static string DefaultPath()
         {
