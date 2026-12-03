@@ -1899,10 +1899,37 @@ namespace VaumisDevLauncher
                     desktopTone="error";desktopRegistration=null;desktopEvidence="Desktop verification expired or unavailable.";WriteActivity("[desktop] Official Desktop registration unavailable; no CLI fallback.");
                     return;
                 }
-                await DesktopActivation.RequestAsync(id,own.Token);
+                Task<uint> activation=DesktopActivation.RequestAsync(id,own.Token);
+                Task deadline=Task.Delay(20000,own.Token);
+                if(await Task.WhenAny(activation,deadline)!=activation)
+                {
+                    // The Windows broker might still complete an already-issued request.
+                    // Observe a later fault; never restart the app or kill an existing session.
+                    activation.ContinueWith(t=>{var ignored=t.Exception;},TaskContinuationOptions.OnlyOnFaulted);
+                    own.Token.ThrowIfCancellationRequested();
+                    desktopTone="warning";desktopEvidence="Desktop activation response timed out; app may still open.";
+                    WriteActivity("[desktop] Activation broker did not respond within 20 seconds. Check the official app; no duplicate activation attempted.");return;
+                }
+                uint processId=await activation;
+                own.Token.ThrowIfCancellationRequested();
                 if(closing)return;
-                desktopRegistration=id;if(desktopTone=="neutral"){desktopTone="warning";desktopEvidence="Desktop found; connection not verified.";}
+                desktopRegistration=id;
+                desktopTone="warning";
+                desktopEvidence=processId==0?"Desktop activation accepted; process not identified.":"Desktop activation accepted; connection not verified.";
                 WriteActivity("Official graphical app activation accepted. No CLI launched; Desktop network and model status not verified.");
+                if(processId!=0)
+                {
+                    await Task.Delay(1500,own.Token);
+                    if(closing)return;
+                    string observation=await Task.Run(delegate{return DesktopActivation.ObserveProcess(processId);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    WriteActivity("[desktop] Activation process: "+observation);
+                    if(observation=="not running")
+                    {
+                        desktopEvidence="Desktop activation process ended; inspect official app or its existing window.";
+                        WriteActivity("[desktop] Activation process may have handed off to another instance. No crash or connectivity success inferred.");
+                    }
+                }
             }
             catch(OperationCanceledException){desktopTone="neutral";}
             catch(Exception){desktopTone="error";desktopRegistration=null;desktopEvidence="Desktop activation failed. Use the official Start menu.";if(!closing)WriteActivity("[desktop] Activation failed; no alternate executable launched.");}
