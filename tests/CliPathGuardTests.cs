@@ -1,0 +1,62 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using VaumisDevLauncher;
+
+internal static class CliPathGuardTests
+{
+    private static int assertions;
+    private static void Check(bool value, string name)
+    {
+        if (!value) throw new InvalidOperationException(name);
+        assertions++;
+    }
+    private static int Main()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "vaumis-path-test-" + Guid.NewGuid().ToString("N"));
+        string project = Path.Combine(root, "project");
+        string nested = Path.Combine(project, "bin");
+        string installed = Path.Combine(root, "installed tools");
+        string special = Path.Combine(root, "percent%name");
+        string previous = Environment.CurrentDirectory;
+        try
+        {
+            foreach (string p in new string[] { project, nested, installed, special }) Directory.CreateDirectory(p);
+            File.WriteAllText(Path.Combine(project, "codex.exe"), "");
+            File.WriteAllText(Path.Combine(nested, "codex.exe"), "");
+            File.WriteAllText(Path.Combine(installed, "codex.cmd"), "");
+            File.WriteAllText(Path.Combine(special, "codex.cmd"), "");
+            Environment.CurrentDirectory = project;
+            string shim = Path.Combine(installed, "codex.cmd");
+            Check(CliPathGuard.Resolve("codex", ".;bin;" + project + ";" + nested + ";" + installed, project) == shim, "project shadow ignored");
+            Check(CliPathGuard.Resolve("codex", project + ";" + nested, project) == null, "no safe tool found");
+            Check(CliPathGuard.Resolve("codex", @"C:relative;\\server\share;" + special, project) == null, "nonlocal and batch expansion rejected");
+            Check(CliPathGuard.Resolve("claude", installed, project) == null, "no substitute tool");
+            Check(CliPathGuard.Resolve("codex", null, project) == null, "empty PATH");
+            Check(CliPathGuard.Resolve("codex", "\"" + installed + "\"", project) == shim, "quoted PATH entry");
+            ProcessStartInfo p = CliPathGuard.Create(shim, "--version", false, project);
+            Check(p.FileName == Path.Combine(Environment.SystemDirectory, "cmd.exe"), "absolute system shell");
+            Check(p.Arguments == "/d /v:off /s /c \"\"" + shim + "\" --version\"", "correct batch quoting");
+            Check(p.EnvironmentVariables["NoDefaultCurrentDirectoryInExePath"] == "1", "CWD lookup disabled");
+            Check(!p.UseShellExecute && p.WorkingDirectory == project, "scope to child and working dir");
+            Check(CliPathGuard.Create(shim, "", true, project).Arguments.Contains(" /k "), "interactive batch");
+            string exe = Path.Combine(installed, "codex.exe");
+            File.WriteAllText(exe, "");
+            Check(CliPathGuard.Resolve("codex", installed, project) == exe, "native preferred in same directory");
+            Check(CliPathGuard.Create(exe, "--version", false, project).FileName == exe, "native no shell");
+            bool rejected = false;
+            try { CliPathGuard.Create(shim, "--version & whoami", false, project); } catch (ArgumentException) { rejected = true; }
+            Check(rejected, "shell text rejected");
+            rejected = false;
+            try { CliPathGuard.Create(shim, "--version", true, project); } catch (ArgumentException) { rejected = true; }
+            Check(rejected, "interactive arguments rejected");
+            Console.WriteLine("PASS: " + assertions + " CLI-path assertions");
+            return 0;
+        }
+        finally
+        {
+            Environment.CurrentDirectory = previous;
+            Directory.Delete(root, true);
+        }
+    }
+}
