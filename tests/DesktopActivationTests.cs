@@ -90,7 +90,9 @@ internal static class DesktopActivationTests
         string nativeScript=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(DesktopActivation.BundledDoctor().Arguments.Split(' ')[4]));
         Check(nativeScript.Contains("Get-AuthenticodeSignature")&&nativeScript.Contains("WindowsApps")&&nativeScript.Contains("doctor --network-only --json")&&!nativeScript.Contains("CODEX_CLI_PATH"),"protected and signed bundled engine only");
         Check(nativeScript.Contains("VerifyContentIntegrityAsync")&&nativeScript.Contains("SignatureKind -ne 'Store'")&&nativeScript.Contains("IsDevelopmentMode")&&nativeScript.Contains("FindPackageForUser"),"unsigned member requires exact verified Store package");
-        Check(nativeScript.IndexOf("Status -eq 'NotSigned'",StringComparison.Ordinal)<nativeScript.IndexOf("VerifyContentIntegrityAsync",StringComparison.Ordinal)&&nativeScript.Contains("elseif ($sig.Status -ne 'Valid')"),"no integrity fallback for invalid individual signature");
+        Check(nativeScript.IndexOf("Status -ne 'Valid' -and",StringComparison.Ordinal)<nativeScript.IndexOf("VerifyContentIntegrityAsync",StringComparison.Ordinal)&&nativeScript.Contains("Status -ne 'NotSigned'"),"invalid individual signatures rejected before package verification");
+        Check(nativeScript.Contains("if (-not $individualTrusted)")&&nativeScript.Contains("VDL_TRUST_STORE")&&nativeScript.Contains("VDL_TRUST_INDIVIDUAL"),"valid differing signer or unsigned member requires independent package verification");
+        Check(nativeScript.IndexOf("if (-not $task.Result)",StringComparison.Ordinal)<nativeScript.IndexOf("& $exe doctor",StringComparison.Ordinal),"integrity rejection precedes bundled invocation");
         foreach(string reason in new[]{"IDENTITY","API","TIMEOUT","INTEGRITY"})
         {
             var refusal=Report("VDL_SKIP_STORE_"+reason);refusal.ExitCode=93;
