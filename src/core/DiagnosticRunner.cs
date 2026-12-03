@@ -98,7 +98,19 @@ namespace VaumisDevLauncher
             private readonly object gate = new object();
             private readonly StringBuilder stdout = new StringBuilder(), stderr = new StringBuilder();
             private bool truncated;
-            internal bool Drain(IntPtr handle, bool error)
+            private long revision;
+            internal long Revision { get { lock(gate)return revision; } }
+            private void Append(char[] buffer,int n,bool error)
+            {
+                lock(gate)
+                {
+                    int take=Math.Min(n,Math.Max(0,24000-stdout.Length-stderr.Length));
+                    (error?stderr:stdout).Append(buffer,0,take);
+                    if(take!=n)truncated=true;
+                    if(take>0)revision++;
+                }
+            }
+            internal bool Drain(IntPtr handle, bool error,bool live=false)
             {
                 try
                 {
@@ -108,15 +120,17 @@ namespace VaumisDevLauncher
                     {
                         char[] buffer = new char[2048];
                         int n;
-                        while ((n = reader.Read(buffer, 0, buffer.Length)) != 0)
+                        if(live)
                         {
-                            lock (gate)
+                            int ch; n=0;
+                            while((ch=reader.Read())!=-1)
                             {
-                                int take = Math.Min(n, Math.Max(0, 24000 - stdout.Length - stderr.Length));
-                                (error ? stderr : stdout).Append(buffer, 0, take);
-                                if (take != n) truncated = true;
+                                buffer[n++]=(char)ch;
+                                if(ch=='\r'||ch=='\n'||n==buffer.Length){Append(buffer,n,error);n=0;}
                             }
+                            if(n>0)Append(buffer,n,error);
                         }
+                        else while ((n = reader.Read(buffer, 0, buffer.Length)) != 0)Append(buffer,n,error);
                     }
                     return true;
                 }
@@ -222,6 +236,9 @@ namespace VaumisDevLauncher
         }
 
         internal static ProbeResult Run(ProcessStartInfo psi, int timeout, CancellationToken token)
+        {return Run(psi,timeout,token,null);}
+        // Optional observer receives only a bounded in-memory snapshot; callers must classify before displaying anything.
+        internal static ProbeResult Run(ProcessStartInfo psi, int timeout, CancellationToken token,Action<string> observe)
         {
             if (timeout <= 0) throw new ArgumentOutOfRangeException("timeout");
             if (!Path.IsPathRooted(psi.FileName) || !File.Exists(psi.FileName)) throw new ArgumentException("Absolute executable required.");
@@ -262,13 +279,20 @@ namespace VaumisDevLauncher
                 Close(ref writeOut); Close(ref writeErr); Close(ref input); Close(ref proc.Thread);
                 var capture = new Capture();
                 IntPtr o = readOut, e = readErr;
-                Task<bool> a = Task.Factory.StartNew(delegate { return capture.Drain(o, false); }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                Task<bool> a = Task.Factory.StartNew(delegate { return capture.Drain(o, false,observe!=null); }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                 readOut = IntPtr.Zero;
-                Task<bool> b = Task.Factory.StartNew(delegate { return capture.Drain(e, true); }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                Task<bool> b = Task.Factory.StartNew(delegate { return capture.Drain(e, true,observe!=null); }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                 readErr = IntPtr.Zero;
+                long lastRevision=-1,nextObservation=0;
                 while (true)
                 {
                     token.ThrowIfCancellationRequested();
+                    if(observe!=null&&clock.ElapsedMilliseconds>=nextObservation)
+                    {
+                        nextObservation=clock.ElapsedMilliseconds+500;
+                        long revision=capture.Revision;
+                        if(revision!=lastRevision){lastRevision=revision;observe(capture.Result(-1,false).Output);}
+                    }
                     long remaining = timeout - clock.ElapsedMilliseconds;
                     if (remaining <= 0) return new ProbeResult { TimedOut=true };
                     uint result = WaitForSingleObject(proc.Process, (uint)Math.Min(100, remaining));
@@ -281,7 +305,9 @@ namespace VaumisDevLauncher
                 Close(ref job);
                 bool drained = Task.WaitAll(new Task[] { a,b }, 1500);
                 token.ThrowIfCancellationRequested();
-                return capture.Result(unchecked((int)exit), drained && a.Result && b.Result);
+                ProbeResult final=capture.Result(unchecked((int)exit), drained && a.Result && b.Result);
+                if(observe!=null)observe(final.Output);
+                return final;
             }
             finally
             {
