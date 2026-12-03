@@ -28,7 +28,7 @@ namespace VaumisDevLauncher
         private bool verifiedAuth, verifiedDoctor;
         private bool updating;
         private readonly PackageChannel packageChannel=PackageIdentity.Detect();
-        private readonly Button updateButton = new Button(), setupHelp = new Button();
+        private readonly Button updateButton = new Button(), setupHelp = new Button(), readinessButton = new Button();
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline)
         {
@@ -64,6 +64,10 @@ namespace VaumisDevLauncher
                 catch(Exception) { Write("Could not open official setup documentation."); }
             };
             nav.Controls.Add(setupHelp);
+            readinessButton.Text="Device readiness"; readinessButton.AutoSize=true;
+            readinessButton.AccessibleName="Check locally installed clients and copy a sanitized report";
+            readinessButton.Click+=delegate { ShowDeviceReadiness(); };
+            nav.Controls.Add(readinessButton);
             nav.Controls.Add(new Label { Text = ReleaseUpdate.Current.ToString(3) + " Preview", AutoSize = true, Margin = new Padding(3,16,3,3) });
             shell.Controls.Add(nav, 0, 0);
             var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 2, RowCount = 11 };
@@ -149,6 +153,51 @@ namespace VaumisDevLauncher
             catch(DllNotFoundException) {}
             catch(EntryPointNotFoundException) {}
         }
+        private async void ShowDeviceReadiness()
+        {
+            if(active!=null||updating)return;
+            // Local inventory does not authorize launch or provider access.
+            Invalidate("Inspecting local client installations...");
+            var own=new CancellationTokenSource();
+            active=own;
+            scan.Enabled=daily.Enabled=updateButton.Enabled=readinessButton.Enabled=false;
+            cancel.Enabled=true;
+            string project=folder.Text, executable=Application.ExecutablePath;
+            string path=Environment.GetEnvironmentVariable("PATH");
+            string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            try
+            {
+                string report=await Task.Run(delegate { return DeviceReadiness.Inspect(executable,project,path,home,packageChannel,own.Token); },own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(closing)return;
+                status.Text="Local inventory completed. No model requests or provider network checks.";
+                using(var dialog=new Form())
+                {
+                    dialog.Text="VAUMIS | Device readiness";
+                    dialog.StartPosition=FormStartPosition.CenterParent;
+                    dialog.Size=new Size(760,520);
+                    dialog.MinimumSize=new Size(540,360);
+                    dialog.Font=Font; dialog.Icon=Icon;
+                    var body=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,Text=report,WordWrap=false};
+                    var buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(8)};
+                    var copy=new Button{Text="Copy report",AutoSize=true};
+                    var done=new Button{Text="Close",AutoSize=true,DialogResult=DialogResult.OK};
+                    copy.Click+=delegate { try{Clipboard.SetText(report);copy.Text="Copied";}catch(ExternalException){copy.Text="Clipboard unavailable";} };
+                    buttons.Controls.Add(copy);buttons.Controls.Add(done);
+                    dialog.Controls.Add(body);dialog.Controls.Add(buttons);
+                    dialog.AcceptButton=done;dialog.CancelButton=done;
+                    ApplyTheme(dialog,theme.Text=="Dark");
+                    dialog.ShowDialog(this);
+                }
+            }
+            catch(OperationCanceledException){if(!closing)status.Text="Local inventory cancelled.";}
+            catch(Exception ex){if(!closing){status.Text="Local inventory unavailable.";Write("Readiness error: "+ex.GetType().Name);}}
+            finally
+            {
+                active=null;own.Dispose();
+                if(!closing){scan.Enabled=daily.Enabled=updateButton.Enabled=readinessButton.Enabled=true;cancel.Enabled=false;}
+            }
+        }
         private async void CheckUpdates()
         {
             if (updating || active != null) return;
@@ -163,7 +212,7 @@ namespace VaumisDevLauncher
                 Write("Package identity unavailable; standalone update is disabled.");
                 return;
             }
-            updating=true; updateButton.Enabled=scan.Enabled=daily.Enabled=false;
+            updating=true; readinessButton.Enabled=updateButton.Enabled=scan.Enabled=daily.Enabled=false;
             Invalidate("Checking the official project release channel...");
             var own = new CancellationTokenSource();
             active=own; cancel.Enabled=true;
@@ -197,7 +246,7 @@ namespace VaumisDevLauncher
             finally
             {
                 active=null;own.Dispose();updating=false;
-                if(!closing){updateButton.Enabled=scan.Enabled=daily.Enabled=true;cancel.Enabled=false;}
+                if(!closing){readinessButton.Enabled=updateButton.Enabled=scan.Enabled=daily.Enabled=true;cancel.Enabled=false;}
             }
         }
         private void OpenProjectPage()
@@ -301,7 +350,7 @@ namespace VaumisDevLauncher
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
             var own = new CancellationTokenSource();
-            active = own; scan.Enabled = daily.Enabled = updateButton.Enabled = false; cancel.Enabled = true;
+            active = own; scan.Enabled = daily.Enabled = updateButton.Enabled = readinessButton.Enabled = false; cancel.Enabled = true;
             long generation = guard.Begin();
             Stage(1, "1 / 6   Locate installed tool");
             try
@@ -412,7 +461,7 @@ namespace VaumisDevLauncher
             finally
             {
                 active = null; own.Dispose();
-                if (!closing) { scan.Enabled = daily.Enabled = updateButton.Enabled = true; cancel.Enabled = false; }
+                if (!closing) { scan.Enabled = daily.Enabled = updateButton.Enabled = readinessButton.Enabled = true; cancel.Enabled = false; }
             }
         }
         internal static bool OfflineSmokeTest()

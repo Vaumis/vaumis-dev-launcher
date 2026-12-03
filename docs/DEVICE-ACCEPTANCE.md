@@ -41,3 +41,7 @@ Build under test: source commit `22571d951cbb08592e0a8d1b128a6530ae32c248`, [CI 
 - Other cases remain pending or only have CI evidence. No stable release or account-safety guarantee.
 
 Only sanitized observations are recorded here. No user paths, account identifiers, screenshots, proxy address, raw client logs or credentials are included.
+
+## Device observation: 2.4.3, 2026-12-03
+
+User reported matching expected EXE hash, 64-bit Windows build 28000, Codex CLI and Desktop registration present, Claude CLI absent from PATH and the native user-bin location. Authenticode status NotSigned. The downloaded readiness PowerShell script was blocked by the local execution policy; no policy changes requested. The official WinGet package discovery succeeded, but the official Claude executable download returned HTTP 403; install did not complete. Cause is unknown; no alternate source, retry or route change is attempted. These observations do not establish successful Claude service access or Desktop activation. In 2.4.4 the GUI Device readiness command replaces the need to run the unsigned readiness script for everyday local inventory. It reports a calculated hash, not independent authenticity, and no account data. Desktop inventory still uses a fixed local Windows PowerShell command, not a downloaded script. Store signing and live service acceptance remain pending.
