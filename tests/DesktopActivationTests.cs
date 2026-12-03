@@ -49,6 +49,25 @@ internal static class DesktopActivationTests
         Check(DesktopActivation.ObserveProcess(UInt32.MaxValue)=="unknown","out of range process ID rejected");
         using(var current=Process.GetCurrentProcess())
             Check(DesktopActivation.ObserveProcess((uint)current.Id)=="running; session not verified","process presence is not model readiness");
+        string evidence=DesktopActivation.ClassifyDesktopLog("ERR_TUNNEL_CONNECTION_FAILED token=private-secret\nWebSocket handshake failed\nunexpected status 403");
+        Check(evidence.Contains("proxy/tunnel")&&evidence.Contains("WebSocket transport")&&evidence.Contains("access denial"),"specific local error classes");
+        Check(!evidence.Contains("private-secret"),"no raw Desktop log contents exported");
+        Check(DesktopActivation.ClassifyDesktopLog("403 unrelated number")=="No classified recent Desktop error.","unrelated numeric data not an HTTP rejection");
+        string root=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"vaumis-desktop-"+Guid.NewGuid().ToString("N"));
+        try
+        {
+            DateTime now=DateTime.UtcNow;
+            string directory=System.IO.Path.Combine(root,@"Packages\OpenAI.Codex_2p2nqsd0c76g0\LocalCache\Local\Codex\Logs",now.ToString("yyyy",System.Globalization.CultureInfo.InvariantCulture),now.ToString("MM",System.Globalization.CultureInfo.InvariantCulture),now.ToString("dd",System.Globalization.CultureInfo.InvariantCulture));
+            System.IO.Directory.CreateDirectory(directory);
+            string log=System.IO.Path.Combine(directory,"codex-desktop-fixture.log");
+            System.IO.File.WriteAllText(log,"app-server handshake timed out; private-secret");
+            System.IO.File.SetLastWriteTimeUtc(log,now);
+            evidence=DesktopActivation.RecentLogEvidence(root,now,System.Threading.CancellationToken.None);
+            Check(evidence.Contains("app-server handshake")&&!evidence.Contains("private-secret"),"packaged Desktop log read only and sanitized");
+            System.IO.File.SetLastWriteTimeUtc(log,now.AddHours(-2));
+            Check(DesktopActivation.RecentLogEvidence(root,now,System.Threading.CancellationToken.None).Contains("No recent"),"old evidence excluded");
+        }
+        finally{if(System.IO.Directory.Exists(root))System.IO.Directory.Delete(root,true);}
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
