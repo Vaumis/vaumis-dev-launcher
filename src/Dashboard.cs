@@ -22,6 +22,8 @@ namespace VaumisDevLauncher
         private readonly WorkspaceButton chooseCodex=new WorkspaceButton{Text="Codex",Provider="OpenAI",Glyph="Clients"},chooseClaude=new WorkspaceButton{Text="Claude Code",Provider="Anthropic",Glyph="Claude"};
         private readonly WorkspaceButton cancelDetails=new WorkspaceButton{Text="Cancel"},quickTheme=new WorkspaceButton{Text="Switch theme",Glyph="Theme"};
         private readonly Label readinessSummary=new Label(),homeSession=new Label(),diagnosticStatus=new Label();
+        private readonly WorkspaceButton reportIssue=new WorkspaceButton{Text="Diagnostic details"};
+        private string connectionTone="neutral";
         private string checkStage="Ready to check";
         private Icon smallWindowIcon,largeWindowIcon;
         private readonly Label status = new Label(), phase = new Label(), navTitle = new Label(), routeHint=new Label(), sessionStatus=new Label();
@@ -91,7 +93,7 @@ namespace VaumisDevLauncher
             Controls.Add(shell);
             var nav=new FlowLayoutPanel {Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,Padding=new Padding(14,20,12,12),Tag="sidebar"};
             var brand=new PictureBox{Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom,Size=new Size(40,40),Margin=new Padding(5,0,0,8)};
-            var brandRow=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(0,0,0,8)};
+            var brandRow=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(0,0,0,8),Tag="sidebar"};
             brand.Margin=new Padding(2,0,6,0);brand.Size=new Size(34,34);brandRow.Controls.Add(brand);
             navTitle.Text="VAUMIS";navTitle.Font=new Font("Segoe UI Semibold",17F);navTitle.AutoSize=true;navTitle.Margin=new Padding(0,5,0,0);
             brandRow.Controls.Add(navTitle);nav.Controls.Add(brandRow);
@@ -124,7 +126,7 @@ namespace VaumisDevLauncher
             tool.Visible=false;tool.TabStop=false;home.Controls.Add(tool,0,home.RowCount++);home.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var choices=new TableLayoutPanel{ColumnCount=2,RowCount=1,AutoSize=true,Dock=DockStyle.Top,Margin=new Padding(0,0,0,16)};
             choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-            foreach(var choice in new[]{chooseCodex,chooseClaude}){choice.Dock=DockStyle.Fill;choice.Height=108;choice.MinimumSize=new Size(0,108);choice.Font=new Font("Segoe UI Semibold",13F);choice.Margin=new Padding(3);choice.AccessibleName=choice.Text+" — "+choice.Provider;}
+            foreach(var choice in new[]{chooseCodex,chooseClaude}){choice.Dock=DockStyle.Fill;choice.Height=112;choice.MinimumSize=new Size(0,112);choice.Font=new Font("Segoe UI Semibold",13F);choice.Margin=new Padding(3);choice.AccessibleName=choice.Text+" — "+choice.Provider;}
             choices.Controls.Add(chooseCodex,0,0);choices.Controls.Add(chooseClaude,1,0);
             chooseCodex.Click+=delegate{if(active==null&&!updating)tool.SelectedIndex=0;};chooseClaude.Click+=delegate{if(active==null&&!updating)tool.SelectedIndex=1;};
             AddWide(home,choices);
@@ -147,7 +149,7 @@ namespace VaumisDevLauncher
             ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";
             daily.Text="Check & launch";daily.Font=new Font("Segoe UI Semibold",12F);daily.Height=48;daily.MinimumSize=new Size(0,48);daily.Dock=DockStyle.Top;daily.Margin=new Padding(3,8,3,4);AddWide(home,daily);
             cancel.Dock=DockStyle.Top;cancel.Visible=false;cancel.Margin=new Padding(3,2,3,4);AddWide(home,cancel);
-            var connectionLink=new WorkspaceButton{Text="Diagnostic details"};connectionLink.Click+=delegate{ShowPage("Connection");};
+            var connectionLink=reportIssue;connectionLink.Click+=delegate{ShowPage("Connection");};
             var advancedLink=new WorkspaceButton{Text="Advanced settings"};advancedLink.Click+=delegate{ShowPage("Settings");ShowSettingsSection("Privacy and diagnostics");};
             quickTheme.Click+=delegate{theme.SelectedIndex=theme.SelectedIndex==0?1:0;};
             AddWide(home,Actions(connectionLink,advancedLink,quickTheme));
@@ -330,12 +332,12 @@ namespace VaumisDevLauncher
         }
         private TableLayoutPanel NewPage(string name,string title,string description)
         {
-            var panel=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(18,16,18,8)};
+            var panel=new WorkspacePage{Dock=DockStyle.Fill,Padding=new Padding(24,22,24,12)};
             var grid=new TableLayoutPanel{ColumnCount=2,RowCount=0,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             var titleLabel=new Label{Text=title,AutoSize=true,Font=new Font("Segoe UI Semibold",21F),Margin=new Padding(0,0,0,12)};
             var sub=new Label{Tag="muted"};ConfigureLabel(sub,description);sub.Margin=new Padding(0,0,0,12);
-            AddWide(grid,titleLabel);if(!String.IsNullOrEmpty(description))AddWide(grid,sub);panel.Controls.Add(grid);pageHost.Controls.Add(panel);panel.Visible=false;pages.Add(name,panel);return grid;
+            AddWide(grid,titleLabel);if(!String.IsNullOrEmpty(description))AddWide(grid,sub);panel.Attach(grid);pageHost.Controls.Add(panel);panel.Visible=false;pages.Add(name,panel);return grid;
         }
         private void ShowSettingsSection(string section)
         {
@@ -404,8 +406,11 @@ namespace VaumisDevLauncher
             bool valid=ValidRouteInput(mode.Text,proxy.Text);
             bool manual=mode.Text=="Manual";
             if(proxyLabel!=null){proxyLabel.Visible=manual;proxy.Visible=manual;}
-            string guidance=mode.Text=="Manual"?(valid?"Manual HTTP proxy selected.":"Enter a valid HTTP proxy address (host and port), or choose another authorized route."):mode.Text=="Direct"?"Direct: uses the existing OS-managed connection.":"System: requires a configured system HTTP proxy.";
-            if(active==null&&!updating){scan.Enabled=daily.Enabled=valid;}
+            string guidance=mode.Text=="Manual"?(valid?"Manual HTTP proxy selected.":"Enter a valid HTTP proxy address (host and port), or choose another authorized route."):mode.Text=="Direct"?"Direct: uses the existing OS-managed connection.":"System: follows the configured Windows route.";
+            bool idle=active==null&&!updating;
+            scan.Enabled=daily.Enabled=idle&&valid;
+            mode.Enabled=folder.Enabled=browse.Enabled=idle;
+            proxy.Enabled=idle&&manual;
             string previousGuidance;
             if(!sourceText.TryGetValue(routeHint,out previousGuidance)||previousGuidance!=guidance)routeHint.Text=guidance;
             routeHint.Visible=manual||!valid;
@@ -453,14 +458,24 @@ namespace VaumisDevLauncher
             chooseCodex.Invalidate();chooseClaude.Invalidate();
             cancel.Visible=cancelDetails.Visible=!idle;cancelDetails.Enabled=cancel.Enabled;
             progress.Visible=!idle&&progress.Value>0;
+            bool valid=ValidRouteInput(mode.Text,proxy.Text);
             bool ready=verifiedRoute!=null&&guard.IsFresh()&&verifiedAuth&&(tool.Text!="Codex CLI"||verifiedDoctor)&&!verifiedWebsiteWarning;
             bool review=checkStage=="Check failed"||checkStage=="Endpoint check stopped"||checkStage=="Client discovery failed"||checkStage=="Cancelled"||(progress.Value==6&&!ready);
+            // Claude HTTPS/auth alone does not establish a live provider session.
+            connectionTone=ConnectionTone(idle,valid,ready&&tool.Text=="Codex CLI",review);
+            var connectionButton=(WorkspaceButton)navigation["Connection"];
+            connectionButton.StatusTone=connectionTone;
+            connectionButton.AccessibleDescription=L(connectionTone=="success"?"Readiness checks passed":connectionTone=="busy"?"Checking environment":connectionTone=="warning"?"Review check results":"Ready to check");
+            ApplyTheme(connectionButton,theme.Text!="Light");
             string summary=!idle?(progress.Value>0&&!updating?"Checking environment":"Operation in progress"):!ValidRouteInput(mode.Text,proxy.Text)?"Network settings need attention":ready?"Readiness checks passed":review?"Review check results":"Ready to check";
             string prior;if(!sourceText.TryGetValue(readinessSummary,out prior)||prior!=summary)readinessSummary.Text=summary;
-            readinessSummary.Tag=summary=="Readiness checks passed"?"success-text":(summary=="Network settings need attention"||summary=="Review check results")?"warning-text":"muted";ApplyTheme(readinessSummary,theme.Text!="Light");
+            readinessSummary.Tag=connectionTone=="success"?"success-text":connectionTone=="warning"?"warning-text":"muted";ApplyTheme(readinessSummary,theme.Text!="Light");
+            reportIssue.Tag=connectionTone=="warning"?"attention":"secondary";ApplyTheme(reportIssue,theme.Text!="Light");
             string session;if(sourceText.TryGetValue(sessionStatus,out session))
             {homeSession.Visible=session!="No session started by this launcher.";string old;if(!sourceText.TryGetValue(homeSession,out old)||old!=session)homeSession.Text=session;}
         }
+        private static string ConnectionTone(bool idle,bool valid,bool verified,bool fault)
+        {return !idle?"busy":!valid||fault?"warning":verified?"success":"neutral";}
         private void ResetUpdate()
         {
             updateGeneration++;if(updateCheck!=null)updateCheck.Cancel();updates.Reset();previewNotice=null;previewSummary="";updateFailure="";previewCheckedUtc=DateTime.MinValue;
@@ -773,7 +788,14 @@ namespace VaumisDevLauncher
                     {button.FlatAppearance.BorderSize=0;button.BackColor=Object.Equals(button.Tag,"nav-active")?(dark?Color.FromArgb(48,65,69):Color.FromArgb(207,226,222)):surface;}
                 }
             }
-            if(control is WorkspaceButton)((WorkspaceButton)control).Dark=dark;
+            if(control is WorkspaceButton)
+            {
+                var wb=(WorkspaceButton)control;wb.Dark=dark;
+                if(!SystemInformation.HighContrast&&wb.StatusTone=="success")wb.ForeColor=dark?Color.FromArgb(137,207,166):Color.FromArgb(31,113,67);
+                else if(!SystemInformation.HighContrast&&wb.StatusTone=="warning")wb.ForeColor=dark?Color.FromArgb(242,192,115):Color.FromArgb(133,79,16);
+                else if(!SystemInformation.HighContrast&&wb.StatusTone=="neutral")wb.ForeColor=dark?Color.FromArgb(159,170,181):Color.FromArgb(89,99,105);
+                if(!SystemInformation.HighContrast&&Object.Equals(wb.Tag,"attention")){wb.ForeColor=dark?Color.FromArgb(242,192,115):Color.FromArgb(133,79,16);wb.FlatAppearance.BorderColor=wb.ForeColor;}
+            }
             if(control is WorkspaceCard)((WorkspaceCard)control).Dark=dark;
             if(control is WorkspaceCombo)((WorkspaceCombo)control).Dark=dark;
             control.Invalidate();
@@ -1016,7 +1038,7 @@ namespace VaumisDevLauncher
                     }
                     if (!result.Reachable)
                     {
-                        if(IsAdvisoryWebsiteFailure(selectedTool,selectedMode,endpoint,result))
+                        if(IsAdvisoryWebsiteFailure(selectedTool,profile.IsDirect?"Direct":selectedMode,endpoint,result))
                         {
                             websiteWarning=true;
                             Write("Public website TCP check failed. Collecting official Codex diagnostics on the same selected route; no alternate route.");
@@ -1142,6 +1164,7 @@ namespace VaumisDevLauncher
         internal static bool OfflineSmokeTest()
         {
             TraceTest("Policy fixtures");
+            if(ConnectionTone(true,true,false,false)!="neutral"||ConnectionTone(false,true,true,false)!="busy"||ConnectionTone(true,true,true,false)!="success"||ConnectionTone(true,false,true,false)!="warning"||ConnectionTone(true,true,true,true)!="warning")return false;
             if(RepairVersion("{\"name\":\"@openai/codex\",\"version\":\"0.173.0\",\"bin\":{\"codex\":\"bin/codex.js\"}}")!="0.173.0")return false;
             if(RepairVersion("{\"name\":\"@anthropic-ai/claude-code\",\"version\":\"2.1.334\",\"bin\":{\"claude\":\"cli.js\"}}","claude")!="2.1.334")return false;
             if(RepairVersion("{\"name\":\"@anthropic-ai/claude-code\",\"version\":\"2.1.334\",\"bin\":{\"claude\":\"../unsafe.js\"}}","claude")!=null)return false;
@@ -1284,7 +1307,7 @@ namespace VaumisDevLauncher
                 d.StartPosition=FormStartPosition.Manual;
                 d.Location=new Point(10,10);
                 d.Show();
-                foreach(var size in new[]{new Size(1100,740),new Size(820,600)})
+                foreach(var size in new[]{new Size(1100,740),new Size(820,600),new Size(1920,1080)})
                 {
                 d.Size=size;
                 foreach(var code in new[]{"en","fa"})
@@ -1296,6 +1319,8 @@ namespace VaumisDevLauncher
                         foreach(var page in new[]{"Home","Connection","Clients","Settings"})
                         {
                             d.ShowPage(page);d.PerformLayout();Application.DoEvents();
+                            var actual=(WorkspacePage)d.pages[page];
+                            if(actual.ContentWidth<=0||actual.ContentWidth>actual.ClientSize.Width||actual.ContentWidth>900)throw new InvalidOperationException("Workspace width outside render bounds.");
                             using(var image=new Bitmap(d.Width,d.Height))
                             {
                                 d.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));
@@ -1317,6 +1342,11 @@ namespace VaumisDevLauncher
                 TraceTest("Show window");
                 d.Show();Application.DoEvents();d.ShowPage("Home");
                 TraceTest("Window shown");
+                d.Size=new Size(1920,1080);d.PerformLayout();Application.DoEvents();
+                if(((WorkspacePage)d.pages["Home"]).ContentWidth>900||d.daily.Width>900||d.chooseCodex.Width>450||d.chooseClaude.Width>450)return false;
+                d.Size=new Size(820,600);d.PerformLayout();Application.DoEvents();
+                if(((WorkspacePage)d.pages["Home"]).ContentWidth>d.pages["Home"].ClientSize.Width)return false;
+                d.Size=new Size(1100,740);d.PerformLayout();Application.DoEvents();
                 if(SendMessage(d.Handle,0x007F,IntPtr.Zero,IntPtr.Zero)==IntPtr.Zero||SendMessage(d.Handle,0x007F,new IntPtr(1),IntPtr.Zero)==IntPtr.Zero)return false;
                 if(!d.ShowIcon||d.Icon==null||!d.daily.Visible||d.scan.Visible||!d.daily.Enabled||!d.mode.Visible||!d.folder.Visible||d.tool.Visible)return false;
                 if(!d.chooseCodex.Visible||!d.chooseClaude.Visible||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
@@ -1324,7 +1354,7 @@ namespace VaumisDevLauncher
                 d.chooseCodex.PerformClick();if(d.tool.Text!="Codex CLI"||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
                 d.quickTheme.PerformClick();if(d.theme.Text!="Light")return false;d.quickTheme.PerformClick();if(d.theme.Text!="Dark")return false;
                 d.mode.SelectedItem="Manual";if(d.daily.Enabled)return false;d.proxy.Text="http://127.0.0.1:8080";if(!d.daily.Enabled)return false;d.mode.SelectedItem="System";
-                d.Stage(0,"Check failed");if(d.readinessSummary.Text!="Review check results")return false;d.Invalidate("Synthetic invalidation");
+                d.Stage(0,"Check failed");if(d.readinessSummary.Text!="Review check results"||d.connectionTone!="warning")return false;d.Invalidate("Synthetic invalidation");
                 d.daily.PerformClick();d.ShowPage("Connection");if(!d.scan.Visible||!d.scan.Enabled)return false;d.scan.PerformClick();
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
                 d.sessionStatus.Text="Latest CLI process ended.";d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
