@@ -23,7 +23,8 @@ namespace VaumisDevLauncher
         private readonly WorkspaceButton chooseCodex=new WorkspaceButton{Text="Codex",Provider="OpenAI",Glyph="Clients"},chooseClaude=new WorkspaceButton{Text="Claude Code",Provider="Anthropic",Glyph="Claude"};
         private readonly WorkspaceButton cancelDetails=new WorkspaceButton{Text="Cancel"},quickTheme=new WorkspaceButton{Text="Switch theme",Glyph="Theme"};
         private readonly Label readinessSummary=new Label(),homeSession=new Label(),diagnosticStatus=new Label();
-        private readonly Label activityOwner=new Label(),activityStep=new Label(),activityElapsed=new Label(),homeActivity=new Label();
+        private readonly Label activityOwner=new Label(),activityStep=new Label(),activityElapsed=new Label(),homeActivity=new Label(),homeActivityOwner=new Label(),homeActivityElapsed=new Label();
+        private readonly FlowLayoutPanel homeActivityRow=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,WrapContents=true,Visible=false,Margin=new Padding(0)};
         private readonly System.Windows.Forms.Timer activityAnimation=new System.Windows.Forms.Timer{Interval=40};
         private readonly WorkspaceProgress activityProgress=new WorkspaceProgress();
         private readonly WorkspaceButton repairDetails=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"};
@@ -194,7 +195,10 @@ namespace VaumisDevLauncher
             ConfigureLabel(readinessSummary,"Ready to check");readinessSummary.Tag="muted";AddWide(home,readinessSummary);
             ConfigureLabel(homeSession,"");homeSession.Tag="muted";homeSession.Visible=false;AddWide(home,homeSession);
             phase.AutoSize=true;phase.Margin=new Padding(3,2,3,2);phase.Text="Ready to check";phase.Tag="muted";
-            ConfigureLabel(homeActivity,"");homeActivity.Tag="muted";homeActivity.Visible=false;AddWide(home,homeActivity);
+            ConfigureLabel(homeActivityOwner,"");ConfigureLabel(homeActivity,"");ConfigureLabel(homeActivityElapsed,"00:00");
+            homeActivityOwner.Tag=homeActivity.Tag=homeActivityElapsed.Tag="muted";
+            homeActivityOwner.RightToLeft=homeActivityElapsed.RightToLeft=RightToLeft.No;
+            homeActivityRow.Controls.Add(homeActivityOwner);homeActivityRow.Controls.Add(homeActivity);homeActivityRow.Controls.Add(homeActivityElapsed);AddWide(home,homeActivityRow);
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=12;progress.MinimumSize=new Size(0,12);progress.Dock=DockStyle.Top;progress.AccessibleName="Connection check progress";AddWide(home,progress);
             ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";
             daily.Text="Check environment";((WorkspaceButton)daily).Glyph="Check";daily.Tag="secondary";
@@ -702,7 +706,7 @@ namespace VaumisDevLauncher
             // One persistent cancel action; avoid duplicate rows and layout growth on Home/Connection.
             cancel.Visible=cancelDetails.Visible=false;cancelGlobal.Visible=active!=null;
             cancel.Enabled=cancelDetails.Enabled=cancelGlobal.Enabled=canCancel;
-            progress.Visible=homeActivity.Visible=activityRunning;
+            progress.Visible=homeActivityRow.Visible=activityRunning;
             if(activityRunning)SyncActivityProgress();
             bool valid=ValidRouteInput(mode.Text,proxy.Text);
 
@@ -1186,7 +1190,7 @@ namespace VaumisDevLauncher
         {
             activityClient=client;activityRunning=true;activityIsCli=cli;
             activityOwner.Text=client=="codex"?"Codex CLI":client=="claude"?"Claude Code":"Codex Desktop";
-            activityClock.Restart();activityLastHeartbeat=0;activityProgress.Visible=true;homeActivity.Visible=progress.Visible=true;
+            activityClock.Restart();activityLastHeartbeat=0;activityProgress.Visible=true;homeActivityRow.Visible=progress.Visible=true;
             SetActivityProgress(0,6,!cli);
             if(!offlineMode)activityAnimation.Start();
             SetActivityStep(step);RenderActivityClock();
@@ -1211,7 +1215,11 @@ namespace VaumisDevLauncher
             string step; if(!sourceText.TryGetValue(activityStep,out step))step=activityStep.Text;
             string owner=activityClient=="codex"?"Codex CLI":activityClient=="claude"?"Claude Code":"Codex Desktop";
             string caption=owner+" • "+step+" • "+activityElapsed.Text;
-            string prior;if(!sourceText.TryGetValue(homeActivity,out prior)||prior!=caption)homeActivity.Text=caption;
+            // Independent text runs prevent RTL reordering of the tool name and elapsed time.
+            string prior;if(!sourceText.TryGetValue(homeActivity,out prior)||prior!=step)homeActivity.Text=step;
+            if(homeActivityOwner.Text!=owner)homeActivityOwner.Text=owner;
+            homeActivityOwner.Visible=step.IndexOf(owner,StringComparison.OrdinalIgnoreCase)<0;
+            if(homeActivityElapsed.Text!=activityElapsed.Text)homeActivityElapsed.Text=activityElapsed.Text;
             progress.AccessibleDescription=activityProgress.AccessibleDescription=L(caption);
             progress.Invalidate();activityProgress.Invalidate();
         }
@@ -1230,7 +1238,7 @@ namespace VaumisDevLauncher
         private void EndActivity(string result)
         {
             if(!activityRunning)return;
-            activityClock.Stop();activityRunning=false;activityAnimation.Stop();activityProgress.Visible=progress.Visible=homeActivity.Visible=false;
+            activityClock.Stop();activityRunning=false;activityAnimation.Stop();activityProgress.Visible=progress.Visible=homeActivityRow.Visible=false;
             if(closing)return;
             activityStep.Text=result;RenderActivityClock();
             WriteActivity(result);WriteActivity("Elapsed: "+activityElapsed.Text);
@@ -1981,7 +1989,7 @@ namespace VaumisDevLauncher
                 if(!d.log.Visible||d.mode.Visible||d.folder.Visible||d.desktopDetailsCheck.Visible||d.desktopDetailsOpen.Visible||d.scan.Text!="Connection failed"||d.desktopActionHeading.Visible||d.cliActionHeading.Text!="Claude Code")return false;
                 d.BeginActivity("claude",true,"Checking repair eligibility");d.Stage(2,"2 / 6   Verify client startup");d.SetActivityStep("Validating recovered client");
                 if(!d.activityOwner.Visible||!d.activityStep.Visible||!d.activityProgress.Visible||d.activityProgress.Value!=2||d.activityOwner.Text!="Claude Code"||d.activityStep.Text!="Validating recovered client"||!d.log.Text.Contains("[claude] Validating recovered client"))return false;
-                d.SetLanguage("fa");d.SetActivityStep("4 / 6   Check selected network route");if(!d.homeActivity.Text.Contains("بررسی مسیر شبکه")||d.homeActivity.Text.Contains("Check selected network route"))return false;d.SetLanguage("en");
+                d.SetLanguage("fa");d.SetActivityStep("4 / 6   Check selected network route");if(!d.homeActivity.Text.Contains("بررسی مسیر شبکه")||d.homeActivity.Text.Contains("Check selected network route"))return false;d.SetActivityStep("Downloading official Claude Code package.");if(d.homeActivityOwner.Visible||d.homeActivityElapsed.RightToLeft!=RightToLeft.No||d.homeActivity.Text.IndexOf("Claude Code",StringComparison.Ordinal)<0)return false;d.SetLanguage("en");
                 d.activityLastHeartbeat=-10000;d.RenderActivityClock();if(!d.log.Text.Contains("[claude] Operation still running"))return false;
                 d.EndActivity("Cancelled");if(d.activityRunning||d.activityClock.IsRunning||d.activityStep.Text!="Cancelled"||!d.log.Text.Contains("[claude] Cancelled"))return false;
                 d.BeginActivity("desktop",false,"Checking official Desktop registration");if(!d.activityProgress.Visible||!d.activityProgress.Indeterminate||d.activityOwner.Text!="Codex Desktop")return false;d.SetActivityProgress(2,5,false);if(d.activityProgress.Indeterminate||d.activityProgress.Value!=2||d.progress.Maximum!=5)return false;d.EndActivity("Desktop found; connection not verified.");
