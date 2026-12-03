@@ -13,3 +13,12 @@ Freeze unrelated feature and UI changes. Reference evidence:
 - 2.4.23 restores explicit one-action Open: a fresh check when needed, opening only after the required checks pass; ordinary Check does not open a client. No automatic alternate route, access-denial retry, credential reset, or TLS bypass.
 - Preview index is stale (2.4.12); the public preview feed uses the develop/route-session-guard branch. Do not update it to an unaccepted recovery candidate or silently replace a user's existing build. A distinct version and direct CI artifact link distinguish the candidate.
 - Remaining blockers: actual authenticated Desktop request, actual CLI request on owner's configured authorized route, actual Claude installation/startup/request, live update and post-reconnect validation. Obtain only sanitized official-client error categories; no account or credential data in public issue. Do not call the build stable before device acceptance.
+
+
+## 2.4.23 recovery preview handoff
+Runtime source: 1094669099ba9ac0f67678e48eefce5e500400ca. Windows CI run [47204125137](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47204125137), job 144603489721, completed successfully. 1303 core assertions and 15 isolated installation assertions passed (1318 total, including 941 localization assertions). Compilation, GUI self-test and render, exact embedded icon, version resource, readiness and synthetic MSIX packaging checks passed.
+- Standalone [ZIP artifact 15771484872](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47204125137/artifacts/15771484872), expires 2026-12-10T21:15:33Z.
+- Archive SHA256: fff641ad4074c5fe1ee0b7ce17976723b123ac03be61cc43ed308b5c5460d495.
+- EXE SHA256: 02811cad17529e9b88a24f74f9f183f1cfe3fa2a81bdcd1ebb3243afca867a69.
+- Standalone unsigned preview only; synthetic MSIX is not for installation. Test without uninstalling existing clients, resetting account data, altering security or changing the configured authorized route.
+- Actual device acceptance: use explicit Open for Codex CLI, open the registered Desktop independently, verify one benign user-authorized request in each; install Claude Code only if needed via official setup, verify version/startup and service access. Record sanitized failure categories and exact installer exit code. Check reconnect and preview updates separately. No stable release or public update feed advancement until real-device evidence is accepted.
