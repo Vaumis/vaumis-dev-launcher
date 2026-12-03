@@ -54,6 +54,36 @@ namespace VaumisDevLauncher
                 "-NoLogo -NoProfile -NonInteractive -Command \"Get-StartApps | Where-Object { $_.AppID -like 'OpenAI.Codex_2p2nqsd0c76g0!*' } | ForEach-Object { $_.AppID }\"")
             { UseShellExecute=false, WorkingDirectory=Environment.SystemDirectory };
         }
+        // Audit the registered package and override presence without reading account files
+        // or writing environment variables. A nonempty override is a lead, not proof.
+        internal static ProcessStartInfo RuntimeAudit()
+        {
+            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'OpenAI.Codex' | Where-Object { $_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' }); if ($p.Count -ne 1) { 'PACKAGE_UNKNOWN'; exit 0 }; if ([string]$p[0].Status -ne 'Ok') { 'PACKAGE_UNKNOWN'; exit 0 }; $v=[string]$p[0].Version; if ($v -match '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$') { 'VERSION='+$v }; $exe=Join-Path $p[0].InstallLocation 'app\\resources\\codex.exe'; if (Test-Path -LiteralPath $exe -PathType Leaf) { 'BUNDLED_PRESENT' } else { 'BUNDLED_NOT_FOUND' }; foreach ($scope in @('Process','User','Machine')) { if (-not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('CODEX_CLI_PATH',$scope))) { 'OVERRIDE_'+$scope.ToUpperInvariant() } }; 'AUDIT_COMPLETE'";
+            return EncodedPowerShell(script);
+        }
+        private static ProcessStartInfo EncodedPowerShell(string script)
+        {
+            string powershell=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
+            return new ProcessStartInfo(powershell,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+        }
+        internal static string RuntimeAuditSummary(ProbeResult result)
+        {
+            if(result==null||result.TimedOut||!result.OutputComplete||result.ExitCode!=0)return "Desktop runtime audit unavailable.";
+            string version="unknown",bundled="unknown";
+            var scopes=new List<string>();
+            bool complete=false;
+            foreach(string raw in (result.StandardOutput??result.Output??"").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line=raw.Trim();
+                if(line=="AUDIT_COMPLETE")complete=true;
+                else if(line=="BUNDLED_PRESENT")bundled="present";
+                else if(line=="BUNDLED_NOT_FOUND")bundled="not found at known package location";
+                else if(Regex.IsMatch(line,@"\AVERSION=[0-9]{1,9}(\.[0-9]{1,9}){3}\z"))version=line.Substring(8);
+                else if(line=="OVERRIDE_PROCESS"||line=="OVERRIDE_USER"||line=="OVERRIDE_MACHINE")scopes.Add(line.Substring(9).ToLowerInvariant());
+            }
+            if(!complete)return "Desktop runtime audit inconclusive.";
+            return "Desktop package version="+version+"; bundled engine="+bundled+"; external CODEX_CLI_PATH override="+(scopes.Count==0?"not observed":String.Join(", ",scopes.ToArray()))+". No configuration changed.";
+        }
         [ComImport, Guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IApplicationActivationManager
         {
@@ -103,6 +133,7 @@ namespace VaumisDevLauncher
             if(Regex.IsMatch(text,@"(?im)\bwebsocket\b[^\r\n]{0,200}\b(?:timed out|timeout|connection reset|handshake failed)\b"))categories.Add("WebSocket transport");
             if(Regex.IsMatch(text,@"(?im)\bapp[- ]server\b[^\r\n]{0,200}\b(?:handshake timed out|handshake timeout|failed to connect|stale or unreachable|is not available)\b"))categories.Add("app-server handshake");
             if(Regex.IsMatch(text,@"(?im)\bunsupported feature enablement\b[^\r\n]{0,200}\bworkspace_dependencies\b"))categories.Add("Desktop/app-server feature mismatch");
+            if(Regex.IsMatch(text,@"(?im)\bstartup policy read failed\b[^\r\n]{0,250}\breason=protocol\b"))categories.Add("Desktop startup protocol mismatch");
             if(Regex.IsMatch(text,@"(?i)\b(?:HTTP(?:/[0-9.]+)?|unexpected status(?: code)?)\s*[:=]?\s*401\b"))categories.Add("authentication rejection");
             if(Regex.IsMatch(text,@"(?i)\b(?:HTTP(?:/[0-9.]+)?|unexpected status(?: code)?)\s*[:=]?\s*403\b"))categories.Add("access denial");
             if(Regex.IsMatch(text,@"(?i)\b(?:HTTP(?:/[0-9.]+)?|unexpected status(?: code)?)\s*[:=]?\s*429\b"))categories.Add("rate limit");
