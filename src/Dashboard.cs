@@ -32,7 +32,7 @@ namespace VaumisDevLauncher
         private readonly PackageChannel packageChannel=PackageIdentity.Detect();
         private readonly Button updateButton = new WorkspaceButton(), readinessButton = new WorkspaceButton(), installPreview=new WorkspaceButton();
         private readonly UpdateStatus updates=new UpdateStatus();
-        private readonly Button checkUpdate=new WorkspaceButton(), storeUpdate=new WorkspaceButton(), refreshClients=new WorkspaceButton(), advancedToggle=new WorkspaceButton();
+        private readonly Button checkUpdate=new WorkspaceButton(), storeUpdate=new WorkspaceButton(), refreshClients=new WorkspaceButton();
         private readonly Label updateStatus=new Label(), codexCard=new Label(), claudeCard=new Label(), selectedClient=new Label(), routeSummary=new Label();
         private readonly Dictionary<string,Control> pages=new Dictionary<string,Control>();
         private readonly Dictionary<string,Button> navigation=new Dictionary<string,Button>();
@@ -43,7 +43,6 @@ namespace VaumisDevLauncher
         private readonly Button updateAlert=new WorkspaceButton();
         private readonly Label updateCheckDetail=new Label();
         private string updateFailure="";
-        private Control advancedPanel;
         private string currentPage="Home";
         private bool automaticChecked;
         private DateTime nextAutomaticCheck=DateTime.MaxValue;
@@ -108,6 +107,12 @@ namespace VaumisDevLauncher
             var select=Card();AddTitle(select,"Active client");AddRow(select,1,"Client",tool);
             ConfigureLabel(selectedClient,"Installation not checked.");AddWide(select,selectedClient);
             AddWide(home,select);
+            var routeCard=Card();AddTitle(routeCard,"Network route");AddRow(routeCard,1,"Route",mode);
+            AddRow(routeCard,2,"HTTP proxy",proxy);
+            var project=new TableLayoutPanel{ColumnCount=2,RowCount=1,AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0)};
+            project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            folder.Dock=DockStyle.Fill;project.Controls.Add(folder,0,0);project.Controls.Add(browse,1,0);
+            AddRow(routeCard,3,"Project",project);AddWide(home,routeCard);
             var connection=Card();AddTitle(connection,"Connection");
             ConfigureLabel(routeSummary,"System route");AddWide(connection,routeSummary);
             ConfigureLabel(status,"Check the selected environment to begin.");AddWide(connection,status);
@@ -115,21 +120,15 @@ namespace VaumisDevLauncher
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=8;progress.Dock=DockStyle.Fill;progress.AccessibleName="Connection check progress";AddWide(connection,progress);
             AddWide(home,connection);
             AddWide(home,Actions(daily,scan,launch,cancel));
-            var connectionLink=new WorkspaceButton{Text="Connection"};connectionLink.Click+=delegate{ShowPage("Connection");};
+            var connectionLink=new WorkspaceButton{Text="Diagnostic details"};connectionLink.Click+=delegate{ShowPage("Connection");};
             var toolsLink=new WorkspaceButton{Text="Clients"};toolsLink.Click+=delegate{ShowPage("Clients");};
             AddWide(home,Actions(connectionLink,toolsLink));
-            var routes=NewPage("Connection","Connection","Review the selected route and development directory. Technical details are optional.");
-            var routeCard=Card();AddTitle(routeCard,"Network route");AddRow(routeCard,1,"Route",mode);
-            AddRow(routeCard,2,"HTTP proxy",proxy);
+            var routes=NewPage("Connection","Connection","");
             var details=Card();AddTitle(details,"Diagnostic details");
-            var project=new TableLayoutPanel{ColumnCount=2,AutoSize=true,Dock=DockStyle.Fill};
-            project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            folder.Dock=DockStyle.Fill;project.Controls.Add(folder,0,0);project.Controls.Add(browse,1,0);
-            AddRow(routeCard,3,"Project",project);
-            log.Multiline=true;log.ReadOnly=true;log.ScrollBars=RichTextBoxScrollBars.Vertical;log.Height=142;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
-            AddWide(details,log);advancedPanel=details;
-            advancedToggle.Text="Show advanced settings";advancedToggle.Click+=delegate{advancedPanel.Visible=!advancedPanel.Visible;advancedToggle.Text=advancedPanel.Visible?"Hide advanced settings":"Show advanced settings";};
-            AddWide(routeCard,Actions(advancedToggle));AddWide(routes,routeCard);AddWide(routes,details);details.Visible=false;
+            log.Multiline=true;log.ReadOnly=true;log.ScrollBars=RichTextBoxScrollBars.Vertical;log.Height=280;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
+            AddWide(details,log);
+            var homeLink=new WorkspaceButton{Text="Home"};homeLink.Click+=delegate{ShowPage("Home");};
+            AddWide(details,Actions(homeLink));AddWide(routes,details);
 
             var clients=NewPage("Clients","Development clients","Local installation is separate from sign-in and service access.");
             var codex=Card();AddTitle(codex,"Codex CLI");ConfigureLabel(codexCard,"Installation not checked.");AddWide(codex,codexCard);
@@ -274,7 +273,7 @@ namespace VaumisDevLauncher
         private static void ConfigureLabel(Label label,string value)
         { label.Text=value;label.AutoSize=true;label.MaximumSize=new Size(490,0);label.Margin=new Padding(3,6,3,9); }
         private static void AddWide(TableLayoutPanel panel,Control control)
-        { int row=panel.RowCount++;panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.Controls.Add(control,0,row);panel.SetColumnSpan(control,2); }
+        { int row=panel.RowCount++;panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.Controls.Add(control,0,row);panel.SetColumnSpan(control,2);if(control is TableLayoutPanel||control is FlowLayoutPanel)control.Dock=DockStyle.Top; }
         private static void AddTitle(TableLayoutPanel panel,string value)
         { AddWide(panel,new Label{Text=value,AutoSize=true,Font=new Font("Segoe UI Semibold",12F),Margin=new Padding(3,0,3,8)}); }
         private static FlowLayoutPanel Actions(params Button[] buttons)
@@ -290,7 +289,7 @@ namespace VaumisDevLauncher
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             var titleLabel=new Label{Text=title,AutoSize=true,Font=new Font("Segoe UI Semibold",21F),Margin=new Padding(0,0,0,6)};
             var sub=new Label{Tag="muted"};ConfigureLabel(sub,description);sub.Margin=new Padding(0,0,0,20);
-            AddWide(grid,titleLabel);AddWide(grid,sub);panel.Controls.Add(grid);pageHost.Controls.Add(panel);panel.Visible=false;pages.Add(name,panel);return grid;
+            AddWide(grid,titleLabel);if(!String.IsNullOrEmpty(description))AddWide(grid,sub);panel.Controls.Add(grid);pageHost.Controls.Add(panel);panel.Visible=false;pages.Add(name,panel);return grid;
         }
         private void ShowSettingsSection(string section)
         {
@@ -307,7 +306,6 @@ namespace VaumisDevLauncher
             if(name=="Settings")ShowSettingsSection(settingsSection);
             foreach(var item in navigation)item.Value.Tag=item.Key==currentPage?"nav-active":"nav";
             ApplyTheme(this,theme.Text!="Light");
-            if(advancedPanel!=null&&name=="Connection"&&mode.Text=="Manual"){advancedPanel.Visible=true;advancedToggle.Text="Hide advanced settings";}
             RenderUpdate();
         }
         private void RefreshClients()
@@ -684,7 +682,7 @@ namespace VaumisDevLauncher
             guard.Invalidate();
             try { if (!closing && IsHandleCreated) BeginInvoke(new Action(delegate { Invalidate("Network or power state changed. Recheck."); ResetUpdate(); })); } catch (InvalidOperationException) { }
         }
-        private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); }
+        private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); log.SelectionStart=log.TextLength;log.ScrollToCaret(); }
         private void Invalidate(string reason,bool cancelOperation=true)
         {
             guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedAuth = verifiedDoctor = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
@@ -734,7 +732,7 @@ namespace VaumisDevLauncher
                     Write(endpoint.Host + ": " + result.Detail);
                     if (!result.Reachable)
                     {
-                        status.Text = result.Detail;
+                        status.Text = endpoint.Host + ": " + result.Detail;
                         Stage(0, "Endpoint check stopped");
                         Write("No alternate route or automatic retry will be attempted. Consult the provider's official support and access policies if access was denied.");
                         return;
@@ -746,7 +744,7 @@ namespace VaumisDevLauncher
                 profile.Apply(psi);
                 ProbeResult version = await Task.Run(delegate { return DiagnosticRunner.Run(psi, 10000, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                if (version.TimedOut || version.ExitCode != 0) throw new InvalidOperationException("CLI version check failed.");
+                if (version.TimedOut || version.ExitCode != 0) throw new InvalidOperationException(version.TimedOut?"CLI version check timed out.":"CLI version check failed; exit code "+version.ExitCode+".");
                 Write("CLI version command completed.");
                 Stage(4, "4 / 6   Check local authentication");
                 string authCommand = selectedTool == "codex" ? "login status" : "auth status";
@@ -807,7 +805,7 @@ namespace VaumisDevLauncher
                 if (launchAfterCheck && !closing)
                 {
                     if (DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool, guard.IsFresh(), authOk, doctorOk)) LaunchVerified();
-                    else Write("Automatic launch withheld: required checks not confirmed. Review the results.");
+                    else {status.Text=authOk?"Codex network readiness not confirmed. Review Diagnostic details.":"Local authentication not confirmed. Review Diagnostic details.";Write("Automatic launch withheld: required checks not confirmed. Review the results.");}
                 }
             }
             catch (OperationCanceledException) { if (!closing) { status.Text = "Check cancelled or invalidated. Verify again."; Stage(0, "Cancelled"); } }
@@ -895,7 +893,7 @@ namespace VaumisDevLauncher
             {
                 d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
                 d.Show();Application.DoEvents();d.ShowPage("Home");
-                if(!d.ShowIcon||d.Icon==null||!d.daily.Visible||!d.scan.Visible||!d.daily.Enabled||!d.scan.Enabled)return false;
+                if(!d.ShowIcon||d.Icon==null||!d.daily.Visible||!d.scan.Visible||!d.daily.Enabled||!d.scan.Enabled||!d.mode.Visible||!d.folder.Visible)return false;
                 d.daily.PerformClick();d.scan.PerformClick();
                 if(checkAndLaunch!=1||check!=1||d.launch.Enabled)return false;
                 long generation=d.guard.Begin();
@@ -905,7 +903,7 @@ namespace VaumisDevLauncher
                 if(!d.launch.Enabled)return false;
                 d.launch.PerformClick();if(open!=1)return false;
                 d.ShowPage("Connection");
-                if(!d.mode.Visible||!d.folder.Visible)return false;
+                if(!d.log.Visible||d.mode.Visible||d.folder.Visible)return false;
                 d.ShowPage("Settings");d.ShowSettingsSection("Software updates");
                 if(!d.checkUpdate.Visible||!d.checkUpdate.Enabled)return false;
                 d.Invalidate("Synthetic invalidation");if(d.launch.Enabled)return false;
