@@ -51,3 +51,6 @@ Native Claude Code discovery and conservative local authentication classificatio
 
 ## 2.4.3 preview
 [Verified Windows build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47133044316): 199 offline/installation assertions, local readiness report, and unsigned MSIX packaging proof. See [Store packaging and device acceptance](docs/STORE-AND-DEVICE-ACCEPTANCE.md). Synthetic-identity MSIX is not installable production distribution. Store registration and certification, signed standalone updates, and live device acceptance remain pending.
+
+## 2.4.4 preview
+Use **Device readiness** in the sidebar to inspect local tool presence and copy a sanitized report without running a downloaded PowerShell script. [Verified Windows build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47142758067): 211 assertions. Actual Claude/desktop service access and public signing remain unverified.

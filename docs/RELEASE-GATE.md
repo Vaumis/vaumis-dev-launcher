@@ -2,7 +2,7 @@
 
 Current status: buildable integration preview, unsigned, on a draft PR. [Build evidence](BUILD-EVIDENCE.md).
 
-Completed at preview scope: Windows CI compilation, 187 offline assertions plus 12 isolated installation assertions and application control-state smoke test. Not a comprehensive security audit.
+Completed at preview scope: Windows CI compilation, 199 offline assertions plus 12 isolated installation assertions and application control-state smoke test. Not a comprehensive security audit.
 
 Required before stable:
 - Full scope and license/provenance review and secret scan; reconcile previous offline prototype with current implementation.
@@ -15,3 +15,5 @@ Required before stable:
 Public CI must never use real user credentials. Do not promise account-ban prevention or bypass provider controls.
 
 MSIX packaging proof and sanitized device-readiness report are CI-verified. Actual Store product identity, account verification, package certification/signing and packaged-runtime/Store-update tests remain outstanding. Standalone publisher enrollment and signed updates remain separate blockers. See [Store and device acceptance](STORE-AND-DEVICE-ACCEPTANCE.md).
+
+2.4.4: GUI local inventory and copyable sanitized report implemented; actual GUI device acceptance pending. The previous WinGet Claude package download returned HTTP 403; installation remains blocked externally, with no alternate source or access-control workaround. Production signing, signed update and full client acceptance still required.
