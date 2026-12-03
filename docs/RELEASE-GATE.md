@@ -2,7 +2,7 @@
 
 Current status: buildable integration preview, unsigned, on a draft PR. [Build evidence](BUILD-EVIDENCE.md).
 
-Completed at preview scope: Windows CI compilation, 149 offline assertions plus 12 isolated installation assertions and application control-state smoke test. Not a comprehensive security audit.
+Completed at preview scope: Windows CI compilation, 158 offline assertions plus 12 isolated installation assertions and application control-state smoke test. Not a comprehensive security audit.
 
 Required before stable:
 - Full scope and license/provenance review and secret scan; reconcile previous offline prototype with current implementation.
