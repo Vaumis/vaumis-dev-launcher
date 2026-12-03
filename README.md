@@ -2,10 +2,33 @@
 
 **Unified AI development launcher for Windows**
 
-Independent open-source connectivity diagnostics and launcher for official Codex and Claude Code clients. Development preview; source import pending. No stable or signed release.
+Independent MIT-licensed connectivity diagnostics and launcher for the installed official Codex and Claude Code clients. Not affiliated with OpenAI or Anthropic.
+
+> **Development preview, not a stable release.** This branch now builds a Windows executable in CI. The smaller integration dashboard is a new implementation, not a complete import of the previous offline prototype. No signing, installer or full real-provider validation yet.
+
+## Preview capabilities
+
+- Windows Forms dashboard, dark/light themes, project selection and activity view.
+- Explicit Windows system proxy, manually configured HTTP proxy, or user-selected direct/OS-managed route. No automatic alternate route, no automatic changes to global proxy settings.
+- Bounded HTTPS probes, official local auth status checks, and Codex Doctor HTTP/WebSocket checks.
+- Stale-verification invalidation on network/power/input changes and a short-lived launch gate.
+- Absolute CLI path selection and explicit launch of the installed Codex CLI or Claude Code CLI.
+- Cancellation and bounded diagnostic output; no unattended inference or persistent raw diagnostic logs.
+
+An HTTP response or local auth status is not proof of subscription, VPN use or model readiness. Existing interactive sessions are not managed or terminated. Use authorized networks and supported service regions. No access-control evasion, identity masking, TLS bypass, or account-ban prevention.
+
+## Build and tests
+
+The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/e30ff1fa5636fd9e767ddd462b0913ba243a48e4) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47117979572).
+
+Download the development artifact from that run if you need to inspect it (GitHub login may be required; artifacts expire). This is not a signed release. Do not disable Windows security tools to run it. To compile locally, review the source and run `scripts/build.ps1` from an authorized PowerShell environment with the Microsoft .NET Framework compiler installed. Build output is in `dist/`.
+
+## Release status
+
+Codex Desktop/MSIX activation with verified network behavior, authenticated live requests, Claude model readiness, real GUI/DPI validation, restart/reconnect scenarios, security review, complete diagnostic process containment, and signing remain release gates. SOCKS-only and divergent per-host PAC rules are not supported by this integration preview. See [integration notes](docs/INTEGRATION-PREVIEW.md).
 
 [Architecture](docs/ARCHITECTURE.md) · [Release gates](docs/RELEASE-GATE.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Upstream](docs/UPSTREAM.md)
 
-Windows 10/11 first. No VPN implementation, access-control bypass, anti-detection or account-ban prevention. Use authorized networks and supported service regions. Preserve user data and official authentication. Other AI tools are planned, not supported yet.
+## License
 
-MIT license. Not affiliated with OpenAI or Anthropic.
+MIT for this repository's original code. Official clients retain their own licenses.
