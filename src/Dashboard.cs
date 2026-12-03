@@ -31,7 +31,7 @@ namespace VaumisDevLauncher
         private bool activityRunning,activityIsCli;
         private long activityLastHeartbeat;
         private readonly WorkspaceButton reportIssue=new WorkspaceButton{Text="Diagnostic details"};
-        private readonly WorkspaceButton desktopHome=new WorkspaceButton{Text="Open Codex Desktop",Glyph="Launch"},desktopCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},codexOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"},claudeCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},claudeOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"};
+        private readonly WorkspaceButton desktopHome=new WorkspaceButton{Text="Open selected client",Glyph="Launch"},desktopCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},codexOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"},claudeCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},claudeOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"};
         private string desktopRegistration,desktopTone="neutral";
         private string desktopEvidence="Desktop found; connection not verified.";
         private bool desktopRepairSuggested;
@@ -231,7 +231,7 @@ namespace VaumisDevLauncher
             desktopDetailsCheck.Click+=delegate{CheckDesktop();};desktopDetailsOpen.Click+=delegate{if(desktopOverride!=null)desktopOverride();else OpenDesktop(true);};
             desktopRepair.Visible=false;desktopRepair.Click+=delegate{OpenDesktopRepair();};
             desktopHelp.Click+=delegate{try{Process.Start(new ProcessStartInfo("https://help.openai.com/en/articles/9247338-network-recommendations-for-chatgpt-errors-on-web-and-apps"){UseShellExecute=true});}catch(Exception){Write("[desktop] Could not open official network troubleshooting.");}};
-            desktopDiagnosticActions=Actions(desktopDetailsCheck,desktopDetailsOpen,desktopRepair);AddWide(live,desktopDiagnosticActions);AddWide(live,desktopHelp);
+            desktopDiagnosticActions=Actions(desktopDetailsCheck,desktopDetailsOpen,desktopRepair,desktopHelp);AddWide(live,desktopDiagnosticActions);
             installClaudeDetails.Visible=false;installClaudeDetails.Click+=delegate{InstallMissingClaude();};
             AddWide(live,Actions(scan,launch,repairDetails,installClaudeDetails,cancelDetails));AddWide(routes,live);
             var details=Card();AddTitle(details,"Diagnostic details");
@@ -669,6 +669,7 @@ namespace VaumisDevLauncher
             repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=desktopDetailsOpen.Enabled=DesktopCanOpen();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopAvailable();
             if(desktopDiagnosticActions!=null)desktopDiagnosticActions.Visible=codexSelected;
+            desktopHome.AccessibleName=L("Open Codex Desktop");
             desktopHelp.Visible=codexSelected;desktopHelp.Enabled=!closing;
             desktopDetailsCheck.Visible=desktopDetailsOpen.Visible=codexSelected;
             desktopRepair.Visible=codexSelected&&idle&&desktopRepairSuggested;desktopRepair.Enabled=idle;
@@ -1877,7 +1878,7 @@ namespace VaumisDevLauncher
                 d.Size=new Size(1100,740);d.PerformLayout();Application.DoEvents();
                 if(d.smallWindowIcon==null||d.largeWindowIcon==null||SendMessage(d.Handle,0x007F,IntPtr.Zero,IntPtr.Zero)!=d.smallWindowIcon.Handle||SendMessage(d.Handle,0x007F,new IntPtr(1),IntPtr.Zero)!=d.largeWindowIcon.Handle)return false;
                 if(!d.ShowIcon||d.Icon==null||!d.daily.Visible||d.scan.Visible||!d.daily.Enabled||!d.mode.Visible||!d.folder.Visible||d.tool.Visible)return false;
-                if(!d.chooseCodex.Visible||!d.chooseClaude.Visible||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient||!d.desktopHome.Visible||!d.desktopHome.Enabled)return false;
+                if(!d.chooseCodex.Visible||!d.chooseClaude.Visible||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient||!d.desktopHome.Visible||!d.desktopHome.Enabled||!d.desktopHelp.AutoSize||d.desktopHome.AccessibleName!="Open Codex Desktop")return false;
                 var toolGrid=d.desktopCheck.Parent as TableLayoutPanel;
                 if(toolGrid==null||toolGrid.RowCount!=4||toolGrid.ColumnCount!=3||d.claudeCheck.Visible)return false;
                 foreach(string lang in new[]{"fa","en"})
