@@ -172,9 +172,13 @@ namespace VaumisDevLauncher
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=6;progress.MinimumSize=new Size(0,6);progress.Dock=DockStyle.Top;progress.AccessibleName="Connection check progress";AddWide(home,progress);
             ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";
             daily.Text="Check environment";((WorkspaceButton)daily).Glyph="Check";daily.Tag="secondary";
-            var actionsCard=Card();AddRow(actionsCard,0,"Codex Desktop",Actions(desktopCheck,desktopHome));
-            AddRow(actionsCard,1,"Codex CLI",Actions(daily,codexOpen));
-            AddRow(actionsCard,2,"Claude Code",Actions(claudeCheck,claudeOpen));
+            var actionsCard=new WorkspaceCard{ColumnCount=3,RowCount=3,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,Padding=new Padding(12,8,12,8),Margin=new Padding(0,0,0,8),Tag="card"};
+            actionsCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,30));
+            actionsCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,35));
+            actionsCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,35));
+            AddToolRow(actionsCard,0,"Codex Desktop",desktopCheck,desktopHome);
+            AddToolRow(actionsCard,1,"Codex CLI",daily,codexOpen);
+            AddToolRow(actionsCard,2,"Claude Code",claudeCheck,claudeOpen);
             AddWide(home,actionsCard);
             desktopCheck.Click+=delegate{CheckDesktop();};
             claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan();};
@@ -832,6 +836,18 @@ namespace VaumisDevLauncher
             try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); LauncherPreferences.Forget(AppearancePreferences.DefaultPath()); LauncherPreferences.Forget(RepairConsentPath());LauncherPreferences.Forget(RepairConsentPath("claude"));autoRepair.Checked=false;autoRepairClaude.Checked=false; Write("Saved preferences deleted; current form remains unchanged."); MessageBox.Show(this,L("Preferences deleted."),L("Settings")); }
             catch (Exception) { MessageBox.Show(this,L("Could not delete preferences."),L("Settings")); }
         }
+        private static void AddToolRow(TableLayoutPanel grid,int row,string name,Button check,Button open)
+        {
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var caption=new Label{Text=name,AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(4,4,4,4)};
+            grid.Controls.Add(caption,0,row);
+            foreach(var button in new[]{check,open})
+            {
+                button.AutoSize=false;button.Height=38;button.MinimumSize=new Size(0,38);button.Dock=DockStyle.Fill;
+                button.Padding=new Padding(4,2,4,2);button.Margin=new Padding(3,3,3,3);
+            }
+            grid.Controls.Add(check,1,row);grid.Controls.Add(open,2,row);
+        }
         private static Label AddRow(TableLayoutPanel grid, int row, string label, Control control)
         {
             if(grid.RowCount<=row){grid.RowCount=row+1;grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));}
@@ -1480,6 +1496,20 @@ namespace VaumisDevLauncher
                 if(d.smallWindowIcon==null||d.largeWindowIcon==null||SendMessage(d.Handle,0x007F,IntPtr.Zero,IntPtr.Zero)!=d.smallWindowIcon.Handle||SendMessage(d.Handle,0x007F,new IntPtr(1),IntPtr.Zero)!=d.largeWindowIcon.Handle)return false;
                 if(!d.ShowIcon||d.Icon==null||!d.daily.Visible||d.scan.Visible||!d.daily.Enabled||!d.mode.Visible||!d.folder.Visible||d.tool.Visible)return false;
                 if(!d.chooseCodex.Visible||!d.chooseClaude.Visible||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient||!d.desktopHome.Visible||!d.desktopHome.Enabled)return false;
+                var toolGrid=d.desktopCheck.Parent as TableLayoutPanel;
+                if(toolGrid==null||toolGrid.RowCount!=3||toolGrid.ColumnCount!=3)return false;
+                foreach(string lang in new[]{"fa","en"})
+                {
+                    d.SetLanguage(lang);Application.DoEvents();
+                    foreach(int row in new[]{0,1,2})
+                    {
+                        Control caption=toolGrid.GetControlFromPosition(0,row),checkButton=toolGrid.GetControlFromPosition(1,row),openButton=toolGrid.GetControlFromPosition(2,row);
+                        if(caption==null||checkButton==null||openButton==null||checkButton.Top!=openButton.Top||
+                            Math.Abs((caption.Top+caption.Height/2)-(checkButton.Top+checkButton.Height/2))>4||
+                            checkButton.Bounds.IntersectsWith(openButton.Bounds)||checkButton.Width<90||openButton.Width<90)return false;
+                    }
+                }
+
                 d.desktopHome.PerformClick();if(graphical!=1||checkAndLaunch!=0||open!=0)return false;
                 d.chooseClaude.PerformClick();if(d.tool.Text!="Claude Code"||d.chooseCodex.SelectedClient||!d.chooseClaude.SelectedClient||!d.desktopHome.Visible)return false;
                 d.chooseCodex.PerformClick();if(d.tool.Text!="Codex CLI"||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
