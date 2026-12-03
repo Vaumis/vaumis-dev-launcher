@@ -120,40 +120,152 @@ namespace VaumisDevLauncher
             if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-5,-5),fg,bg);
         }
     }
-    // Center a constrained, scrollable content column rather than stretching forms
-    // across the monitor. Reserve the scrollbar gutter to avoid width oscillation.
+    // Managed scroll rail: no private Windows theme APIs or changes to OS preferences.
+    internal sealed class WorkspaceScrollRail : Control
+    {
+        internal bool Dark=true;
+        private int value,maximum,pageSize=1,dragOrigin,dragValue;
+        private bool dragging;
+        internal event Action<int> ScrollRequested;
+        internal WorkspaceScrollRail()
+        {
+            SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
+            AccessibleRole=AccessibleRole.ScrollBar;AccessibleName="Page scroll";TabStop=true;
+        }
+        internal void Configure(int offset,int range,int page)
+        {
+            maximum=Math.Max(0,range);value=Math.Max(0,Math.Min(maximum,offset));pageSize=Math.Max(1,page);
+            Enabled=maximum>0;Invalidate();
+        }
+        private Rectangle Thumb()
+        {
+            int track=Math.Max(1,Height-8),length=Math.Min(track,Math.Max(28,(int)Math.Round(track*pageSize/(double)(pageSize+(long)maximum))));
+            int y=4+(maximum==0?0:(int)Math.Round((track-length)*value/(double)maximum));
+            return new Rectangle(Math.Min(3,Math.Max(0,Width-1)),y,Math.Max(1,Width-6),length);
+        }
+        private void Request(int offset)
+        {
+            offset=Math.Max(0,Math.Min(maximum,offset));
+            if(ScrollRequested!=null)ScrollRequested(offset);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Color track=SystemInformation.HighContrast?SystemColors.Control:Dark?Color.FromArgb(29,32,36):Color.FromArgb(230,225,217);
+            Color thumb=SystemInformation.HighContrast?SystemColors.Highlight:Dark?Color.FromArgb(83,92,101):Color.FromArgb(156,152,145);
+            e.Graphics.Clear(track);
+            if(maximum>0)using(var brush=new SolidBrush(thumb))e.Graphics.FillRectangle(brush,Thumb());
+            if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,ClientRectangle);
+        }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);if(e.Button!=MouseButtons.Left||maximum<=0)return;Focus();
+            Rectangle thumb=Thumb();
+            if(thumb.Contains(e.Location)){dragging=true;dragOrigin=e.Y;dragValue=value;Capture=true;}
+            else Request(value+(e.Y<thumb.Top?-pageSize:pageSize));
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);if(!dragging)return;
+            int span=Math.Max(1,Height-8-Thumb().Height);
+            Request((int)Math.Max(0,Math.Min(maximum,dragValue+(e.Y-dragOrigin)*(double)maximum/span)));
+        }
+        protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);dragging=false;Capture=false;}
+        protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture)dragging=false;}
+        protected override bool IsInputKey(Keys keyData)
+        {
+            switch(keyData&Keys.KeyCode){case Keys.Up:case Keys.Down:case Keys.PageUp:case Keys.PageDown:case Keys.Home:case Keys.End:return true;default:return base.IsInputKey(keyData);}
+        }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            switch(e.KeyCode){case Keys.Up:Request(value-36);break;case Keys.Down:Request(value+36);break;case Keys.PageUp:Request(value-pageSize);break;case Keys.PageDown:Request(value+pageSize);break;case Keys.Home:Request(0);break;case Keys.End:Request(maximum);break;default:return;}
+            e.Handled=true;e.SuppressKeyPress=true;
+        }
+    }
+    // A clipped, centered content viewport with a stable gutter in both directions.
     internal sealed class WorkspacePage : Panel
     {
         private TableLayoutPanel content;
+        private readonly Panel viewport;
+        private readonly WorkspaceScrollRail rail;
         private bool arranging;
-        internal WorkspacePage(){AutoScroll=true;DoubleBuffered=true;}
+        private int offset,range;
+        internal WorkspacePage()
+        {
+            AutoScroll=false;DoubleBuffered=true;
+            viewport=new Panel{AutoScroll=false,TabStop=false,Margin=new Padding(0)};
+            rail=new WorkspaceScrollRail{Visible=false};
+            Controls.Add(viewport);Controls.Add(rail);
+            rail.ScrollRequested+=SetOffset;
+            viewport.MouseWheel+=Wheel;
+            rail.MouseWheel+=Wheel;
+        }
         internal void Attach(TableLayoutPanel grid)
         {
             content=grid;grid.Dock=DockStyle.None;grid.Anchor=AnchorStyles.Top|AnchorStyles.Left;
-            Controls.Add(grid);PerformLayout();
+            viewport.Controls.Add(grid);grid.SizeChanged+=delegate{if(!arranging)PerformLayout();};
+            grid.MouseWheel+=Wheel;WatchFocus(grid);PerformLayout();
         }
+        private void WatchFocus(Control control)
+        {
+            control.Enter+=delegate{Reveal(control);};
+            control.ControlAdded+=delegate(object sender,ControlEventArgs e){WatchFocus(e.Control);};
+            foreach(Control child in control.Controls)WatchFocus(child);
+        }
+        private void Reveal(Control control)
+        {
+            if(arranging||range==0||!viewport.IsHandleCreated||!control.IsHandleCreated||control==content||!control.Focused)return;
+            Rectangle bounds=viewport.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
+            if(bounds.Top<0)SetOffset(offset+bounds.Top);
+            else if(bounds.Bottom>viewport.Height)SetOffset(offset+bounds.Bottom-viewport.Height);
+        }
+        private void Wheel(object sender,MouseEventArgs e)
+        {
+            if(range==0)return;
+            var handled=e as HandledMouseEventArgs;if(handled!=null&&handled.Handled)return;
+            int lines=SystemInformation.MouseWheelScrollLines;
+            int amount=lines<0?viewport.Height:Math.Max(0,lines)*24;
+            if(amount==0)return;
+            SetOffset(offset-(int)Math.Round(e.Delta/120.0*amount));
+            if(handled!=null)handled.Handled=true;
+        }
+        protected override void OnMouseWheel(MouseEventArgs e){Wheel(this,e);base.OnMouseWheel(e);}
+        protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(Visible)PerformLayout();}
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            if(arranging||content==null||IsDisposed)return;
+            if(arranging||content==null||viewport==null||rail==null||IsDisposed)return;
             arranging=true;
             try
             {
                 float scale=1f;
                 if(IsHandleCreated)using(Graphics g=CreateGraphics())scale=g.DpiX/96f;
                 int cap=(int)Math.Round(820*scale);
-                int gutter=VerticalScroll.Visible?0:SystemInformation.VerticalScrollBarWidth;
-                int available=Math.Max(1,ClientSize.Width-Padding.Horizontal-gutter);
+                int gutter=Math.Max(12,SystemInformation.VerticalScrollBarWidth);
+                bool rtl=RightToLeft==RightToLeft.Yes;
+                viewport.Bounds=new Rectangle(rtl?gutter:0,0,Math.Max(0,ClientSize.Width-gutter),ClientSize.Height);
+                rail.Bounds=new Rectangle(rtl?0:Math.Max(0,ClientSize.Width-gutter),0,gutter,ClientSize.Height);
+                int available=Math.Max(1,viewport.Width-Padding.Horizontal);
                 int width=Math.Min(cap,available);
                 if(content.MaximumSize.Width!=width)content.MaximumSize=new Size(width,0);
                 if(content.MinimumSize.Width!=width)content.MinimumSize=new Size(width,0);
                 if(content.Width!=width)content.Width=width;
-                int x=Padding.Left+Math.Max(0,(available-width)/2)+AutoScrollPosition.X;
-                int y=Padding.Top+AutoScrollPosition.Y;
-                if(content.Left!=x||content.Top!=y)content.Location=new Point(x,y);
+                int x=Padding.Left+Math.Max(0,(available-width)/2);
+                range=Math.Max(0,content.Height+Padding.Vertical-viewport.Height);
+                offset=Math.Max(0,Math.Min(range,offset));
+                content.Location=new Point(x,Padding.Top-offset);
+                rail.Visible=range>0;rail.Configure(offset,range,viewport.Height);
             }
             finally{arranging=false;}
         }
+        internal void SetOffset(int requested)
+        {
+            offset=Math.Max(0,Math.Min(range,requested));
+            if(content!=null)content.Top=Padding.Top-offset;
+            rail.Configure(offset,range,viewport.Height);
+        }
+        internal int ScrollOffset{get{return offset;}}
+        internal int ScrollRange{get{return range;}}
         internal int ContentWidth{get{return content==null?0:content.Width;}}
     }
     internal sealed class WorkspaceCard : TableLayoutPanel
