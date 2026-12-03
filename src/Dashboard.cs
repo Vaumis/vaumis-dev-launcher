@@ -189,9 +189,12 @@ namespace VaumisDevLauncher
             AddWide(home,choices);
             ConfigureLabel(selectedClient,"Installation not checked.");selectedClient.Tag="muted";
             var routeCard=Card();
-            var project=new TableLayoutPanel{ColumnCount=2,RowCount=1,AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0)};
+            var project=new TableLayoutPanel{ColumnCount=2,RowCount=1,AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0),Tag="card"};
             project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            folder.Dock=DockStyle.Fill;project.Controls.Add(folder,0,0);project.Controls.Add(browse,1,0);
+            var pathField=new WorkspacePathField(folder){Dock=DockStyle.Fill,Margin=new Padding(0,0,6,0),Tag="card"};
+            browse.AutoSize=false;browse.Height=36;browse.Width=126;browse.Dock=DockStyle.Fill;browse.Margin=new Padding(0);
+            project.Controls.Add(pathField,0,0);project.Controls.Add(browse,1,0);
+            var routeCombo=(WorkspaceCombo)mode;routeCombo.StyledRoute=true;routeCombo.DisplayText=delegate{return L(mode.Text);};routeCombo.ItemHeight=28;routeCombo.MinimumSize=new Size(0,36);
             AddRow(routeCard,routeCard.RowCount,"Project",project);
             AddRow(routeCard,routeCard.RowCount,"Route",mode);
             proxyLabel=AddRow(routeCard,routeCard.RowCount,"HTTP proxy",proxy);
@@ -406,7 +409,7 @@ namespace VaumisDevLauncher
                 foreach(var nav in navigation.Values){nav.RightToLeft=rtl?RightToLeft.Yes:RightToLeft.No;nav.TextAlign=rtl?ContentAlignment.MiddleRight:ContentAlignment.MiddleLeft;}
                 foreach(var control in new Control[]{folder,proxy,log,tool,mode,theme,language})control.RightToLeft=RightToLeft.No;
                 chooseCodex.RightToLeft=chooseClaude.RightToLeft=rtl?RightToLeft.Yes:RightToLeft.No;
-                tool.Invalidate();mode.Invalidate();theme.Invalidate();
+                ((WorkspaceCombo)mode).DisplayRtl=rtl;tool.Invalidate();mode.Invalidate();theme.Invalidate();
             }
             finally
             {
@@ -1115,7 +1118,8 @@ namespace VaumisDevLauncher
             if (SystemInformation.HighContrast) { bg = SystemColors.Window; surface = SystemColors.Control; fg = SystemColors.WindowText; }
             control.BackColor = control is TextBoxBase || control is ComboBox || control is Button || Object.Equals(control.Tag, "sidebar") || Object.Equals(control.Tag,"card") ? surface : bg;
             control.ForeColor = fg;
-            if(control is TextBoxBase)((TextBoxBase)control).BorderStyle=SystemInformation.HighContrast?BorderStyle.Fixed3D:BorderStyle.FixedSingle;
+            if(control is TextBoxBase)((TextBoxBase)control).BorderStyle=control.Parent is WorkspacePathField?BorderStyle.None:SystemInformation.HighContrast?BorderStyle.Fixed3D:BorderStyle.FixedSingle;
+            if(control is WorkspacePathField)((WorkspacePathField)control).Dark=dark;
             if(control is WorkspaceScrollRail){((WorkspaceScrollRail)control).Dark=dark;control.Invalidate();}
             if(control is WorkspaceProgress){control.BackColor=SystemInformation.HighContrast?SystemColors.ControlDark:dark?Color.FromArgb(62,67,74):Color.FromArgb(205,199,189);control.ForeColor=dark?Color.FromArgb(44,151,157):Color.FromArgb(17,109,117);control.Invalidate();}
             if(control is FlowLayoutPanel&&control.Parent!=null&&Object.Equals(control.Parent.Tag,"card"))control.BackColor=surface;
@@ -1180,8 +1184,8 @@ namespace VaumisDevLauncher
             Color fg=selected?SystemColors.HighlightText:combo.ForeColor;
             using(var brush=new SolidBrush(bg)) e.Graphics.FillRectangle(brush,e.Bounds);
             if(e.Index>=0)
-                TextRenderer.DrawText(e.Graphics,(combo==language?combo.GetItemText(combo.Items[e.Index]):L(combo.GetItemText(combo.Items[e.Index]))),e.Font,e.Bounds,fg,
-                    TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(e.Graphics,(combo==language?combo.GetItemText(combo.Items[e.Index]):L(combo.GetItemText(combo.Items[e.Index]))),e.Font,Rectangle.Inflate(e.Bounds,-7,0),fg,
+                    (combo==mode&&UiLanguage.IsRtl(uiLanguage)?TextFormatFlags.Right|TextFormatFlags.RightToLeft:TextFormatFlags.Left)|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
             e.DrawFocusRectangle();
         }
         private void NetworkChanged(object s, EventArgs e) { SignalChange(); }
