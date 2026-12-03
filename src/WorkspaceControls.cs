@@ -9,7 +9,8 @@ namespace VaumisDevLauncher
     internal sealed class WorkspaceButton : Button
     {
         internal bool Dark=true;
-        internal string Glyph="";
+        internal string Glyph="",Provider="";
+        internal bool SelectedClient;
         private bool hover,pressed;
         private static GraphicsPath Rounded(Rectangle r,int radius)
         {
@@ -33,6 +34,8 @@ namespace VaumisDevLauncher
                     else if(Glyph=="Clients"){g.DrawRectangle(p,2,4,16,12);g.DrawLines(p,new[]{new Point(5,8),new Point(8,10),new Point(5,12)});g.DrawLine(p,10,12,15,12);}
                     else if(Glyph=="Settings"){g.DrawEllipse(p,4,4,12,12);g.DrawEllipse(p,8,8,4,4);for(int i=0;i<8;i++){double t=i*Math.PI/4;g.DrawLine(p,(float)(10+6*Math.Cos(t)),(float)(10+6*Math.Sin(t)),(float)(10+9*Math.Cos(t)),(float)(10+9*Math.Sin(t)));}}
                     else if(Glyph=="Launch"){g.DrawLines(p,new[]{new Point(5,3),new Point(16,10),new Point(5,17),new Point(5,3)});}
+                    else if(Glyph=="Theme"){g.DrawEllipse(p,6,6,8,8);for(int i=0;i<8;i++){double t=i*Math.PI/4;g.DrawLine(p,(float)(10+6*Math.Cos(t)),(float)(10+6*Math.Sin(t)),(float)(10+9*Math.Cos(t)),(float)(10+9*Math.Sin(t)));}}
+                    else if(Glyph=="Claude"){g.DrawLine(p,3,10,17,10);g.DrawLine(p,10,3,10,17);g.DrawLine(p,5,5,15,15);g.DrawLine(p,15,5,5,15);}
                     else if(Glyph=="Check"){g.DrawLines(p,new[]{new Point(3,10),new Point(8,15),new Point(17,5)});}
                 }
             }
@@ -52,12 +55,13 @@ namespace VaumisDevLauncher
         }
         protected override void OnPaint(PaintEventArgs e)
         {
-            if(SystemInformation.HighContrast){base.OnPaint(e);return;}
+            if(SystemInformation.HighContrast&&String.IsNullOrEmpty(Provider)){base.OnPaint(e);return;}
             Color bg=Enabled?BackColor:Dark?Color.FromArgb(43,46,50):Color.FromArgb(225,221,213);
             if(Enabled&&(hover||pressed))bg=pressed?ControlPaint.Dark(bg,0.15f):Dark?ControlPaint.Light(bg,0.12f):ControlPaint.Dark(bg,0.06f);
             Color fg=Enabled?ForeColor:Dark?Color.FromArgb(157,166,176):Color.FromArgb(108,112,116);
             Color border=Enabled?FlatAppearance.BorderColor:Dark?Color.FromArgb(65,70,76):Color.FromArgb(194,190,182);
             if(Width<4||Height<4)return;
+            if(!String.IsNullOrEmpty(Provider)){PaintClient(e,bg,fg,border);return;}
             e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
             using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),7))
@@ -81,6 +85,33 @@ namespace VaumisDevLauncher
             if(RightToLeft==RightToLeft.Yes)flags|=TextFormatFlags.RightToLeft;
             TextRenderer.DrawText(e.Graphics,Text,Font,text,fg,flags);
             if(Focused&&ShowFocusCues&&Width>8&&Height>8)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-4,-4),fg,bg);
+        }
+        private void PaintClient(PaintEventArgs e,Color bg,Color fg,Color border)
+        {
+            bool hc=SystemInformation.HighContrast;
+            bool rtl=RightToLeft==RightToLeft.Yes;
+            float scale=e.Graphics.DpiX/96f;
+            int unit=Math.Max(1,(int)Math.Round(scale));
+            int inset=(int)Math.Round(14*scale),icon=(int)Math.Round(22*scale);
+            Color accent=hc?SystemColors.Highlight:Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117);
+            if(SelectedClient&&Enabled){bg=hc?SystemColors.Highlight:Dark?Color.FromArgb(37,54,57):Color.FromArgb(222,239,235);border=accent;}
+            if(hc){fg=SelectedClient&&Enabled?SystemColors.HighlightText:SystemColors.ControlText;bg=SelectedClient&&Enabled?SystemColors.Highlight:SystemColors.Control;}
+            e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+            using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),(int)Math.Round(10*scale)))
+            {
+                using(var brush=new SolidBrush(bg))e.Graphics.FillPath(brush,path);
+                using(var pen=new Pen(border,SelectedClient?2f:1f))e.Graphics.DrawPath(pen,path);
+            }
+            Color glyph=hc?fg:Glyph=="Claude"?(Dark?Color.FromArgb(226,168,139):Color.FromArgb(153,81,49)):accent;
+            DrawGlyph(e.Graphics,new Rectangle(rtl?Width-inset-icon:inset,inset,icon,icon),glyph);
+            int marker=(int)Math.Round(14*scale),x=rtl?inset:Width-inset-marker,y=inset+3*unit;
+            using(var p=new Pen(hc?fg:SelectedClient?accent:border,1.5f))e.Graphics.DrawEllipse(p,x,y,marker,marker);
+            if(SelectedClient)using(var b=new SolidBrush(hc?fg:accent))e.Graphics.FillEllipse(b,x+3*unit,y+3*unit,Math.Max(1,marker-6*unit),Math.Max(1,marker-6*unit));
+            var flags=TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|(rtl?TextFormatFlags.Right:TextFormatFlags.Left);
+            int titleY=inset+icon+7*unit,titleH=Font.Height+4*unit;
+            TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle(inset,titleY,Math.Max(1,Width-2*inset),titleH),fg,flags);
+            using(var secondary=new Font("Segoe UI",9F))TextRenderer.DrawText(e.Graphics,Provider,secondary,new Rectangle(inset,titleY+titleH,Math.Max(1,Width-2*inset),secondary.Height+3*unit),hc?fg:Dark?Color.FromArgb(168,180,185):Color.FromArgb(86,99,104),flags);
+            if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-5,-5),fg,bg);
         }
     }
     internal sealed class WorkspaceCard : TableLayoutPanel
