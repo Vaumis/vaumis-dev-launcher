@@ -114,6 +114,42 @@ namespace VaumisDevLauncher
             if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-5,-5),fg,bg);
         }
     }
+    // Center a constrained, scrollable content column rather than stretching forms
+    // across the monitor. Reserve the scrollbar gutter to avoid width oscillation.
+    internal sealed class WorkspacePage : Panel
+    {
+        private TableLayoutPanel content;
+        private bool arranging;
+        internal WorkspacePage(){AutoScroll=true;DoubleBuffered=true;}
+        internal void Attach(TableLayoutPanel grid)
+        {
+            content=grid;grid.Dock=DockStyle.None;grid.Anchor=AnchorStyles.Top|AnchorStyles.Left;
+            Controls.Add(grid);PerformLayout();
+        }
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            if(arranging||content==null||IsDisposed)return;
+            arranging=true;
+            try
+            {
+                float scale=Font.SizeInPoints/10f;
+                if(IsHandleCreated)using(Graphics g=CreateGraphics())scale=g.DpiX/96f;
+                int cap=(int)Math.Round(820*scale);
+                int gutter=VerticalScroll.Visible?0:SystemInformation.VerticalScrollBarWidth;
+                int available=Math.Max(1,ClientSize.Width-Padding.Horizontal-gutter);
+                int width=Math.Min(cap,available);
+                if(content.MaximumSize.Width!=width)content.MaximumSize=new Size(width,0);
+                if(content.MinimumSize.Width!=width)content.MinimumSize=new Size(width,0);
+                if(content.Width!=width)content.Width=width;
+                int x=Padding.Left+Math.Max(0,(available-width)/2)+AutoScrollPosition.X;
+                int y=Padding.Top+AutoScrollPosition.Y;
+                if(content.Left!=x||content.Top!=y)content.Location=new Point(x,y);
+            }
+            finally{arranging=false;}
+        }
+        internal int ContentWidth{get{return content==null?0:content.Width;}}
+    }
     internal sealed class WorkspaceCard : TableLayoutPanel
     {
         internal bool Dark=true;
