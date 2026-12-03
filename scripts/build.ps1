@@ -18,7 +18,7 @@ $tests = @(
     @($core[2],$core[3],$core[7],$core[8],$core[15],(Resolve-Path 'tests\ReleaseUpdateTests.cs').Path),
     @($core[2],$core[3],$core[7],$core[8],$core[9],$core[15],(Resolve-Path 'tests\UpdateActivationTests.cs').Path),
     @($core[10],(Resolve-Path 'tests\PackageIdentityTests.cs').Path),
-    @($core[1],$core[3],$core[5],$core[10],$core[11],(Resolve-Path 'tests\DeviceReadinessTests.cs').Path),
+    @($core[1],$core[3],$core[4],$core[5],$core[10],$core[11],(Resolve-Path 'tests\DeviceReadinessTests.cs').Path),
     @($core[2],$core[3],$core[7],$core[8],$core[12],$core[15],(Resolve-Path 'tests\UpdateStatusTests.cs').Path),
     @($core[13],(Resolve-Path 'tests\UiLanguageTests.cs').Path),
     @($core[2],$core[3],$core[7],$core[8],$core[9],$core[10],$core[14],$core[15],(Resolve-Path 'tests\PreviewInstallTests.cs').Path),
