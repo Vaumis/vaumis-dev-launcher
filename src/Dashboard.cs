@@ -39,7 +39,8 @@ namespace VaumisDevLauncher
         private WorkspaceCard openAiActions,anthropicActions;
         private readonly Label desktopStateText=new Label(),codexStateText=new Label(),claudeStateText=new Label();
         private readonly WorkspaceButton missingClientSetup=new WorkspaceButton{Text="Official setup"},repairNow=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"},installClaude=new WorkspaceButton{Text="Install Claude Code",Glyph="Launch"},installClaudeDetails=new WorkspaceButton{Text="Install Claude Code"};
-        private bool desktopChecking;
+        private bool desktopChecking,installingClaude;
+        private readonly WorkspaceButton cancelGlobal=new WorkspaceButton{Text="Cancel",Size=new Size(148,42),Visible=false};
         private readonly Label desktopHint=new Label();
         private readonly bool offlineMode;
         private bool inventoryRunning,inventoryKnown,inventoryCodex,inventoryClaude,launchPending;
@@ -147,6 +148,7 @@ namespace VaumisDevLauncher
             }
             updateAlert.Text="Update available";updateAlert.Size=new Size(148,42);updateAlert.Tag="primary";updateAlert.Visible=false;updateAlert.Enabled=false;
             updateAlert.Click+=delegate{ShowPage("Settings");ShowSettingsSection("Software updates");};nav.Controls.Add(updateAlert);
+            cancelGlobal.Click+=delegate{CancelCurrentCheck();};nav.Controls.Add(cancelGlobal);
             nav.Controls.Add(new Label{Text=ReleaseUpdate.Current.ToString(3)+"  /  Preview",AutoSize=true,Tag="muted",Margin=new Padding(5,24,0,0)});
             shell.Controls.Add(nav,0,0);pageHost.Dock=DockStyle.Fill;shell.Controls.Add(pageHost,1,0);
             tool.DropDownStyle=mode.DropDownStyle=theme.DropDownStyle=ComboBoxStyle.DropDownList;
@@ -168,7 +170,7 @@ namespace VaumisDevLauncher
             choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));choices.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             foreach(var choice in new[]{chooseCodex,chooseClaude}){choice.Dock=DockStyle.Fill;choice.Height=112;choice.MinimumSize=new Size(0,112);choice.Font=new Font("Segoe UI Semibold",13F);choice.Margin=new Padding(3);choice.AccessibleName=choice.Text+" — "+choice.Provider;}
             choices.Controls.Add(chooseCodex,0,0);choices.Controls.Add(chooseClaude,1,0);
-            chooseCodex.Click+=delegate{if(active==null&&!updating)tool.SelectedIndex=0;};chooseClaude.Click+=delegate{if(active==null&&!updating)tool.SelectedIndex=1;};
+            chooseCodex.Click+=delegate{if((active==null||installingClaude)&&!updating&&!launchPending)tool.SelectedIndex=0;};chooseClaude.Click+=delegate{if((active==null||installingClaude)&&!updating&&!launchPending)tool.SelectedIndex=1;};
             AddWide(home,choices);
             ConfigureLabel(selectedClient,"Installation not checked.");selectedClient.Tag="muted";
             var routeCard=Card();
@@ -504,12 +506,18 @@ namespace VaumisDevLauncher
                 default:return "Installer failed; inspect Windows App Installer local logs. No alternate source attempted.";
             }
         }
+        private void SetClaudeInstallOutcome(string outcome)
+        {
+            claudeState.Stage="Client discovery failed";claudeState.Status=outcome;claudeState.Progress=0;
+            if(tool.SelectedIndex==1){status.Text=outcome;Stage(0,"Client discovery failed");}
+        }
         private async void InstallMissingClaude()
         {
             if(closing||offlineMode||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System"||(CurrentCheck.Stage!="Client discovery failed"&&!CurrentCheck.RepairEligible))return;
             if(MessageBox.Show(this,L("Install official Claude Code using Windows App Installer and accept its package and source agreements? Existing installations and account data are retained. The Windows network route is unchanged. An access denial stops installation."),L("Install Claude Code"),MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
             if(closing||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System")return;
-            var own=new CancellationTokenSource();active=own;cancel.Enabled=true;bool installed=false;
+            var own=new CancellationTokenSource();active=own;installingClaude=true;cancel.Enabled=true;bool installed=false;
+            string outcome="Official installation failed; no alternate source attempted.";
             BeginActivity("claude",false,"Installing official Claude Code");
             ShowPage("Connection");
             try
@@ -522,21 +530,21 @@ namespace VaumisDevLauncher
                 if(result.TimedOut||!result.OutputComplete||result.ExitCode!=0)
                 {
                     string detail=ClaudeInstallFailure(result);
-                    status.Text=detail;WriteActivity("[claude] "+detail);
-                    Stage(0,"Client discovery failed");return;
+                    outcome=detail;WriteActivity("[claude] "+detail);return;
                 }
                 installed=true;
-                status.Text="Installation completed; checking installed client.";
-                SetActivityStep(status.Text);
+                outcome="Installation completed; checking installed client.";
+                SetActivityStep(outcome);
             }
-            catch(OperationCanceledException){status.Text="Cancelled";}
-            catch(Exception ex){if(!closing){status.Text="Official installation failed; no alternate source attempted.";WriteActivity("Installation unavailable: "+(ex is InvalidOperationException?"Windows App Installer alias unavailable or could not start. Open official setup; check App Installer.":ex.GetType().Name));}}
+            catch(OperationCanceledException){outcome="Claude Code installation cancelled; check installed client before retrying.";}
+            catch(Exception ex){if(!closing){WriteActivity("Installation unavailable: "+(ex is InvalidOperationException?"Windows App Installer alias unavailable or could not start. Open official setup; check App Installer.":ex.GetType().Name));}}
             finally
             {
-                EndActivity(status.Text);active=null;own.Dispose();
+                if(!closing)SetClaudeInstallOutcome(outcome);
+                EndActivity(outcome);installingClaude=false;active=null;own.Dispose();
                 if(!closing){cancel.Enabled=false;RequestInventory();RenderUpdate();}
             }
-            if(installed&&!closing)BeginScan();
+            if(installed&&!closing&&tool.SelectedIndex==1)BeginScan();
         }
         private void OpenSetup(string name)
         {
@@ -607,7 +615,7 @@ namespace VaumisDevLauncher
         private void RenderWorkspaceState()
         {
             bool idle=active==null&&!updating&&!launchPending;
-            chooseCodex.Enabled=chooseClaude.Enabled=idle;
+            chooseCodex.Enabled=chooseClaude.Enabled=idle||installingClaude;
             bool codexSelected=tool.Text=="Codex CLI";
             if(openAiActions!=null)openAiActions.Visible=codexSelected;
             if(anthropicActions!=null)anthropicActions.Visible=!codexSelected;
@@ -632,15 +640,19 @@ namespace VaumisDevLauncher
             chooseCodex.SelectedClient=tool.SelectedIndex==0;chooseClaude.SelectedClient=tool.SelectedIndex==1;
             chooseCodex.AccessibleDescription=L(chooseCodex.SelectedClient?"Selected tool":"Select this tool");chooseClaude.AccessibleDescription=L(chooseClaude.SelectedClient?"Selected tool":"Select this tool");
             chooseCodex.Invalidate();chooseClaude.Invalidate();
-            cancel.Visible=cancelDetails.Visible=!idle;cancelDetails.Enabled=cancel.Enabled;
+            bool canCancel=active!=null&&!active.IsCancellationRequested;
+            cancel.Visible=cancelDetails.Visible=cancelGlobal.Visible=active!=null;
+            cancel.Enabled=cancelDetails.Enabled=cancelGlobal.Enabled=canCancel;
             progress.Visible=!idle&&progress.Value>0;
             bool valid=ValidRouteInput(mode.Text,proxy.Text);
 
             // Claude HTTPS/auth alone does not establish a live provider session.
-            string cliTone=ToneFor(CurrentCheck,codexSelected,!idle&&!desktopChecking,valid);
+            bool codexBusy=!idle&&!desktopChecking&&!installingClaude&&codexSelected;
+            bool claudeBusy=installingClaude||(!idle&&!desktopChecking&&!codexSelected);
+            string cliTone=ToneFor(CurrentCheck,codexSelected,codexSelected?codexBusy:claudeBusy,valid);
             connectionTone=codexSelected?CombinedTone(cliTone,desktopChecking?"busy":desktopTone):cliTone;
-            SetStatusButton((WorkspaceButton)daily,ToneFor(codexState,true,!idle&&!desktopChecking&&codexSelected,valid));
-            SetStatusButton(claudeCheck,ToneFor(claudeState,false,!idle&&!desktopChecking&&!codexSelected,valid));
+            SetStatusButton((WorkspaceButton)daily,ToneFor(codexState,true,codexBusy,valid));
+            SetStatusButton(claudeCheck,ToneFor(claudeState,false,claudeBusy,valid));
             SetStatusButton(desktopCheck,desktopChecking?"busy":desktopTone);
             SetStatusButton(desktopDetailsCheck,desktopChecking?"busy":desktopTone);
             SetStatusButton((WorkspaceButton)scan,cliTone);
@@ -1136,9 +1148,10 @@ namespace VaumisDevLauncher
         }
         private void CancelCurrentCheck()
         {
-            if(active==null)return;
+            if(active==null||active.IsCancellationRequested)return;
             active.Cancel();
-            if(!desktopChecking&&!updating){CurrentCheck.Reset();status.Text="Check cancelled or invalidated. Verify again.";Stage(0,"Cancelled");}
+            if(installingClaude){SetActivityStep("Cancelling Claude Code installation; checking outcome before another attempt.");}
+            else if(!desktopChecking&&!updating){CurrentCheck.Reset();status.Text="Check cancelled or invalidated. Verify again.";Stage(0,"Cancelled");}
             Write("Cancellation requested. Other tool results and existing sessions retained.");
             RenderUpdate();
         }
