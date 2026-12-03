@@ -1260,12 +1260,25 @@ namespace VaumisDevLauncher
     {
         [STAThread] private static int Main(string[] args)
         {
+            bool selfTest=args.Length==1&&args[0]=="--self-test";
+            if(selfTest)Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            if (args.Length == 1 && args[0] == "--self-test")
+            if (selfTest)
             {
-                if (!RouteProfile.IsReachableStatus(401) || RouteProfile.IsReachableStatus(403)) return 1;
-                return Dashboard.OfflineSmokeTest() ? 0 : 2;
+                string report=System.Reflection.Assembly.GetExecutingAssembly().Location+".self-test.log";
+                try
+                {
+                    if (!RouteProfile.IsReachableStatus(401) || RouteProfile.IsReachableStatus(403)) return 1;
+                    bool passed=Dashboard.OfflineSmokeTest();
+                    File.WriteAllText(report,passed?"PASS":"FAIL: offline assertions");
+                    return passed?0:2;
+                }
+                catch(Exception ex)
+                {
+                    try{File.WriteAllText(report,ex.ToString());}catch(IOException){}catch(UnauthorizedAccessException){}
+                    return 3;
+                }
             }
             if(args.Length==2&&args[0]=="--ui-preview")
             {
