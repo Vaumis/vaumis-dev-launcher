@@ -39,9 +39,14 @@ namespace VaumisDevLauncher
             if (result == null || result.TimedOut || !result.OutputComplete || result.ExitCode != 0) return false;
             string text = Regex.Replace(result.Output ?? "", @"\x1b\[[0-?]*[ -/]*[@-~]", "");
             // Intentionally conservative: unknown formats are not a positive result.
-            bool ws = Regex.IsMatch(text, @"(?im)^[^\r\n]*\bwebsocket\s+connected\s+\(HTTP\s+101\b");
-            bool http = Regex.IsMatch(text, @"(?im)^[^\r\n]*\breachability\s+active provider endpoints are reachable over HTTP\b");
-            return ws && http;
+            const string marker=@"(?im)^[ \t]*(?:[✓✔✗✘×!][ \t]+)?";
+            var ws=Regex.Matches(text,marker+@"websocket\b[^\r\n]*");
+            var http=Regex.Matches(text,marker+@"reachability\b[^\r\n]*");
+            if(ws.Count!=1||http.Count!=1)return false;
+            if(!Regex.IsMatch(ws[0].Value,@"(?i)^[ \t]*(?:[✓✔][ \t]+)?websocket[ \t]+connected[ \t]+\(HTTP[ \t]+101\b"))return false;
+            if(!Regex.IsMatch(http[0].Value,@"(?i)^[ \t]*(?:[✓✔][ \t]+)?reachability[ \t]+active provider endpoints are reachable over HTTP[ \t]*$"))return false;
+            // Refuse a conflicting failure summary even if both component lines look positive.
+            return !Regex.IsMatch(text,@"(?im)\b[1-9][0-9]*[ \t]+fail\b");
         }
     }
 }
