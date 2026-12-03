@@ -28,6 +28,15 @@ internal static class DesktopActivationTests
         ProcessStartInfo discovery=DesktopActivation.Discovery();
         Check(System.IO.Path.IsPathRooted(discovery.FileName) && !discovery.UseShellExecute,"fixed PowerShell executable");
         Check(discovery.Arguments.Contains("-NoProfile") && discovery.Arguments.Contains("-NonInteractive"),"noninteractive discovery");
+        using(var cancelled=new System.Threading.CancellationTokenSource())
+        {
+            cancelled.Cancel();bool rejected=false;
+            try{DesktopActivation.RequestAsync(id,cancelled.Token).GetAwaiter().GetResult();}catch(OperationCanceledException){rejected=true;}
+            Check(rejected,"cancelled graphical activation never contacts OS broker");
+        }
+        bool invalidAsync=false;
+        try{DesktopActivation.RequestAsync("Codex.exe",System.Threading.CancellationToken.None);}catch(ArgumentException){invalidAsync=true;}
+        Check(invalidAsync,"async activation rejects unsupported package");
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
