@@ -55,7 +55,8 @@ namespace VaumisDevLauncher
         private string uiLanguage="en";
         private bool translating;
         private readonly Dictionary<Control,string> sourceText=new Dictionary<Control,string>();
-        private readonly CheckBox autoRepair=new CheckBox{Text="Repair existing Codex installation automatically (local npm cache only)",AutoSize=true,Checked=false};
+        private readonly CheckBox autoRepair=new CheckBox{Text="Automatic Codex repair (local cache)",AutoSize=true,Checked=false};
+        private bool restoringRepair;
         private readonly CheckBox autoUpdates=new CheckBox{Text="Automatic release checks",AutoSize=true,Checked=true};
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline,Action<bool> scanOverride=null,Action launchOverride=null)
@@ -206,6 +207,8 @@ namespace VaumisDevLauncher
             if (!offline)
             {
                 RestorePreferences();
+                RestoreRepairConsent();
+                autoRepair.CheckedChanged+=delegate{if(!restoringRepair)SaveRepairConsent();};
                 RefreshClients();
                 Shown+=delegate{if(!automaticChecked){automaticChecked=true;nextAutomaticCheck=DateTime.UtcNow.AddSeconds(3);}};
                 timer.Start();
@@ -491,6 +494,8 @@ namespace VaumisDevLauncher
             string url=PreviewFresh()?previewNotice.EvidencePage:"https://github.com/Vaumis/vaumis-dev-launcher/blob/develop/route-session-guard/docs/BUILD-EVIDENCE.md";
             try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch(Exception){updateFailure="Could not open official release page.";RenderUpdate();}
         }
+        private static DateTime NextUpdateCheck(DateTime now,bool enabled,bool available,bool failed)
+        {return !enabled?DateTime.MaxValue:failed?now.AddMinutes(15):available?now.AddMinutes(25):now.AddHours(12);}
         private async void CheckUpdates()
         {
             if(closing||updateCheck!=null||updating||packageChannel!=PackageChannel.Standalone)return;
@@ -521,10 +526,10 @@ namespace VaumisDevLauncher
                     updates.Result(null,false);
                 }
                 previewCheckedUtc=DateTime.UtcNow;
-                nextAutomaticCheck=autoUpdates.Checked?(previewNotice!=null?DateTime.UtcNow.AddMinutes(25):DateTime.UtcNow.AddHours(12)):DateTime.MaxValue;
+                nextAutomaticCheck=NextUpdateCheck(DateTime.UtcNow,autoUpdates.Checked,previewNotice!=null||updates.State==UpdateState.Available,false);
             }
             catch(OperationCanceledException){if(generation==updateGeneration){updates.Reset();previewSummary="";updateFailure="Cancelled";}}
-            catch(Exception ex){if(generation==updateGeneration){updates.Failure();previewNotice=null;previewCheckedUtc=DateTime.UtcNow;previewSummary="Update check unavailable. Use Check now to try again.";updateFailure=ex is InvalidOperationException||ex is ArgumentException||ex is FormatException?ex.Message:"Update diagnostic: "+ex.GetType().Name;}}
+            catch(Exception ex){if(generation==updateGeneration){updates.Failure();previewNotice=null;previewCheckedUtc=DateTime.UtcNow;previewSummary="Update check unavailable. Use Check now to try again.";nextAutomaticCheck=NextUpdateCheck(DateTime.UtcNow,autoUpdates.Checked,false,true);updateFailure=ex is InvalidOperationException||ex is ArgumentException||ex is FormatException?ex.Message:"Update diagnostic: "+ex.GetType().Name;}}
             finally
             {
                 updateCheck=null;own.Dispose();
@@ -612,9 +617,22 @@ namespace VaumisDevLauncher
             }
             catch(Exception){Write("Appearance preferences unreadable; current defaults retained.");}
         }
+        private static string RepairConsentPath(){return Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"repair-consent.v1");}
+        private void RestoreRepairConsent()
+        {
+            restoringRepair=true;
+            try{var p=LauncherPreferences.Load(RepairConsentPath());autoRepair.Checked=p!=null&&p.AutoUpdates;}
+            catch(Exception){autoRepair.Checked=false;Write("Repair consent unavailable; automatic repair disabled.");}
+            finally{restoringRepair=false;}
+        }
+        private void SaveRepairConsent()
+        {
+            try{if(autoRepair.Checked)new LauncherPreferences("Codex CLI","Direct","","","Dark","en",true).Save(RepairConsentPath());else LauncherPreferences.Forget(RepairConsentPath());}
+            catch(Exception){restoringRepair=true;autoRepair.Checked=false;restoringRepair=false;Write("Repair consent could not be saved; automatic repair disabled for this session.");}
+        }
         private void ForgetPreferences()
         {
-            try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); LauncherPreferences.Forget(AppearancePreferences.DefaultPath()); Write("Saved preferences deleted; current form remains unchanged."); MessageBox.Show(this,L("Preferences deleted."),L("Settings")); }
+            try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); LauncherPreferences.Forget(AppearancePreferences.DefaultPath()); LauncherPreferences.Forget(RepairConsentPath());autoRepair.Checked=false; Write("Saved preferences deleted; current form remains unchanged."); MessageBox.Show(this,L("Preferences deleted."),L("Settings")); }
             catch (Exception) { MessageBox.Show(this,L("Could not delete preferences."),L("Settings")); }
         }
         private static void AddRow(TableLayoutPanel grid, int row, string label, Control control)
@@ -922,6 +940,8 @@ namespace VaumisDevLauncher
             if(RepairVersion("{\"name\":\"@openai/codex\",\"version\":\"0.173.0\",\"bin\":{\"codex\":\"bin/codex.js\"}}")!="0.173.0")return false;
             foreach(string invalid in new[]{"{}","{\"name\":\"@openai/codex\",\"version\":\"latest\"}","{\"name\":\"@openai/codex\",\"version\":\"1.2.3 & x\",\"bin\":{\"codex\":\"bin/codex.js\"}}"})if(RepairVersion(invalid)!=null)return false;
             if(!MissingCodexDependency(new ProbeResult{ExitCode=1,OutputComplete=true,Output="Missing optional dependency @openai/codex-win32-x64"})||MissingCodexDependency(new ProbeResult{ExitCode=1,OutputComplete=false,Output="Missing optional dependency @openai/codex-win32-x64"}))return false;
+            var now=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
+            if(NextUpdateCheck(now,false,true,true)!=DateTime.MaxValue||NextUpdateCheck(now,true,false,true)!=now.AddMinutes(15)||NextUpdateCheck(now,true,true,false)!=now.AddMinutes(25)||NextUpdateCheck(now,true,false,false)!=now.AddHours(12))return false;
             var publicSite=new Uri("https://chatgpt.com/");
             var tcpFailure=new HttpsProbe(0,0,7,"fixture");
             if(!IsAdvisoryWebsiteFailure("codex","Direct",publicSite,tcpFailure)||
