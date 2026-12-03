@@ -65,14 +65,32 @@ namespace VaumisDevLauncher
         // Never run an external override, change the package, or reuse its output as a GUI session result.
         internal static ProcessStartInfo BundledDoctor()
         {
-            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'OpenAI.Codex' | Where-Object { $_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' }); if ($p.Count -ne 1 -or [string]$p[0].Status -ne 'Ok') { exit 91 }; $root=[IO.Path]::GetFullPath($p[0].InstallLocation); $protected=[IO.Path]::GetFullPath((Join-Path $env:ProgramFiles 'WindowsApps'))+[IO.Path]::DirectorySeparatorChar; if (-not $root.StartsWith($protected,[StringComparison]::OrdinalIgnoreCase)) { exit 91 }; $exe=Join-Path $root 'app\\resources\\codex.exe'; if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { exit 92 }; foreach ($item in @($exe,(Split-Path -LiteralPath $exe),(Join-Path $root 'app'),$root)) { if ((Get-Item -LiteralPath $item -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 93 } }; $sig=Get-AuthenticodeSignature -LiteralPath $exe; if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(?i)(^|,\\s*)(CN|O)=OpenAI(,|\\s|$)') { exit 93 }; & $exe doctor --network-only --json; exit $LASTEXITCODE";
+            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'OpenAI.Codex' | Where-Object { $_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' }); if ($p.Count -ne 1 -or [string]$p[0].Status -ne 'Ok') { 'VDL_SKIP_PACKAGE'; exit 91 }; $root=[IO.Path]::GetFullPath($p[0].InstallLocation); $protected=[IO.Path]::GetFullPath((Join-Path $env:ProgramFiles 'WindowsApps'))+[IO.Path]::DirectorySeparatorChar; if (-not $root.StartsWith($protected,[StringComparison]::OrdinalIgnoreCase)) { 'VDL_SKIP_LOCATION'; exit 91 }; $exe=Join-Path $root 'app\\resources\\codex.exe'; if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { 'VDL_SKIP_BINARY'; exit 92 }; foreach ($item in @($exe,(Split-Path -LiteralPath $exe),(Join-Path $root 'app'),$root)) { if ((Get-Item -LiteralPath $item -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { 'VDL_SKIP_REDIRECT'; exit 93 } }; $sig=Get-AuthenticodeSignature -LiteralPath $exe; if ($sig.Status -ne 'Valid') { 'VDL_SKIP_SIGNATURE_'+[string]$sig.Status; exit 93 }; if ($null -eq $sig.SignerCertificate -or $sig.SignerCertificate.Subject -notmatch '(?i)(^|,\\s*)(CN|O)=OpenAI(,|\\s|$)') { 'VDL_SKIP_PUBLISHER'; exit 93 }; & $exe doctor --network-only --json; exit $LASTEXITCODE";
             return EncodedPowerShell(script);
         }
         internal static string BundledDoctorSummary(ProbeResult result)
         {
             if(result==null)return "Bundled Desktop diagnostic unavailable.";
             if(result.TimedOut)return "Bundled Desktop diagnostic timed out.";
-            if(result.ExitCode==91||result.ExitCode==92||result.ExitCode==93)return "Bundled Desktop diagnostic skipped: package path, binary or signature could not be verified.";
+            if(result.ExitCode==91||result.ExitCode==92||result.ExitCode==93)
+            {
+                string reason=(result.StandardOutput??result.Output??"").Trim();
+                switch(reason)
+                {
+                    case "VDL_SKIP_PACKAGE":return "Bundled Desktop diagnostic skipped: registered package unavailable or unhealthy.";
+                    case "VDL_SKIP_LOCATION":return "Bundled Desktop diagnostic skipped: installation location outside supported protected path.";
+                    case "VDL_SKIP_BINARY":return "Bundled Desktop diagnostic skipped: bundled binary missing.";
+                    case "VDL_SKIP_REDIRECT":return "Bundled Desktop diagnostic skipped: redirected path detected.";
+                    case "VDL_SKIP_SIGNATURE_NotSigned":return "Bundled Desktop diagnostic skipped: individual binary has no Authenticode signature.";
+                    case "VDL_SKIP_SIGNATURE_NotTrusted":return "Bundled Desktop diagnostic skipped: individual binary signature not trusted.";
+                    case "VDL_SKIP_SIGNATURE_HashMismatch":return "Bundled Desktop diagnostic skipped: signature hash mismatch.";
+                    case "VDL_SKIP_SIGNATURE_UnknownError":return "Bundled Desktop diagnostic skipped: signature verification returned an unknown error.";
+                    case "VDL_SKIP_SIGNATURE_NotSupportedFileFormat":return "Bundled Desktop diagnostic skipped: unsupported signature file format.";
+                    case "VDL_SKIP_SIGNATURE_Incompatible":return "Bundled Desktop diagnostic skipped: incompatible signature.";
+                    case "VDL_SKIP_PUBLISHER":return "Bundled Desktop diagnostic skipped: signer identity did not match the allowlist.";
+                    default:return "Bundled Desktop diagnostic skipped: verification reason unavailable.";
+                }
+            }
             bool confirmed;
             string summary=ProviderDiagnostics.CodexJsonSummary(result,out confirmed);
             return "Bundled Desktop engine, explicit configured Windows route: "+summary+". Separate probe, not the running GUI session."+(confirmed?"":" "+ProviderDiagnostics.CodexFailureEvidence(result));
