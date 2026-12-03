@@ -22,6 +22,12 @@ namespace VaumisDevLauncher
         private readonly WorkspaceButton chooseCodex=new WorkspaceButton{Text="Codex",Provider="OpenAI",Glyph="Clients"},chooseClaude=new WorkspaceButton{Text="Claude Code",Provider="Anthropic",Glyph="Claude"};
         private readonly WorkspaceButton cancelDetails=new WorkspaceButton{Text="Cancel"},quickTheme=new WorkspaceButton{Text="Switch theme",Glyph="Theme"};
         private readonly Label readinessSummary=new Label(),homeSession=new Label(),diagnosticStatus=new Label();
+        private readonly Label activityOwner=new Label(),activityStep=new Label(),activityElapsed=new Label();
+        private readonly WorkspaceProgress activityProgress=new WorkspaceProgress();
+        private readonly WorkspaceButton repairDetails=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"};
+        private readonly Stopwatch activityClock=new Stopwatch();
+        private string activityClient;
+        private bool activityRunning,activityIsCli;
         private readonly WorkspaceButton reportIssue=new WorkspaceButton{Text="Diagnostic details"};
         private readonly WorkspaceButton desktopHome=new WorkspaceButton{Text="Open Codex Desktop",Glyph="Launch"},desktopCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},codexOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"},claudeCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},claudeOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"};
         private string desktopRegistration,desktopTone="neutral";
@@ -200,10 +206,17 @@ namespace VaumisDevLauncher
             quickTheme.Click+=delegate{theme.SelectedIndex=theme.SelectedIndex==0?1:0;};
             AddWide(home,Actions(connectionLink,advancedLink,quickTheme));
             var routes=NewPage("Connection","Connection","");
+            var live=Card();AddTitle(live,"Live diagnostic activity");
+            ConfigureLabel(activityOwner,"Not checked");activityOwner.Font=new Font("Segoe UI Semibold",11F);AddWide(live,activityOwner);
+            ConfigureLabel(activityStep,"Ready to check");AddWide(live,activityStep);
+            ConfigureLabel(activityElapsed,"00:00");activityElapsed.Tag="muted";AddWide(live,activityElapsed);
+            activityProgress.Minimum=0;activityProgress.Maximum=6;activityProgress.Height=6;activityProgress.MinimumSize=new Size(0,6);activityProgress.Dock=DockStyle.Top;activityProgress.Visible=false;activityProgress.AccessibleName="Connection check progress";AddWide(live,activityProgress);
+            AddWide(routes,live);
             var summaryCard=Card();AddTitle(summaryCard,"Connection summary");AddWide(summaryCard,selectedClient);AddWide(summaryCard,routeSummary);AddWide(summaryCard,phase);AddWide(summaryCard,sessionStatus);
             ConfigureLabel(diagnosticStatus,"Check the selected environment to begin.");AddWide(summaryCard,diagnosticStatus);
             cancelDetails.Click+=delegate{CancelCurrentCheck();};cancelDetails.Visible=false;
-            AddWide(summaryCard,Actions(scan,launch,cancelDetails));AddWide(routes,summaryCard);
+            repairDetails.Click+=delegate{RequestRepair();};repairDetails.Visible=false;
+            AddWide(summaryCard,Actions(scan,launch,repairDetails,cancelDetails));AddWide(routes,summaryCard);
             var details=Card();AddTitle(details,"Diagnostic details");
             log.Multiline=true;log.ReadOnly=true;log.ScrollBars=RichTextBoxScrollBars.Vertical;log.Height=280;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
             AddWide(details,log);
@@ -284,6 +297,7 @@ namespace VaumisDevLauncher
             timer.Interval = 1000;
             timer.Tick += delegate
             {
+                if(activityRunning)RenderActivityClock();
                 if(!inventoryRunning&&DateTime.UtcNow>=inventoryDue)RunInventory();
                 bool expired=false;foreach(var state in new[]{codexState,claudeState})if(state.Route!=null&&!state.Guard.IsFresh()){state.Reset();state.Status="Launch verification expired; existing sessions are unaffected.";expired=true;}
                 if(expired){progress.Value=CurrentCheck.Progress;phase.Text=CurrentCheck.Stage;status.Text=CurrentCheck.Status;routeSummary.Text=mode.Text+" route • "+(guard.IsFresh()?"Checks completed":"Not verified");RefreshClients();RenderUpdate();}
@@ -532,7 +546,7 @@ namespace VaumisDevLauncher
             status.Visible=!idle&&!desktopChecking;
             readinessSummary.Visible=false;
             missingClientSetup.Visible=idle&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
-            repairNow.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
+            repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=DesktopAvailable();desktopCheck.Enabled=DesktopAvailable();
             claudeCheck.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             codexOpen.Enabled=idle&&codexState.Exe!=null&&codexState.Guard.IsFresh();claudeOpen.Enabled=idle&&claudeState.Exe!=null&&claudeState.Guard.IsFresh();
@@ -794,6 +808,7 @@ namespace VaumisDevLauncher
         {
             CurrentCheck.Progress=value;progress.Value = value;progress.Invalidate();
             checkStage=description;phase.Text = description;
+            if(activityRunning&&activityIsCli){activityProgress.Value=value;activityProgress.Invalidate();SetActivityStep(description);}
             RenderWorkspaceState();
         }
         private void SaveAppearance()
@@ -980,6 +995,38 @@ namespace VaumisDevLauncher
             }));}
             catch(InvalidOperationException){Interlocked.Exchange(ref networkNotificationPending,0);}
         }
+        private void BeginActivity(string client,bool cli,string step)
+        {
+            activityClient=client;activityRunning=true;activityIsCli=cli;
+            activityOwner.Text=client=="codex"?"Codex CLI":client=="claude"?"Claude Code":"Codex Desktop";
+            activityClock.Restart();activityProgress.Value=0;activityProgress.Visible=cli;
+            SetActivityStep(step);RenderActivityClock();
+        }
+        private void SetActivityStep(string step)
+        {
+            if(!activityRunning||closing)return;
+            activityStep.Text=step;
+            WriteActivity(step);
+        }
+        private void RenderActivityClock()
+        {
+            var elapsed=activityClock.Elapsed;
+            string value=((int)elapsed.TotalMinutes).ToString("00")+":"+elapsed.Seconds.ToString("00");
+            if(activityElapsed.Text!=value)activityElapsed.Text=value;
+        }
+        private void EndActivity(string result)
+        {
+            if(!activityRunning)return;
+            activityClock.Stop();activityRunning=false;
+            if(closing)return;
+            activityStep.Text=result;RenderActivityClock();
+            WriteActivity(result);
+        }
+        private void WriteActivity(string line)
+        {
+            if(String.IsNullOrEmpty(line))return;
+            Write(activityClient!=null&&!line.StartsWith("[",StringComparison.Ordinal)?"["+activityClient+"] "+line:line);
+        }
         private void Write(string line)
         {
             // Bounded in-memory diagnostic history; retain recent interruption evidence.
@@ -1101,16 +1148,17 @@ namespace VaumisDevLauncher
         }
         private async Task<string> RepairNpmClient(string client,string expectedExe,string project,string searchPath,bool online,CancellationToken token)
         {
+            SetActivityStep("Checking repair eligibility");
             string prefix=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm");
             string shim=Path.Combine(prefix,client+".cmd");
-            if(expectedExe!=null&&!String.Equals(shim,expectedExe,StringComparison.OrdinalIgnoreCase)){Write("["+client+"] Repair unavailable: installation is not the supported user npm shim.");return null;}
+            if(expectedExe!=null&&!String.Equals(shim,expectedExe,StringComparison.OrdinalIgnoreCase)){WriteActivity("["+client+"] Repair unavailable: installation is not the supported user npm shim.");return null;}
             string packageRelative=Path.Combine("node_modules",OfficialNpmPackage(client).Replace('/','\\'),"package.json");
             string package=Path.Combine(prefix,packageRelative);
-            string version=ReadRepairVersion(package,client);if(version==null){Write("["+client+"] Repair unavailable: no valid existing official npm package metadata. No new installation attempted.");return null;}
+            string version=ReadRepairVersion(package,client);if(version==null){WriteActivity("["+client+"] Repair unavailable: no valid existing official npm package metadata. No new installation attempted.");return null;}
             string root=Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"recovery",client);
             using(var lease=RecoveryStorage.TryAcquire(root))
             {
-            if(lease==null){Write("Recovery storage is busy or unavailable. No concurrent repair attempted.");return null;}
+            if(lease==null){WriteActivity("Recovery storage is busy or unavailable. No concurrent repair attempted.");return null;}
             token.ThrowIfCancellationRequested();
             string recovered=Path.Combine(root,version);
             RecoveryStorage.RejectRedirectedPath(recovered);
@@ -1118,16 +1166,16 @@ namespace VaumisDevLauncher
             {
                 string candidate=CliPathGuard.Resolve(client,recovered,project);
                 if(ReadRepairVersion(Path.Combine(recovered,packageRelative),client)==version&&await CheckRecoveredCli(candidate,searchPath,version,token,client))
-                {Write("Previously recovered client verified; original installation retained.");return candidate;}
-                Write("Existing recovery copy failed validation; original recovery directory retained.");
+                {WriteActivity("Previously recovered client verified; original installation retained.");return candidate;}
+                WriteActivity("Existing recovery copy failed validation; original recovery directory retained.");
                 recovered=Path.Combine(root,version+"-alternate");
                 RecoveryStorage.RejectRedirectedPath(recovered);
                 if(Directory.Exists(recovered))
                 {
                     candidate=CliPathGuard.Resolve(client,recovered,project);
                     if(ReadRepairVersion(Path.Combine(recovered,packageRelative),client)==version&&await CheckRecoveredCli(candidate,searchPath,version,token,client))
-                    {Write("Alternate recovered client verified; original installation retained.");return candidate;}
-                    Write("Both recovery copies failed validation. No overwrite or unlimited retries.");return null;
+                    {WriteActivity("Alternate recovered client verified; original installation retained.");return candidate;}
+                    WriteActivity("Both recovery copies failed validation. No overwrite or unlimited retries.");return null;
                 }
             }
             string stage=Path.Combine(root,"stage-"+Guid.NewGuid().ToString("N"));
@@ -1138,19 +1186,21 @@ namespace VaumisDevLauncher
             {
                 File.WriteAllText(Path.Combine(stage,"repair-user.npmrc"),"");
                 File.WriteAllText(Path.Combine(stage,"repair-global.npmrc"),"");
-                Write("Staging one recovery of "+client+" "+version+(online?" using official npm (cache preferred).":" from local npm cache only."));
+                WriteActivity("Staging one recovery of "+client+" "+version+(online?" using official npm (cache preferred).":" from local npm cache only."));
                 status.Text="Recovering the selected client in a separate folder...";
+                SetActivityStep("Recovering the selected client in a separate folder...");
                 var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,300000,token);},token);
                 token.ThrowIfCancellationRequested();
-                if(result.TimedOut||result.ExitCode!=0||!result.OutputComplete){Write("["+client+"] Recovery failed: "+(result.TimedOut?"timeout":!result.OutputComplete?"incomplete output":"npm exit "+result.ExitCode)+". Original installation unchanged; no retry.");return null;}
+                if(result.TimedOut||result.ExitCode!=0||!result.OutputComplete){WriteActivity("["+client+"] Recovery failed: "+(result.TimedOut?"timeout":!result.OutputComplete?"incomplete output":"npm exit "+result.ExitCode)+". Original installation unchanged; no retry.");return null;}
+                SetActivityStep("Validating recovered client");
                 string candidate=CliPathGuard.Resolve(client,stage,project);
                 if(ReadRepairVersion(Path.Combine(stage,packageRelative),client)!=version||!await CheckRecoveredCli(candidate,searchPath,version,token,client))
-                {Write("Staged recovery failed version validation. Original installation unchanged.");return null;}
+                {WriteActivity("Staged recovery failed version validation. Original installation unchanged.");return null;}
                 token.ThrowIfCancellationRequested();
                 Directory.Move(stage,recovered);
                 candidate=CliPathGuard.Resolve(client,recovered,project);
                 if(!await CheckRecoveredCli(candidate,searchPath,version,token,client))return null;
-                Write("Recovered client verified. Original installation and account files retained.");return candidate;
+                WriteActivity("Recovered client verified. Original installation and account files retained.");return candidate;
             }
             finally
             {
@@ -1165,7 +1215,7 @@ namespace VaumisDevLauncher
             if(!ValidRouteInput(mode.Text,proxy.Text)){RenderRouteInput();return;}
             CurrentCheck.Reset();status.Text="Checking configured route...";Stage(0,"Connection not verified");
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
-            Write("["+selectedTool+"] Starting a new readiness check.");
+            BeginActivity(selectedTool,true,"Starting a new readiness check.");
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
             bool allowRepair=selectedTool=="codex"?autoRepair.Checked:autoRepairClaude.Checked,repairAttempted=false;
             var own = new CancellationTokenSource();
@@ -1199,10 +1249,10 @@ namespace VaumisDevLauncher
                     CurrentCheck.RepairEligible=await Task.Run(delegate{return ReadRepairVersion(packagePath,selectedTool)!=null;},own.Token);
                     status.Text = npmPackagePresent?"Official npm package found but CLI launcher missing or not discoverable. No network check was performed.":"Client installation not found; no network check was performed.";
                     Stage(0, "Client discovery failed");
-                    Write("["+selectedTool+"] "+(npmPackagePresent?"Possible incomplete npm installation. "+(allowRepair?"Recovery did not succeed.":"Enable repair consent in Settings and recheck."):"CLI not installed or not discovered in supported local locations. Use Clients > Official setup. No installation attempted."));
+                    WriteActivity("["+selectedTool+"] "+(npmPackagePresent?"Possible incomplete npm installation. "+(allowRepair?"Recovery did not succeed.":"Enable repair consent in Settings and recheck."):"CLI not installed or not discovered in supported local locations. Use Clients > Official setup. No installation attempted."));
                     return;
                 }
-                Write("["+selectedTool+"] Installed CLI path selected (publisher not verified).");
+                WriteActivity("["+selectedTool+"] Installed CLI path selected (publisher not verified).");
                 RouteProfile profile = await Task.Run(delegate { return RouteProfile.Select(selectedMode, manual, endpoints); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 Stage(2, "2 / 6   Verify client startup");
@@ -1217,6 +1267,7 @@ namespace VaumisDevLauncher
                     string recoveredExe=await RepairNpmClient(selectedTool,exe,full,searchPath,selectedMode=="Direct",own.Token);
                     if(recoveredExe!=null)
                     {
+                        SetActivityStep("2 / 6   Verify client startup");
                         exe=recoveredExe;
                         psi=CliPathGuard.Create(exe,"--version",false,Environment.SystemDirectory,searchPath);profile.Apply(psi);
                         version=await Task.Run(delegate{return DiagnosticRunner.Run(psi,10000,own.Token);},own.Token);
@@ -1235,9 +1286,9 @@ namespace VaumisDevLauncher
                     }
                     throw new InvalidOperationException(detail);
                 }
-                Write("["+selectedTool+"] CLI version command completed.");
+                WriteActivity("["+selectedTool+"] CLI version command completed.");
                 // Installation and local authentication are separate evidence from network reachability.
-                Write("["+selectedTool+"] Local executable startup verified; no model request sent.");
+                WriteActivity("["+selectedTool+"] Local executable startup verified; no model request sent.");
                 Stage(3, "3 / 6   Check local authentication");
                 string authCommand = selectedTool == "codex" ? "login status" : "auth status";
                 ProcessStartInfo authInfo = CliPathGuard.Create(exe, authCommand, false, Environment.SystemDirectory,searchPath);
@@ -1249,13 +1300,13 @@ namespace VaumisDevLauncher
                 {
                     ClaudeAuthState state=ProviderDiagnostics.ClaudeAuth(auth);
                     authOk=state==ClaudeAuthState.Configured;
-                    Write(authOk ? "Claude reports local authentication configured; subscription, access eligibility and model readiness are not verified." :
+                    WriteActivity(authOk ? "Claude reports local authentication configured; subscription, access eligibility and model readiness are not verified." :
                         state==ClaudeAuthState.SignedOut ? "Claude reports not signed in; consult the official login instructions if eligible." :
                         "Claude authentication status unavailable or unrecognized; no automatic launch.");
                 }
-                else Write(authOk ? "Official CLI reports local authentication configured." : "Local authentication not confirmed; consult official support if needed.");
+                else WriteActivity(authOk ? "Official CLI reports local authentication configured." : "Local authentication not confirmed; consult official support if needed.");
                 Stage(4, "4 / 6   Check selected network route");
-                Write(profile.Description + " | Windows curl | TLS verification enabled");
+                WriteActivity(profile.Description + " | Windows curl | TLS verification enabled");
                 bool localReady = await Task.Run(delegate { return profile.CheckLocalListener(1500, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if (!localReady) throw new InvalidOperationException("The selected local HTTP proxy is not accepting TCP connections. Start the configured proxy or review its port. No fallback route attempted.");
@@ -1264,29 +1315,29 @@ namespace VaumisDevLauncher
                 {
                     HttpsProbe result = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
                     own.Token.ThrowIfCancellationRequested();
-                    Write("["+selectedTool+"] "+endpoint.Host + ": " + result.Detail+"; origin status="+result.Status+"; proxy CONNECT="+result.ConnectStatus);
+                    WriteActivity("["+selectedTool+"] "+endpoint.Host + ": " + result.Detail+"; origin status="+result.Status+"; proxy CONNECT="+result.ConnectStatus);
                     if(result.TransientTransportFailure&&!IsAdvisoryWebsiteFailure(selectedTool,profile.IsDirect?"Direct":selectedMode,endpoint,result))
                     {
-                        Write("Temporary transport interruption. One bounded recheck on the same selected route.");
+                        WriteActivity("Temporary transport interruption. One bounded recheck on the same selected route.");
                         await Task.Delay(1500,own.Token);
                         RouteProfile retryRoute=await Task.Run(delegate{return RouteProfile.Select(selectedMode,manual,endpoints);},own.Token);
                         own.Token.ThrowIfCancellationRequested();
                         if(!profile.SameRoute(retryRoute))throw new InvalidOperationException("Configured route changed. Verify again.");
                         result=await Task.Run(delegate{return profile.Probe(endpoint,own.Token);},own.Token);
                         own.Token.ThrowIfCancellationRequested();
-                        Write("["+selectedTool+"] "+endpoint.Host+" recheck: "+result.Detail+"; origin status="+result.Status+"; proxy CONNECT="+result.ConnectStatus);
+                        WriteActivity("["+selectedTool+"] "+endpoint.Host+" recheck: "+result.Detail+"; origin status="+result.Status+"; proxy CONNECT="+result.ConnectStatus);
                     }
                     if (!result.Reachable)
                     {
                         if(IsAdvisoryWebsiteFailure(selectedTool,profile.IsDirect?"Direct":selectedMode,endpoint,result))
                         {
                             websiteWarning=true;
-                            Write("[codex] Public website transport check incomplete. Collecting official diagnostics on the unchanged route; this is not a successful connection.");
+                            WriteActivity("[codex] Public website transport check incomplete. Collecting official diagnostics on the unchanged route; this is not a successful connection.");
                             continue;
                         }
                         status.Text = result.ExitCode==28?"Network request timed out. Review diagnostic details.":endpoint.Host + ": " + result.Detail;
                         Stage(0, "Endpoint check stopped");
-                        Write("No alternate route or automatic retry will be attempted. Consult the provider's official support and access policies if access was denied.");
+                        WriteActivity("No alternate route or automatic retry will be attempted. Consult the provider's official support and access policies if access was denied.");
                         return;
                     }
                 }
@@ -1294,20 +1345,20 @@ namespace VaumisDevLauncher
                 bool doctorOk = false;
                 if (selectedTool == "codex")
                 {
-                    Write("Running official Codex network diagnostics...");
+                    WriteActivity("Running official Codex network diagnostics...");
                     ProcessStartInfo doctorInfo = CliPathGuard.Create(exe, "doctor --network-only --json", false, Environment.SystemDirectory,searchPath);
                     profile.Apply(doctorInfo);
                     ProbeResult doctor = await Task.Run(delegate { return DiagnosticRunner.Run(doctorInfo, 65000, own.Token); }, own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     string diagnostic=ProviderDiagnostics.CodexJsonSummary(doctor,out doctorOk);
-                    Write("[codex] Doctor: "+diagnostic);
-                    if(!doctorOk)Write("[codex] Readiness unconfirmed. Review official network diagnostics; no account or route change attempted.");
+                    WriteActivity("[codex] Doctor: "+diagnostic);
+                    if(!doctorOk)WriteActivity("[codex] Readiness unconfirmed. Review official network diagnostics; no account or route change attempted.");
                 }
                 if(websiteWarning&&(!authOk||!doctorOk))
                 {
                     status.Text="Public website check failed; official Codex readiness not confirmed.";
                     Stage(0,"Endpoint check stopped");
-                    Write("Launch withheld. Review the official diagnostics; no alternate route.");return;
+                    WriteActivity("Launch withheld. Review the official diagnostics; no alternate route.");return;
                 }
                 own.Token.ThrowIfCancellationRequested();
                 RouteProfile current = await Task.Run(delegate { return RouteProfile.Select(selectedMode, manual, endpoints); }, own.Token);
@@ -1322,13 +1373,14 @@ namespace VaumisDevLauncher
                 status.Text = (websiteWarning?"Public website transport check incomplete; official Codex diagnostics passed on the selected route. ":selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
                     (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
                 Stage(6, "6 / 6   Checks finished - review status");
-                Write("Connection check expires in 120 seconds. No raw authentication output was logged.");
-                Write("["+selectedTool+"] Readiness check finished. Explicit Open action required; no client started.");
+                WriteActivity("Connection check expires in 120 seconds. No raw authentication output was logged.");
+                WriteActivity("["+selectedTool+"] Readiness check finished. Explicit Open action required; no client started.");
             }
             catch (OperationCanceledException) { if (!closing) { status.Text = "Check cancelled or invalidated. Verify again."; Stage(0, "Cancelled"); } }
-            catch (Exception ex) { if (!closing) { string detail=ex is InvalidOperationException || ex is ArgumentException ? ex.Message : "Diagnostic error: " + ex.GetType().Name; status.Text=detail; Stage(0, "Check failed"); Write("["+selectedTool+"] "+detail); } }
+            catch (Exception ex) { if (!closing) { string detail=ex is InvalidOperationException || ex is ArgumentException ? ex.Message : "Diagnostic error: " + ex.GetType().Name; status.Text=detail; Stage(0, "Check failed"); WriteActivity("["+selectedTool+"] "+detail); } }
             finally
             {
+                EndActivity(CurrentCheck.Stage=="Cancelled"?"Cancelled":CurrentCheck.Status);
                 active = null; own.Dispose();
                 if (!closing) { scan.Enabled = daily.Enabled = readinessButton.Enabled = true; cancel.Enabled = false; RenderUpdate(); }
             }
@@ -1607,6 +1659,10 @@ namespace VaumisDevLauncher
                 using(var pending=new CancellationTokenSource()){d.active=pending;d.CancelCurrentCheck();if(!pending.IsCancellationRequested||!d.codexState.Guard.IsFresh())return false;d.active=null;d.RenderUpdate();}
                 d.ShowPage("Connection");
                 if(!d.log.Visible||d.mode.Visible||d.folder.Visible)return false;
+                d.BeginActivity("claude",true,"Checking repair eligibility");d.Stage(2,"2 / 6   Verify client startup");d.SetActivityStep("Validating recovered client");
+                if(!d.activityOwner.Visible||!d.activityStep.Visible||!d.activityProgress.Visible||d.activityProgress.Value!=2||d.activityOwner.Text!="Claude Code"||d.activityStep.Text!="Validating recovered client"||!d.log.Text.Contains("[claude] Validating recovered client"))return false;
+                d.EndActivity("Cancelled");if(d.activityRunning||d.activityClock.IsRunning||d.activityStep.Text!="Cancelled"||!d.log.Text.Contains("[claude] Cancelled"))return false;
+                d.BeginActivity("desktop",false,"Checking official Desktop registration");if(d.activityProgress.Visible||d.activityOwner.Text!="Codex Desktop")return false;d.EndActivity("Desktop found; connection not verified.");
                 d.ShowPage("Settings");d.ShowSettingsSection("Privacy and diagnostics");
                 if(!d.autoRepair.Visible||!d.autoRepairClaude.Visible||d.autoRepair.Checked||d.autoRepairClaude.Checked)return false;
                 d.ShowSettingsSection("Software updates");
@@ -1621,7 +1677,7 @@ namespace VaumisDevLauncher
         private async void CheckDesktop()
         {
             if(!DesktopAvailable())return;
-            var own=new CancellationTokenSource();active=own;desktopChecking=true;desktopRegistration=null;cancel.Enabled=true;RenderUpdate();
+            var own=new CancellationTokenSource();active=own;desktopChecking=true;desktopRegistration=null;cancel.Enabled=true;BeginActivity("desktop",false,"Checking official Desktop registration");RenderUpdate();
             try
             {
                 var result=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.Discovery(),15000,own.Token);},own.Token);
@@ -1629,12 +1685,12 @@ namespace VaumisDevLauncher
                 if(closing)return;
                 desktopRegistration=DesktopActivation.SelectId(result);
                 desktopTone=desktopRegistration==null?"error":"warning";
-                Write(desktopRegistration==null?"Official Desktop registration unavailable.":"Official Desktop registration found; actual connection not verified. No app opened.");
+                WriteActivity(desktopRegistration==null?"Official Desktop registration unavailable.":"Official Desktop registration found; actual connection not verified. No app opened.");
                 desktopHint.Text=desktopRegistration==null?"Desktop verification expired or unavailable.":"Supported Desktop registration found; activation does not verify connectivity.";
             }
             catch(OperationCanceledException){desktopTone="neutral";}
-            catch(Exception){desktopTone="error";if(!closing)Write("Desktop discovery unavailable.");}
-            finally{desktopChecking=false;active=null;own.Dispose();if(!closing){cancel.Enabled=false;RenderUpdate();}}
+            catch(Exception){desktopTone="error";if(!closing)WriteActivity("Desktop discovery unavailable.");}
+            finally{EndActivity(desktopTone=="error"?"Check failed — see diagnostics":desktopTone=="neutral"?"Cancelled":"Desktop found; connection not verified.");desktopChecking=false;active=null;own.Dispose();if(!closing){cancel.Enabled=false;RenderUpdate();}}
         }
         private async void OpenDesktop(bool explicitHome)
         {
@@ -1642,6 +1698,7 @@ namespace VaumisDevLauncher
             if(!explicitHome&&MessageBox.Show(this,L("Windows opens the registered Codex app using its own network settings. The launcher cannot verify Desktop proxy inheritance, login or connection. Existing sessions are not restarted. Open the app?"),L("Open Codex Desktop"),MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
             if(!DesktopAvailable())return;
             var own=new CancellationTokenSource();active=own;desktopChecking=true;
+            BeginActivity("desktop",false,"Opening official Desktop");
             scan.Enabled=daily.Enabled=readinessButton.Enabled=false;cancel.Enabled=true;RenderUpdate();
             try
             {
@@ -1655,18 +1712,19 @@ namespace VaumisDevLauncher
                 if(closing||mode.Text=="Manual")return;
                 if(id==null)
                 {
-                    desktopTone="error";desktopRegistration=null;Write("[desktop] Official Desktop registration unavailable; no CLI fallback.");
+                    desktopTone="error";desktopRegistration=null;WriteActivity("[desktop] Official Desktop registration unavailable; no CLI fallback.");
                     return;
                 }
                 await DesktopActivation.RequestAsync(id,own.Token);
                 if(closing)return;
                 desktopRegistration=id;desktopTone="warning";
-                Write("Official graphical app activation accepted. No CLI launched; Desktop network and model status not verified.");
+                WriteActivity("Official graphical app activation accepted. No CLI launched; Desktop network and model status not verified.");
             }
             catch(OperationCanceledException){desktopTone="neutral";}
-            catch(Exception){desktopTone="error";desktopRegistration=null;if(!closing)Write("[desktop] Activation failed; no alternate executable launched.");}
+            catch(Exception){desktopTone="error";desktopRegistration=null;if(!closing)WriteActivity("[desktop] Activation failed; no alternate executable launched.");}
             finally
             {
+                EndActivity(desktopTone=="error"?"Check failed — see diagnostics":desktopTone=="neutral"?"Cancelled":"Desktop found; connection not verified.");
                 desktopChecking=false;active=null;own.Dispose();
                 if(!closing){scan.Enabled=daily.Enabled=readinessButton.Enabled=true;cancel.Enabled=false;RenderUpdate();}
             }
