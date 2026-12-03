@@ -154,10 +154,11 @@ namespace VaumisDevLauncher
             phase.AutoSize=true;phase.Margin=new Padding(3,2,3,2);phase.Text="Ready to check";phase.Tag="muted";
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=6;progress.MinimumSize=new Size(0,6);progress.Dock=DockStyle.Top;progress.AccessibleName="Connection check progress";AddWide(home,progress);
             ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";
-            daily.Text="Check & launch";daily.Font=new Font("Segoe UI Semibold",12F);daily.Height=48;daily.MinimumSize=new Size(0,48);daily.Dock=DockStyle.Top;daily.Margin=new Padding(3,8,3,4);AddWide(home,daily);
+            daily.Text="Check & launch CLI";daily.Font=new Font("Segoe UI Semibold",11F);daily.Height=42;daily.MinimumSize=new Size(0,42);daily.Dock=DockStyle.Top;daily.Margin=new Padding(3,4,3,4);
             desktopHome.Font=new Font("Segoe UI Semibold",12F);desktopHome.Height=48;desktopHome.MinimumSize=new Size(0,48);desktopHome.Dock=DockStyle.Top;desktopHome.Margin=new Padding(3,4,3,4);AddWide(home,desktopHome);
             desktopHome.Click+=delegate{OpenDesktop(true);};
             ConfigureLabel(desktopHint,"Desktop uses its own network settings. CLI checks are separate.");desktopHint.Tag="muted";AddWide(home,desktopHint);
+            AddWide(home,daily);
             cancel.Dock=DockStyle.Top;cancel.Visible=false;cancel.Margin=new Padding(3,2,3,4);AddWide(home,cancel);
             var connectionLink=reportIssue;connectionLink.Click+=delegate{ShowPage("Connection");};
             var advancedLink=new WorkspaceButton{Text="Advanced settings"};advancedLink.Click+=delegate{ShowPage("Settings");ShowSettingsSection("Privacy and diagnostics");};
@@ -380,7 +381,7 @@ namespace VaumisDevLauncher
         }
         private async void RunInventory()
         {
-            if(offlineMode||closing||inventoryRunning)return;
+            if(offlineMode||closing||inventoryRunning||active!=null||launchPending)return;
             inventoryDue=DateTime.MaxValue;inventoryRunning=true;
             int generation=inventoryGeneration;string project=folder.Text;
             try
@@ -486,11 +487,13 @@ namespace VaumisDevLauncher
         }
         private void RenderWorkspaceState()
         {
-            bool idle=active==null&&!updating;
+            bool idle=active==null&&!updating&&!launchPending;
             chooseCodex.Enabled=chooseClaude.Enabled=idle;
             bool codexSelected=tool.Text=="Codex CLI";
             desktopHome.Visible=desktopHint.Visible=codexSelected;
             desktopHome.Enabled=DesktopAvailable();
+            string hint=mode.Text=="Manual"?"Desktop does not inherit the manual CLI proxy.":"Desktop uses its own network settings. CLI checks are separate.";
+            string hintPrior;if(!sourceText.TryGetValue(desktopHint,out hintPrior)||hintPrior!=hint)desktopHint.Text=hint;
             daily.Tag=codexSelected?"secondary":"primary";ApplyTheme(daily,theme.Text!="Light");
             chooseCodex.SelectedClient=tool.SelectedIndex==0;chooseClaude.SelectedClient=tool.SelectedIndex==1;
             chooseCodex.AccessibleDescription=L(chooseCodex.SelectedClient?"Selected tool":"Select this tool");chooseClaude.AccessibleDescription=L(chooseClaude.SelectedClient?"Selected tool":"Select this tool");
@@ -1031,11 +1034,17 @@ namespace VaumisDevLauncher
             try
             {
                 var endpoints = selectedTool == "codex" ? new[] { new Uri("https://chatgpt.com/"), new Uri("https://auth.openai.com/") } : new[] { new Uri("https://api.anthropic.com/"), new Uri("https://claude.ai/") };
-                if (!Directory.Exists(project)) throw new InvalidOperationException("Choose an existing project directory.");
-                string full = Path.GetFullPath(project);
-                string searchPath=CliPathGuard.CurrentSearchPath(Environment.GetEnvironmentVariable("PATH"),full);
-                string exe = CliPathGuard.ResolveInstalled(selectedTool, full, searchPath,
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                var location=await Task.Run(delegate
+                {
+                    own.Token.ThrowIfCancellationRequested();
+                    if(!Directory.Exists(project))throw new InvalidOperationException("Choose an existing project directory.");
+                    string dir=Path.GetFullPath(project);
+                    string path=CliPathGuard.CurrentSearchPath(Environment.GetEnvironmentVariable("PATH"),dir);
+                    string executable=CliPathGuard.ResolveInstalled(selectedTool,dir,path,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                    return new[]{dir,path,executable};
+                },own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                string full=location[0],searchPath=location[1],exe=location[2];
                 if(exe==null&&allowRepair)
                 {
                     repairAttempted=true;
@@ -1471,8 +1480,10 @@ namespace VaumisDevLauncher
             launchPending=true;RenderUpdate();
             try
             {
-                ProcessStartInfo psi = CliPathGuard.Create(verifiedExe, "", true, verifiedFolder,verifiedSearchPath);
-                verifiedRoute.Apply(psi);
+                string executable=verifiedExe,project=verifiedFolder,path=verifiedSearchPath;
+                RouteProfile initial=verifiedRoute;
+                ProcessStartInfo psi=await Task.Run(delegate{var p=CliPathGuard.Create(executable,"",true,project,path);initial.Apply(p);return p;});
+                if(closing||verifiedRoute!=initial||!guard.IsFresh())return;
                 if (!guard.IsFresh()) { Invalidate("Network changed. Verify again."); return; }
                 var destinations=tool.Text=="Codex CLI"?new[]{new Uri("https://chatgpt.com/"),new Uri("https://auth.openai.com/")}:new[]{new Uri("https://api.anthropic.com/"),new Uri("https://claude.ai/")};
                 string chosenMode=mode.Text,chosenProxy=proxy.Text;
