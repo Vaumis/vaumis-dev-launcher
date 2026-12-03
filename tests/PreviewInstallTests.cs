@@ -32,8 +32,9 @@ internal static class PreviewInstallTests
             File.WriteAllText(second,"tampered");
             Reject(delegate{PreviewInstall.Stage(other,root,next);});
             Check(File.ReadAllText(second)=="tampered","no overwrite of mismatching file");
+            File.WriteAllText(second,"synthetic next");
             UpdateActivation.WriteLink(previewLink,source);
-            Reject(delegate{PreviewInstall.Install(other,root,programs,first);});
+            Reject(delegate{PreviewInstall.Install(other,root,programs,next);});
             Check(UpdateActivation.ReadTarget(previewLink)==source,"existing unrelated shortcut retained");
             Check(File.ReadAllText(source)=="synthetic first","source untouched");
             Console.WriteLine("PASS: "+count+" graphical-preview-install core assertions");return 0;
