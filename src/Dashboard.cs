@@ -863,10 +863,9 @@ namespace VaumisDevLauncher
             token.ThrowIfCancellationRequested();
             string recovered=Path.Combine(root,version);
             RecoveryStorage.RejectRedirectedPath(recovered);
-            string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if(Directory.Exists(recovered))
             {
-                string candidate=CliPathGuard.ResolveInstalled(client,project,recovered,home);
+                string candidate=CliPathGuard.Resolve(client,recovered,project);
                 if(ReadRepairVersion(Path.Combine(recovered,packageRelative),client)==version&&await CheckRecoveredCli(candidate,searchPath,version,token,client))
                 {Write("Previously recovered client verified; original installation retained.");return candidate;}
                 Write("Existing recovery copy failed validation; no overwrite attempted.");return null;
@@ -884,12 +883,12 @@ namespace VaumisDevLauncher
                 var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,300000,token);},token);
                 token.ThrowIfCancellationRequested();
                 if(result.TimedOut||result.ExitCode!=0||!result.OutputComplete){Write("Recovery did not complete. Original installation unchanged; no retry.");return null;}
-                string candidate=CliPathGuard.ResolveInstalled(client,project,stage,home);
+                string candidate=CliPathGuard.Resolve(client,stage,project);
                 if(ReadRepairVersion(Path.Combine(stage,packageRelative),client)!=version||!await CheckRecoveredCli(candidate,searchPath,version,token,client))
                 {Write("Staged recovery failed version validation. Original installation unchanged.");return null;}
                 token.ThrowIfCancellationRequested();
                 Directory.Move(stage,recovered);
-                candidate=CliPathGuard.ResolveInstalled(client,project,recovered,home);
+                candidate=CliPathGuard.Resolve(client,recovered,project);
                 if(!await CheckRecoveredCli(candidate,searchPath,version,token,client))return null;
                 Write("Recovered client verified. Original installation and account files retained.");return candidate;
             }
