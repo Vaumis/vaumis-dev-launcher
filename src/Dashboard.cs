@@ -2132,7 +2132,7 @@ namespace VaumisDevLauncher
                 desktopEvidence="Windows HTTPS verified; Desktop session not verified.";
                 desktopRepairSuggested=false;
                 // Public HTTPS and the app process are distinct from the authenticated Desktop transport.
-                WriteActivity("No confirmed network or package fault to repair automatically. No package repair indicated.");
+                WriteActivity("Public HTTPS passed. Review bundled engine and runtime evidence separately; no package reset or configuration change performed.");
                 activateAfterCheck=connect&&!closing&&!own.IsCancellationRequested;
                 if(activateAfterCheck)WriteActivity("Explicit Desktop Connect action: opening the registered app after successful preliminary checks.");
             }
