@@ -21,7 +21,7 @@ internal static class CliPathGuardTests
         string previous = Environment.CurrentDirectory;
         try
         {
-            foreach (string p in new string[] { project, nested, installed, special }) Directory.CreateDirectory(p);
+            foreach (string directory in new string[] { project, nested, installed, special }) Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(project, "codex.exe"), "");
             File.WriteAllText(Path.Combine(nested, "codex.exe"), "");
             File.WriteAllText(Path.Combine(installed, "codex.cmd"), "@echo off\r\necho VAUMIS_TEST_SHIM %1\r\nexit /b 0\r\n");
