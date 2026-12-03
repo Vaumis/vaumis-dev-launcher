@@ -13,6 +13,10 @@ namespace VaumisDevLauncher
         internal HttpsProbe(int status, int connect, int exit, string detail)
         { Status=status; ConnectStatus=connect; ExitCode=exit; Detail=detail; }
         internal bool Reachable { get { return ExitCode == 0 && RouteProfile.IsReachableStatus(Status); } }
+        // A bounded same-route retry is allowed only for an unclassified transport interruption.
+        // A received HTTP denial/rate limit, proxy rejection or certificate failure is never retried.
+        internal bool TransientTransportFailure
+        {get{return Status==0&&(ConnectStatus==0||ConnectStatus==200)&&(ExitCode==28||ExitCode==56);}}
     }
     internal static class WindowsCurlProbe
     {
@@ -69,7 +73,7 @@ namespace VaumisDevLauncher
                 case 56: detail="Receive or proxy tunnel failed"; break;
                 default: detail="HTTPS transport failed"; break;
             }
-            return new HttpsProbe(0,connect,result.ExitCode,detail+"; curl exit "+result.ExitCode);
+            return new HttpsProbe(status,connect,result.ExitCode,detail+"; curl exit "+result.ExitCode);
         }
         internal static string DescribeStatus(int status)
         {
