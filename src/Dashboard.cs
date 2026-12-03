@@ -1242,6 +1242,22 @@ namespace VaumisDevLauncher
                 if(IsAdvisoryWebsiteFailure("codex","Direct",publicSite,new HttpsProbe(0,0,exit,"fixture")))return false;
             TraceTest("Recovery fixtures");
             if(!RecoveryFixtureTest())return false;
+            TraceTest("Independent wide/compact layout fixture");
+            using(var page=new WorkspacePage{Padding=new Padding(24,22,24,12)})
+            {
+                var layout=new TableLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=1};
+                var button=new WorkspaceButton{Text="Fixture",Dock=DockStyle.Fill};
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));layout.Controls.Add(button,0,0);
+                page.Attach(layout);
+                foreach(var rtl in new[]{RightToLeft.No,RightToLeft.Yes})
+                {
+                    page.RightToLeft=rtl;
+                    page.Size=new Size(1600,900);page.PerformLayout();
+                    if(page.Width!=1600||page.ContentWidth<700||page.ContentWidth>900||button.Width>900)return false;
+                    page.Size=new Size(520,440);page.PerformLayout();
+                    if(page.Width!=520||page.ContentWidth>520-48||page.ContentWidth<400||button.Width>page.ContentWidth)return false;
+                }
+            }
             TraceTest("Construct hidden dashboard");
             using (Dashboard d = new Dashboard(true))
             {
@@ -1355,6 +1371,7 @@ namespace VaumisDevLauncher
         internal static void RenderWorkspacePreview(string output)
         {
             Directory.CreateDirectory(output);
+            File.WriteAllText(Path.Combine(output,"render-dimensions.csv"),"language,theme,page,requested_width,requested_height,actual_width,actual_height"+Environment.NewLine);
             using(var d=new Dashboard(true))
             {
                 d.folder.Text=Environment.SystemDirectory;
@@ -1381,6 +1398,7 @@ namespace VaumisDevLauncher
                             {
                                 d.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));
                                 image.Save(Path.Combine(output,code+"-"+palette+"-"+page+"-"+size.Width+".png"),System.Drawing.Imaging.ImageFormat.Png);
+                                File.AppendAllText(Path.Combine(output,"render-dimensions.csv"),code+","+palette+","+page+","+size.Width+","+size.Height+","+image.Width+","+image.Height+Environment.NewLine);
                             }
                         }
                     }
