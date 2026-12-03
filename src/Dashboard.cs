@@ -67,7 +67,7 @@ namespace VaumisDevLauncher
             AddRow(grid, 1, "Tool", tool); AddRow(grid, 2, "Network route", mode); AddRow(grid, 3, "HTTP proxy", proxy);
             AddRow(grid, 4, "Project", project); AddRow(grid, 5, "Appearance", theme);
             var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-            scan.Text = "Check connection"; launch.Text = "Open CLI"; cancel.Text = "Cancel"; desktop.Text = "Open Codex Desktop"; daily.Text = "Check & launch CLI"; save.Text = "Save preferences"; forget.Text = "Forget preferences";
+            scan.Text = "Check connection"; launch.Text = "Open CLI"; cancel.Text = "Cancel"; desktop.Text = "Open Codex Desktop"; daily.Text = "Check && launch CLI"; save.Text = "Save preferences"; forget.Text = "Forget preferences";
             foreach (Button b in new[] { daily, scan, launch, desktop, cancel }) { b.AutoSize = true; b.Padding = new Padding(10,4,10,4); actions.Controls.Add(b); }
             grid.Controls.Add(actions, 0, 6); grid.SetColumnSpan(actions, 2);
             status.Text = "Choose an authorized route and check connection."; status.AutoSize = true; status.MaximumSize = new Size(760, 0);
@@ -161,6 +161,15 @@ namespace VaumisDevLauncher
             if (SystemInformation.HighContrast) { bg = SystemColors.Window; surface = SystemColors.Control; fg = SystemColors.WindowText; }
             control.BackColor = control is TextBox || control is ComboBox || control is Button || Object.Equals(control.Tag, "sidebar") ? surface : bg;
             control.ForeColor = fg;
+            if(control is Label) control.BackColor = Color.Transparent;
+            if(control is ComboBox)
+            {
+                ComboBox combo=(ComboBox)control;
+                combo.FlatStyle=FlatStyle.Flat;
+                combo.DrawMode=DrawMode.OwnerDrawFixed;
+                combo.DrawItem-=DrawComboItem;
+                combo.DrawItem+=DrawComboItem;
+            }
             if (control is Button)
             {
                 var button = (Button)control;
@@ -169,6 +178,18 @@ namespace VaumisDevLauncher
                 button.UseVisualStyleBackColor = false;
             }
             foreach (Control child in control.Controls) ApplyTheme(child, dark);
+        }
+        private static void DrawComboItem(object sender, DrawItemEventArgs e)
+        {
+            var combo=(ComboBox)sender;
+            bool selected=(e.State & DrawItemState.Selected)!=0 && (e.State & DrawItemState.ComboBoxEdit)==0;
+            Color bg=selected?SystemColors.Highlight:combo.BackColor;
+            Color fg=selected?SystemColors.HighlightText:combo.ForeColor;
+            using(var brush=new SolidBrush(bg)) e.Graphics.FillRectangle(brush,e.Bounds);
+            if(e.Index>=0)
+                TextRenderer.DrawText(e.Graphics,combo.GetItemText(combo.Items[e.Index]),e.Font,e.Bounds,fg,
+                    TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+            e.DrawFocusRectangle();
         }
         private void NetworkChanged(object s, EventArgs e) { SignalChange(); }
         private void PowerChanged(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume || e.Mode == PowerModes.Suspend) SignalChange(); }
@@ -206,16 +227,16 @@ namespace VaumisDevLauncher
                 RouteProfile profile = await Task.Run(delegate { return RouteProfile.Select(selectedMode, manual, endpoints); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 Stage(2, "2 / 6   Check selected network route");
-                Write(profile.Description);
+                Write(profile.Description + " | Windows curl | TLS verification enabled");
                 bool localReady = await Task.Run(delegate { return profile.CheckLocalListener(1500, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if (!localReady) throw new InvalidOperationException("The selected local HTTP proxy is not accepting TCP connections. Start the configured proxy or review its port. No fallback route attempted.");
                 foreach (Uri endpoint in endpoints)
                 {
-                    int code = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
+                    HttpsProbe result = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
                     own.Token.ThrowIfCancellationRequested();
-                    Write(endpoint.Host + ": HTTP " + (code == 0 ? "transport failed" : code.ToString()));
-                    if (!RouteProfile.IsReachableStatus(code)) throw new InvalidOperationException("Endpoint check failed; no alternate route will be attempted.");
+                    Write(endpoint.Host + ": " + result.Detail);
+                    if (!result.Reachable) throw new InvalidOperationException("Endpoint check failed; no alternate route will be attempted.");
                 }
                 Stage(3, "3 / 6   Verify client startup");
                 // Probe outside the project. Never send a model prompt or log raw client output.

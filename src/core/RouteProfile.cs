@@ -106,30 +106,9 @@ namespace VaumisDevLauncher
             // Authentication is not verified by an unauthenticated HEAD response.
             return (code >= 200 && code < 400) || code == 401 || code == 404 || code == 405;
         }
-        internal int Probe(Uri endpoint, CancellationToken token)
+        internal HttpsProbe Probe(Uri endpoint, CancellationToken token)
         {
-            token.ThrowIfCancellationRequested();
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(endpoint);
-            request.Method = "HEAD";
-            request.AllowAutoRedirect = false;
-            request.Timeout = 10000;
-            request.ReadWriteTimeout = 10000;
-            request.Proxy = proxy == null ? null : new WebProxy(proxy);
-            request.KeepAlive = false;
-            using (token.Register(delegate { request.Abort(); }))
-            {
-                try
-                {
-                    using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
-                        return (int)response.StatusCode;
-                }
-                catch (WebException ex)
-                {
-                    token.ThrowIfCancellationRequested();
-                    using (HttpWebResponse response = ex.Response as HttpWebResponse)
-                        return response == null ? 0 : (int)response.StatusCode;
-                }
-            }
+            return WindowsCurlProbe.Run(endpoint, proxy, token);
         }
     }
 }
