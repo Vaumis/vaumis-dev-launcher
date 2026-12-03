@@ -153,13 +153,16 @@ namespace VaumisDevLauncher
         internal static int StartInteractive(ProcessStartInfo psi)
         {
             Task<int?> unused;
-            return StartInteractiveCore(psi,false,out unused);
+            return StartInteractiveCore(psi,false,false,CancellationToken.None,out unused);
         }
         internal static int StartInteractiveObserved(ProcessStartInfo psi,out Task<int?> earlyExit)
-        {return StartInteractiveCore(psi,true,out earlyExit);}
-        private static int StartInteractiveCore(ProcessStartInfo psi,bool observe,out Task<int?> earlyExit)
+        {return StartInteractiveCore(psi,true,false,CancellationToken.None,out earlyExit);}
+        internal static int StartInteractiveTracked(ProcessStartInfo psi,CancellationToken token,out Task<int?> exit)
+        {return StartInteractiveCore(psi,true,true,token,out exit);}
+        private static int StartInteractiveCore(ProcessStartInfo psi,bool observe,bool trackLifetime,CancellationToken token,out Task<int?> earlyExit)
         {
             earlyExit=null;
+            token.ThrowIfCancellationRequested();
             if (psi == null || !Path.IsPathRooted(psi.FileName) || !File.Exists(psi.FileName))
                 throw new ArgumentException("Absolute executable required.");
             if (!Directory.Exists(psi.WorkingDirectory) || psi.UseShellExecute ||
@@ -183,7 +186,12 @@ namespace VaumisDevLauncher
                     {
                         try
                         {
-                            uint wait=WaitForSingleObject(observed,2000);
+                            uint wait;
+                            do
+                            {
+                                if(token.IsCancellationRequested)return null;
+                                wait=WaitForSingleObject(observed,trackLifetime?250U:2000U);
+                            }while(trackLifetime&&wait==258);
                             if(wait==258)return null;
                             Require(wait==0,"interactive start observation");
                             uint exit;Require(GetExitCodeProcess(observed,out exit),"interactive exit status");
