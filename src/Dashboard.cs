@@ -40,7 +40,9 @@ namespace VaumisDevLauncher
             internal RouteProfile Route;
             internal string Exe,Folder,SearchPath,Stage="Ready to check",Status="Check the selected environment to begin.";
             internal bool Auth,Doctor,WebsiteWarning;
-            internal int Progress;
+            internal int Progress,LaunchGeneration;
+            internal CancellationTokenSource SessionWatch;
+            internal string Session="No session started by this launcher.";
             internal void Reset(){Guard.Invalidate();Route=null;Exe=Folder=SearchPath=null;Auth=Doctor=WebsiteWarning=false;Stage="Connection not verified";Progress=0;Status="Check the selected environment to begin.";}
         }
         private readonly ClientCheck codexState=new ClientCheck(),claudeState=new ClientCheck();
@@ -52,7 +54,7 @@ namespace VaumisDevLauncher
         private readonly Button scan = new WorkspaceButton(), launch = new WorkspaceButton(), cancel = new WorkspaceButton(), browse = new WorkspaceButton(), desktop = new WorkspaceButton(), daily = new WorkspaceButton(), save = new WorkspaceButton(), forget = new WorkspaceButton();
         private RouteSessionGuard guard {get{return CurrentCheck.Guard;}}
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
-        private CancellationTokenSource active, updateCheck, sessionWatch;
+        private CancellationTokenSource active, updateCheck;
         private RouteProfile verifiedRoute {get{return CurrentCheck.Route;}set{CurrentCheck.Route=value;}}
         private string verifiedExe {get{return CurrentCheck.Exe;}set{CurrentCheck.Exe=value;}}
         private string verifiedFolder {get{return CurrentCheck.Folder;}set{CurrentCheck.Folder=value;}}
@@ -79,7 +81,7 @@ namespace VaumisDevLauncher
         private string currentPage="Home";
         private bool automaticChecked;
         private DateTime nextAutomaticCheck=DateTime.MaxValue;
-        private int updateGeneration,launchGeneration;
+        private int updateGeneration;
         private PreviewNotice previewNotice;
         private DateTime previewCheckedUtc;
         private string previewSummary="";
@@ -259,7 +261,7 @@ namespace VaumisDevLauncher
             settingsSections.Add("Appearance",new Control[]{appearance,preferences});settingsSections.Add("Software updates",new Control[]{releaseCard});settingsSections.Add("Privacy and diagnostics",new Control[]{ready});settingsSections.Add("Install preview",new Control[]{install});
             RegisterText(this);
             status.TextChanged+=delegate{if(!translating){string value;if(sourceText.TryGetValue(status,out value)){CurrentCheck.Status=value;diagnosticStatus.Text=value;}}};
-            sessionStatus.TextChanged+=delegate{if(!translating)RenderWorkspaceState();};
+            sessionStatus.TextChanged+=delegate{if(!translating){string value;if(sourceText.TryGetValue(sessionStatus,out value))CurrentCheck.Session=value;RenderWorkspaceState();}};
             ShowSettingsSection("Appearance");
             language.SelectedIndexChanged+=delegate{SetLanguage(UiLanguage.CodeAt(language.SelectedIndex));};
             autoUpdates.CheckedChanged+=delegate{nextAutomaticCheck=autoUpdates.Checked?DateTime.UtcNow.AddSeconds(3):DateTime.MaxValue;};
@@ -272,7 +274,7 @@ namespace VaumisDevLauncher
             launch.Click += delegate { if(launchOverride!=null)launchOverride();else Launch(); };
             desktop.Click += delegate { OpenDesktop(false); };
             browse.Click += delegate { using (var d = new FolderBrowserDialog()) { if (d.ShowDialog(this) == DialogResult.OK) folder.Text = d.SelectedPath; } };
-            tool.SelectedIndexChanged += delegate { progress.Value=CurrentCheck.Progress;progress.Invalidate();phase.Text=CurrentCheck.Stage;status.Text=CurrentCheck.Status;routeSummary.Text=mode.Text+" route • "+(guard.IsFresh()?"Checks completed":"Not verified");RefreshClients();RenderUpdate(); };
+            tool.SelectedIndexChanged += delegate { progress.Value=CurrentCheck.Progress;progress.Invalidate();phase.Text=CurrentCheck.Stage;status.Text=CurrentCheck.Status;sessionStatus.Text=CurrentCheck.Session;routeSummary.Text=mode.Text+" route • "+(guard.IsFresh()?"Checks completed":"Not verified");RefreshClients();RenderUpdate(); };
             mode.SelectedIndexChanged += delegate { proxy.Enabled = mode.Text == "Manual"; Invalidate("Route changed."); ResetUpdate(); };
             proxy.TextChanged += delegate { Invalidate("Proxy changed."); ResetUpdate(); }; folder.TextChanged += delegate { Invalidate("Project changed.",!updating);RequestInventory(); };
             theme.SelectedIndexChanged += delegate { ApplyTheme(this, theme.Text == "Dark"); ApplyTitleBar(); };
@@ -300,7 +302,7 @@ namespace VaumisDevLauncher
                 NetworkChange.NetworkAddressChanged += NetworkChanged;
                 SystemEvents.PowerModeChanged += PowerChanged;
             }
-            FormClosing += delegate { closing = true; codexState.Guard.Invalidate();claudeState.Guard.Invalidate(); if (active != null) active.Cancel(); if(updateCheck!=null)updateCheck.Cancel(); if(sessionWatch!=null)sessionWatch.Cancel(); timer.Stop(); };
+            FormClosing += delegate { closing = true; codexState.Guard.Invalidate();claudeState.Guard.Invalidate(); if (active != null) active.Cancel(); if(updateCheck!=null)updateCheck.Cancel(); foreach(var state in new[]{codexState,claudeState})if(state.SessionWatch!=null)state.SessionWatch.Cancel(); timer.Stop(); };
             Disposed += delegate
             {
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
@@ -1545,7 +1547,8 @@ namespace VaumisDevLauncher
                 d.status.Text="Synthetic fault";d.Stage(0,"Check failed");if(d.readinessSummary.Text!="Review check results"||d.connectionTone!="error"||d.codexStateText.Text!="Synthetic fault")return false;d.Invalidate("Synthetic invalidation");
                 d.daily.PerformClick();d.ShowPage("Connection");if(!d.scan.Visible||!d.scan.Enabled)return false;d.scan.PerformClick();
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
-                d.sessionStatus.Text="Latest CLI process ended.";d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
+                d.sessionStatus.Text="Latest CLI process ended.";d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;
+                d.chooseClaude.PerformClick();if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
                 if(checkAndLaunch!=0||check!=2||d.launch.Enabled)return false;
                 long generation=d.guard.Begin();
                 if(!d.guard.TryComplete(generation))return false;
@@ -1659,31 +1662,33 @@ namespace VaumisDevLauncher
                 var watch=new CancellationTokenSource();
                 try{DiagnosticRunner.StartInteractiveTracked(psi,watch.Token,out observation);}
                 catch{watch.Dispose();throw;}
-                if(sessionWatch!=null)sessionWatch.Cancel();
-                sessionWatch=watch;
-                int request=++launchGeneration;
+                ClientCheck owner=CurrentCheck;
+                if(owner.SessionWatch!=null)owner.SessionWatch.Cancel();
+                owner.SessionWatch=watch;
+                int request=++owner.LaunchGeneration;
                 sessionStatus.Text="Latest CLI process is running; model connectivity is not continuously verified.";
                 status.Text = "CLI process started. Actual account and model status are shown by the official client.";
                 Write("CLI start requested; existing sessions not modified. The new console may have its own Windows taskbar icon.");
-                ObserveLaunch(observation,request,watch);
+                ObserveLaunch(observation,owner,request,watch);
             }
             catch { if(!closing)Invalidate("CLI could not be started. Verify again."); }
             finally{launchPending=false;if(!closing)RenderUpdate();}
         }
-        private async void ObserveLaunch(Task<int?> observation,int request,CancellationTokenSource watch)
+        private async void ObserveLaunch(Task<int?> observation,ClientCheck owner,int request,CancellationTokenSource watch)
         {
             try
             {
                 int? exit=await observation;
-                if(closing||IsDisposed||request!=launchGeneration||watch.IsCancellationRequested)return;
+                if(closing||IsDisposed||request!=owner.LaunchGeneration||watch.IsCancellationRequested)return;
                 if(exit.HasValue)
                 {
-                    sessionStatus.Text=exit.Value==0?"Latest CLI process ended.":"Latest CLI process ended with an error. Review diagnostics.";
-                    Write("Latest CLI process exited; exit code "+exit.Value+". No automatic restart; other sessions unaffected.");
+                    owner.Session=exit.Value==0?"Latest CLI process ended.":"Latest CLI process ended with an error. Review diagnostics.";
+                    if(CurrentCheck==owner)sessionStatus.Text=owner.Session;
+                    Write("["+(owner==codexState?"codex":"claude")+"] CLI process exited; exit code "+exit.Value+". No automatic restart; other sessions unaffected.");
                 }
             }
-            catch(Exception){if(!closing&&!IsDisposed&&request==launchGeneration){sessionStatus.Text="Session observation unavailable.";Write("Console process observation unavailable.");}}
-            finally{if(sessionWatch==watch)sessionWatch=null;watch.Dispose();}
+            catch(Exception){if(!closing&&!IsDisposed&&request==owner.LaunchGeneration){owner.Session="Session observation unavailable.";if(CurrentCheck==owner)sessionStatus.Text=owner.Session;Write("Console process observation unavailable.");}}
+            finally{if(owner.SessionWatch==watch)owner.SessionWatch=null;watch.Dispose();}
         }
     }
     internal static class Program
