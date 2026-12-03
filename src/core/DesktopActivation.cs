@@ -34,6 +34,19 @@ namespace VaumisDevLauncher
             // Never use this path for a manually scoped HTTP proxy.
             return fresh && selectedTool == "codex" && (mode == "Direct" || mode == "System") && IsSupportedId(id);
         }
+        internal static string PackageHealth(ProbeResult result)
+        {
+            if(result==null||result.TimedOut||!result.OutputComplete||result.ExitCode!=0)return "unknown";
+            string value=(result.StandardOutput??result.Output??"").Trim();
+            switch(value){case "OK":return "ok";case "MISSING":return "missing";case "UNHEALTHY":return "unhealthy";default:return "unknown";}
+        }
+        internal static ProcessStartInfo HealthCheck()
+        {
+            string powershell=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
+            return new ProcessStartInfo(powershell,
+                "-NoLogo -NoProfile -NonInteractive -Command \"$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'OpenAI.Codex' | Where-Object { $_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' }); if ($p.Count -eq 0) { 'MISSING' } elseif ($p.Count -eq 1) { if ([string]$p[0].Status -eq 'Ok') { 'OK' } else { 'UNHEALTHY' } } else { 'UNKNOWN' }\"")
+            {UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+        }
         internal static ProcessStartInfo Discovery()
         {
             string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
