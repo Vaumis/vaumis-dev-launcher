@@ -201,8 +201,8 @@ namespace VaumisDevLauncher
             missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;repairNow.Visible=false;repairNow.Click+=delegate{RequestRepair();};installClaude.Visible=false;installClaude.Click+=delegate{InstallMissingClaude();};AddWide(home,Actions(repairNow,installClaude,missingClientSetup));
             desktopCheck.Click+=delegate{CheckDesktop();};
             claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan(true);};
-            codexOpen.Click+=delegate{if(codexOpen.Enabled)OpenClientFromHome(0);};
-            claudeOpen.Click+=delegate{if(claudeOpen.Enabled)OpenClientFromHome(1);};
+            codexOpen.Click+=delegate{if(codexOpen.Enabled)OpenClientFromHome(0,scanOverride,launchOverride);};
+            claudeOpen.Click+=delegate{if(claudeOpen.Enabled)OpenClientFromHome(1,scanOverride,launchOverride);};
             desktopHome.Click+=delegate{if(!DesktopAvailable())return;if(desktopOverride!=null)desktopOverride();else OpenDesktop(true);};
             ConfigureLabel(desktopHint,"Desktop uses its own network settings. CLI checks are separate.");desktopHint.Tag="muted";AddWide(home,desktopHint);
             cancel.Dock=DockStyle.Top;cancel.Visible=false;cancel.Margin=new Padding(3,2,3,4);AddWide(home,cancel);
@@ -1300,7 +1300,7 @@ namespace VaumisDevLauncher
             }
             }
         }
-        private void OpenClientFromHome(int index)
+        private void OpenClientFromHome(int index,Action<bool> scanOverride,Action launchOverride)
         {
             if(closing||active!=null||updating||launchPending||!ValidRouteInput(mode.Text,proxy.Text))return;
             tool.SelectedIndex=index;
