@@ -321,7 +321,15 @@ namespace VaumisDevLauncher
                 for(int i=0;i<parts.Length;i++)
                 {
                     if(parts[i].EndsWith(" route",StringComparison.Ordinal))
-                        parts[i]=Translate(code,parts[i].Substring(0,parts[i].Length-6))+" "+Translate(code,"Route");
+                    {
+                        string exactRoute=Lookup(code,parts[i]);
+                        if(exactRoute!=parts[i])parts[i]=exactRoute;
+                        else
+                        {
+                            string kind=Translate(code,parts[i].Substring(0,parts[i].Length-6));
+                            parts[i]=IsRtl(code)?Translate(code,"Route")+" "+kind:kind+" "+Translate(code,"Route");
+                        }
+                    }
                     else parts[i]=Translate(code,parts[i]);
                 }
                 return String.Join(" • ",parts);
