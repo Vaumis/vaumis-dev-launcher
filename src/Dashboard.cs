@@ -544,8 +544,8 @@ namespace VaumisDevLauncher
             SetStatusButton(claudeCheck,ToneFor(claudeState,false,!idle&&!desktopChecking&&!codexSelected,valid));
             SetStatusButton(desktopCheck,desktopChecking?"busy":desktopTone);
             SetToolState(desktopStateText,desktopChecking?"busy":desktopTone,desktopRegistration!=null?"Desktop found; connection not verified.":null);
-            SetToolState(codexStateText,((WorkspaceButton)daily).StatusTone,codexState.Route!=null&&codexState.Guard.IsFresh()?codexState.Auth?(codexState.Doctor?"HTTP and WebSocket verified; model not tested.":"WebSocket or HTTP not confirmed."):"Local sign-in not confirmed.":null);
-            SetToolState(claudeStateText,claudeCheck.StatusTone,claudeState.Route!=null&&claudeState.Guard.IsFresh()?claudeState.Auth?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed.":null);
+            SetToolState(codexStateText,((WorkspaceButton)daily).StatusTone,((WorkspaceButton)daily).StatusTone=="error"?codexState.Status:codexState.Route!=null&&codexState.Guard.IsFresh()?codexState.Auth?(codexState.Doctor?"HTTP and WebSocket verified; model not tested.":"WebSocket or HTTP not confirmed."):"Local sign-in not confirmed":null);
+            SetToolState(claudeStateText,claudeCheck.StatusTone,claudeCheck.StatusTone=="error"?claudeState.Status:claudeState.Route!=null&&claudeState.Guard.IsFresh()?claudeState.Auth?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed":null);
             var connectionButton=(WorkspaceButton)navigation["Connection"];
             connectionButton.StatusTone=connectionTone;
             connectionButton.AccessibleDescription=L(connectionTone=="success"?"Readiness checks passed":connectionTone=="busy"?"Checking environment":(connectionTone=="warning"||connectionTone=="error")?"Review check results":"Ready to check");
@@ -858,7 +858,7 @@ namespace VaumisDevLauncher
         }
         private void SetToolState(Label label,string tone,string evidence)
         {
-            string value=tone=="busy"?"Checking environment":tone=="error"?"Check failed — see diagnostics":evidence??(tone=="warning"?"Review check results":tone=="success"?"Readiness checks passed":"Not checked");
+            string value=tone=="busy"?"Checking environment":tone=="error"?(evidence??"Check failed — see diagnostics"):evidence??(tone=="warning"?"Review check results":tone=="success"?"Readiness checks passed":"Not checked");
             string old;if(!sourceText.TryGetValue(label,out old)||old!=value)label.Text=value;
             label.Tag=tone=="success"?"success-text":tone=="error"?"error-text":tone=="warning"?"warning-text":"muted";
             ApplyTheme(label,theme.Text!="Light");
@@ -1542,7 +1542,7 @@ namespace VaumisDevLauncher
                 d.chooseCodex.PerformClick();if(d.tool.Text!="Codex CLI"||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
                 d.quickTheme.PerformClick();if(d.theme.Text!="Light")return false;d.quickTheme.PerformClick();if(d.theme.Text!="Dark")return false;
                 d.mode.SelectedItem="Manual";if(d.daily.Enabled||d.desktopHome.Enabled)return false;d.desktopHome.PerformClick();if(graphical!=1)return false;d.proxy.Text="http://127.0.0.1:8080";if(!d.daily.Enabled)return false;d.mode.SelectedItem="System";
-                d.Stage(0,"Check failed");if(d.readinessSummary.Text!="Review check results"||d.connectionTone!="error")return false;d.Invalidate("Synthetic invalidation");
+                d.status.Text="Synthetic fault";d.Stage(0,"Check failed");if(d.readinessSummary.Text!="Review check results"||d.connectionTone!="error"||d.codexStateText.Text!="Synthetic fault")return false;d.Invalidate("Synthetic invalidation");
                 d.daily.PerformClick();d.ShowPage("Connection");if(!d.scan.Visible||!d.scan.Enabled)return false;d.scan.PerformClick();
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
                 d.sessionStatus.Text="Latest CLI process ended.";d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
@@ -1551,6 +1551,9 @@ namespace VaumisDevLauncher
                 if(!d.guard.TryComplete(generation))return false;
                 d.verifiedRoute=new RouteProfile(null);d.verifiedExe="synthetic";d.verifiedAuth=false;d.verifiedDoctor=false;
                 d.RenderUpdate();
+                if(((WorkspaceButton)d.daily).StatusTone!="warning")return false;
+                d.verifiedAuth=true;d.verifiedDoctor=true;d.RenderUpdate();
+                if(((WorkspaceButton)d.daily).StatusTone!="success"||d.codexStateText.Text!="HTTP and WebSocket verified; model not tested.")return false;
                 if(!d.launch.Enabled)return false;
                 d.launch.PerformClick();if(open!=1)return false;
                 d.ShowPage("Home");d.codexOpen.PerformClick();if(open!=2||d.claudeOpen.Enabled)return false;
