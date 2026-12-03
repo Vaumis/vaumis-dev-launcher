@@ -485,6 +485,25 @@ namespace VaumisDevLauncher
             return new ProcessStartInfo(winget,"install --id Anthropic.ClaudeCode --exact --source winget --scope user --silent --disable-interactivity --accept-package-agreements --accept-source-agreements")
                 {UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         }
+        internal static string ClaudeInstallFailure(ProbeResult result)
+        {
+            if(result==null)return "Installer result unavailable.";
+            if(result.TimedOut)return "Installer timed out. Check Windows App Installer and its local logs before retrying.";
+            if(!result.OutputComplete)return "Installer output incomplete. Recheck installed client before retrying.";
+            switch(unchecked((uint)result.ExitCode))
+            {
+                case 0x8A150007u: return "Windows App Installer is too old for the manifest. Update App Installer.";
+                case 0x8A150008u: return "Installer download failed. Check the configured network and Windows App Installer logs.";
+                case 0x8A150010u: return "No compatible installer for this system or user scope. Review official setup.";
+                case 0x8A150011u: case 0x8A15002Du: case 0x8A15003Fu: return "Installer integrity or security check failed. Do not bypass verification.";
+                case 0x8A15000Bu: case 0x8A15000Fu: case 0x8A150012u: case 0x8A150015u: case 0x8A150045u: return "WinGet source unavailable or invalid. Review Windows App Installer sources.";
+                case 0x8A150014u: return "Official package not found in configured WinGet source. Review official setup.";
+                case 0x8A150019u: return "Installer requires administrator privileges. Review official setup; no automatic elevation.";
+                case 0x8A15001Au: case 0x8A15003Au: case 0x8A15001Bu: case 0x8A15001Cu: return "Installation blocked by security or policy. No override attempted.";
+                case 0x8A150041u: case 0x8A150046u: return "Installer agreements were not accepted.";
+                default:return "Installer failed; inspect Windows App Installer local logs. No alternate source attempted.";
+            }
+        }
         private async void InstallMissingClaude()
         {
             if(closing||offlineMode||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System"||CurrentCheck.Stage!="Client discovery failed"||CurrentCheck.RepairEligible)return;
@@ -502,7 +521,8 @@ namespace VaumisDevLauncher
                 WriteActivity("Windows package manager result: "+(result.TimedOut?"timeout":!result.OutputComplete?"incomplete output":"exit "+result.ExitCode+" (0x"+unchecked((uint)result.ExitCode).ToString("X8")+")"));
                 if(result.TimedOut||!result.OutputComplete||result.ExitCode!=0)
                 {
-                    status.Text="Official installation failed; no alternate source attempted.";
+                    string detail=ClaudeInstallFailure(result);
+                    status.Text=detail;WriteActivity("[claude] "+detail);
                     Stage(0,"Client discovery failed");return;
                 }
                 installed=true;
@@ -510,7 +530,7 @@ namespace VaumisDevLauncher
                 SetActivityStep(status.Text);
             }
             catch(OperationCanceledException){status.Text="Cancelled";}
-            catch(Exception ex){if(!closing){status.Text="Official installation failed; no alternate source attempted.";WriteActivity("Installation unavailable: "+ex.GetType().Name);}}
+            catch(Exception ex){if(!closing){status.Text="Official installation failed; no alternate source attempted.";WriteActivity("Installation unavailable: "+(ex is InvalidOperationException?"Windows App Installer alias unavailable or could not start. Open official setup; check App Installer.":ex.GetType().Name));}}
             finally
             {
                 EndActivity(status.Text);active=null;own.Dispose();
