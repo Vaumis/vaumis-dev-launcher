@@ -101,7 +101,8 @@ namespace VaumisDevLauncher
             if(Regex.IsMatch(text,@"(?i)\bERR_CERT_[A-Z_]+\b|certificate verify failed|certificate validation failed"))categories.Add("TLS certificate");
             if(Regex.IsMatch(text,@"(?i)\bERR_NAME_NOT_RESOLVED\b|failed to resolve host"))categories.Add("DNS");
             if(Regex.IsMatch(text,@"(?im)\bwebsocket\b[^\r\n]{0,200}\b(?:timed out|timeout|connection reset|handshake failed)\b"))categories.Add("WebSocket transport");
-            if(Regex.IsMatch(text,@"(?im)\bapp[- ]server\b[^\r\n]{0,200}\b(?:handshake timed out|handshake timeout|failed to connect|stale or unreachable)\b"))categories.Add("app-server handshake");
+            if(Regex.IsMatch(text,@"(?im)\bapp[- ]server\b[^\r\n]{0,200}\b(?:handshake timed out|handshake timeout|failed to connect|stale or unreachable|is not available)\b"))categories.Add("app-server handshake");
+            if(Regex.IsMatch(text,@"(?im)\bunsupported feature enablement\b[^\r\n]{0,200}\bworkspace_dependencies\b"))categories.Add("Desktop/app-server feature mismatch");
             if(Regex.IsMatch(text,@"(?i)\b(?:HTTP(?:/[0-9.]+)?|unexpected status(?: code)?)\s*[:=]?\s*401\b"))categories.Add("authentication rejection");
             if(Regex.IsMatch(text,@"(?i)\b(?:HTTP(?:/[0-9.]+)?|unexpected status(?: code)?)\s*[:=]?\s*403\b"))categories.Add("access denial");
             if(Regex.IsMatch(text,@"(?i)\b(?:HTTP(?:/[0-9.]+)?|unexpected status(?: code)?)\s*[:=]?\s*429\b"))categories.Add("rate limit");
@@ -134,6 +135,8 @@ namespace VaumisDevLauncher
                         token.ThrowIfCancellationRequested();
                         if(++count>128)return "Desktop log scan limit reached; no cause inferred.";
                         if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)continue;
+                        // A newer zero-byte log can mask an earlier useful log in this session.
+                        if(new FileInfo(file).Length==0)continue;
                         DateTime stamp=File.GetLastWriteTimeUtc(file);
                         if(stamp>=utcNow.AddMinutes(-15)&&stamp<=utcNow.AddMinutes(1)&&stamp>written){latest=file;written=stamp;}
                     }
