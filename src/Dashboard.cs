@@ -44,7 +44,7 @@ namespace VaumisDevLauncher
         private PreviewNotice previewNotice;
         private DateTime previewCheckedUtc;
         private string previewSummary="";
-        private readonly Button previewDownload=new Button();
+        private readonly Button previewDownload=new Button(), cancelUpdate=new Button();
         private readonly Label previewDetails=new Label();
         private string uiLanguage="en";
         private bool translating;
@@ -132,7 +132,8 @@ namespace VaumisDevLauncher
             var releasePage=new Button{Text="Release notes"};releasePage.Click+=delegate{OpenProjectPage();};
             previewDownload.Text="Download preview";previewDownload.Click+=delegate{OpenPreviewDownload();};
             ConfigureLabel(previewDetails,"");
-            AddWide(releaseCard,Actions(updateButton,previewDownload,checkUpdate,storeUpdate,releasePage));AddWide(releaseCard,previewDetails);AddWide(releaseCard,autoUpdates);
+            cancelUpdate.Text="Cancel";cancelUpdate.Click+=delegate{if(updating&&active!=null){active.Cancel();cancelUpdate.Enabled=false;}};
+            AddWide(releaseCard,Actions(updateButton,previewDownload,checkUpdate,cancelUpdate,storeUpdate,releasePage));AddWide(releaseCard,previewDetails);AddWide(releaseCard,autoUpdates);
             var autoHint=new Label{Tag="muted"};ConfigureLabel(autoHint,"Checks release metadata only. No automatic installation.");AddWide(releaseCard,autoHint);
             AddWide(settings,releaseCard);
             var ready=Card();AddTitle(ready,"Privacy and diagnostics");
@@ -317,6 +318,11 @@ namespace VaumisDevLauncher
             if(standalone&&!ReleaseUpdate.TrustConfigured&&!String.IsNullOrEmpty(previewSummary))summary=previewSummary;
             updateStatus.Text=summary;
             previewDownload.Enabled=standalone&&!ReleaseUpdate.TrustConfigured&&PreviewFresh()&&active==null&&!updating;
+            cancelUpdate.Visible=standalone&&updating;
+            cancelUpdate.Enabled=updating&&active!=null&&!active.IsCancellationRequested;
+            previewDownload.Tag=previewDownload.Enabled?"primary":"secondary";
+            updateButton.Tag=updateButton.Enabled?"primary":"secondary";
+            ApplyTheme(previewDownload,theme.Text!="Light");ApplyTheme(updateButton,theme.Text!="Light");
             previewDetails.Visible=standalone&&!ReleaseUpdate.TrustConfigured;
             previewDetails.Text=previewNotice!=null&&PreviewFresh()?"SHA-256: "+previewNotice.Digest:"Unsigned preview: manual download only. Automatic installation is disabled.";
             autoUpdates.Enabled=standalone;
@@ -460,7 +466,7 @@ namespace VaumisDevLauncher
                     previewSummary=notice==null?"No newer preview found.":"Unsigned preview available: "+notice.Version.ToString(3);
                     updates.Result(null,false);
                 }
-                nextAutomaticCheck=autoUpdates.Checked?DateTime.UtcNow.AddHours(12):DateTime.MaxValue;
+                nextAutomaticCheck=autoUpdates.Checked?(previewNotice!=null?DateTime.UtcNow.AddMinutes(25):DateTime.UtcNow.AddHours(12)):DateTime.MaxValue;
             }
             catch(OperationCanceledException){if(generation==updateGeneration){updates.Reset();previewSummary="";}}
             catch(Exception){if(generation==updateGeneration){updates.Failure();previewNotice=null;previewSummary="Update check unavailable. Use Check now to try again.";}}
@@ -748,6 +754,14 @@ namespace VaumisDevLauncher
                 d.RenderUpdate();if(d.updateButton.Enabled||!d.updateStatus.Text.Contains("trusted publisher"))return false;
                 d.updates.Result(null,true);d.RenderUpdate();if(d.updateButton.Enabled||!d.updateStatus.Text.Contains("No newer"))return false;
                 d.ResetUpdate();
+                if(d.previewDownload.Enabled)return false;
+                string noticeJson="{\"channel\":\"unsigned-preview\",\"version\":\"99.0.0\",\"sha256\":\""+new string('a',64)+"\",\"source_commit\":\""+new string('b',40)+"\",\"run_id\":123,\"artifact_id\":456,\"expires_utc\":\""+DateTime.UtcNow.AddHours(2).ToString("yyyy-MM-ddTHH:mm:ss'Z'",System.Globalization.CultureInfo.InvariantCulture)+"\"}";
+                d.previewNotice=PreviewNotice.Parse(noticeJson,ReleaseUpdate.Current,DateTime.UtcNow);
+                d.previewCheckedUtc=DateTime.UtcNow;d.previewSummary="Unsigned preview available: 99.0.0";d.RenderUpdate();
+                if(!d.previewDownload.Enabled||d.updateButton.Enabled||!d.previewDetails.Text.Contains(new string('a',64)))return false;
+                d.updating=true;d.RenderUpdate();if(d.previewDownload.Enabled)return false;d.updating=false;
+                d.previewCheckedUtc=DateTime.UtcNow.AddMinutes(-31);d.RenderUpdate();if(d.previewDownload.Enabled)return false;
+                d.ResetUpdate();if(d.previewDownload.Enabled)return false;
                 d.language.SelectedIndex=1;
                 if(d.navigation["Settings"].Text!="تنظیمات"||d.pageHost.RightToLeft!=RightToLeft.Yes||d.log.RightToLeft!=RightToLeft.No||d.updateButton.Enabled)return false;
                 d.language.SelectedIndex=2;
