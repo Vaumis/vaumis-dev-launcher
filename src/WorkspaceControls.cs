@@ -37,6 +37,10 @@ namespace VaumisDevLauncher
                     else if(Glyph=="Theme"){g.DrawEllipse(p,6,6,8,8);for(int i=0;i<8;i++){double t=i*Math.PI/4;g.DrawLine(p,(float)(10+6*Math.Cos(t)),(float)(10+6*Math.Sin(t)),(float)(10+9*Math.Cos(t)),(float)(10+9*Math.Sin(t)));}}
                     else if(Glyph=="Claude"){g.DrawLine(p,3,10,17,10);g.DrawLine(p,10,3,10,17);g.DrawLine(p,5,5,15,15);g.DrawLine(p,15,5,5,15);}
                     else if(Glyph=="Check"){g.DrawLines(p,new[]{new Point(3,10),new Point(8,15),new Point(17,5)});}
+                    else if(Glyph=="Plug"){g.DrawLine(p,7,2,7,7);g.DrawLine(p,13,2,13,7);g.DrawLines(p,new[]{new Point(4,7),new Point(16,7),new Point(16,11),new Point(10,15),new Point(4,11),new Point(4,7)});g.DrawLine(p,10,15,10,19);}
+                    else if(Glyph=="Error"||Glyph=="Cancel"){g.DrawEllipse(p,2,2,16,16);if(Glyph=="Error"){g.DrawLine(p,6,6,14,14);g.DrawLine(p,14,6,6,14);}else g.DrawLine(p,5,15,15,5);}
+                    else if(Glyph=="Warning"){g.DrawLines(p,new[]{new Point(10,2),new Point(18,17),new Point(2,17),new Point(10,2)});g.DrawLine(p,10,7,10,11);g.DrawLine(p,10,14,10,14);}
+                    else if(Glyph=="Download"){g.DrawLine(p,10,2,10,13);g.DrawLines(p,new[]{new Point(5,8),new Point(10,13),new Point(15,8)});g.DrawLines(p,new[]{new Point(3,14),new Point(3,18),new Point(17,18),new Point(17,14)});}
                 }
             }
             finally{g.Restore(old);}
@@ -56,10 +60,11 @@ namespace VaumisDevLauncher
         protected override void OnPaint(PaintEventArgs e)
         {
             if(SystemInformation.HighContrast&&String.IsNullOrEmpty(Provider)){base.OnPaint(e);return;}
-            Color bg=Enabled?BackColor:Dark?Color.FromArgb(43,46,50):Color.FromArgb(225,221,213);
+            bool liveStatus=StatusTone=="busy"&&!SystemInformation.HighContrast;
+            Color bg=Enabled||liveStatus?BackColor:Dark?Color.FromArgb(43,46,50):Color.FromArgb(225,221,213);
             if(Enabled&&(hover||pressed))bg=pressed?ControlPaint.Dark(bg,0.15f):Dark?ControlPaint.Light(bg,0.12f):ControlPaint.Dark(bg,0.06f);
-            Color fg=Enabled?ForeColor:Dark?Color.FromArgb(157,166,176):Color.FromArgb(108,112,116);
-            Color border=Enabled?FlatAppearance.BorderColor:Dark?Color.FromArgb(65,70,76):Color.FromArgb(194,190,182);
+            Color fg=Enabled||liveStatus?ForeColor:Dark?Color.FromArgb(157,166,176):Color.FromArgb(108,112,116);
+            Color border=Enabled||liveStatus?FlatAppearance.BorderColor:Dark?Color.FromArgb(65,70,76):Color.FromArgb(194,190,182);
             if(Width<4||Height<4)return;
             if(!String.IsNullOrEmpty(Provider)){PaintClient(e,bg,fg,border);return;}
             e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);
