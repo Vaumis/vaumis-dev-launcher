@@ -15,6 +15,16 @@ namespace VaumisDevLauncher
         internal static bool IsRtl(string code){return code=="fa"||code=="he"||code=="ar";}
         private static readonly Dictionary<string,string[]> International=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Connect",new[]{"Connecter","Conectar","התחברות","Подключить","连接","連線","接続","연결","اتصال","Conectar","Bağlan","कनेक्ट करें","Connetti"}},
+            {"Connecting…",new[]{"Connexion…","Conectando…","מתחבר…","Подключение…","连接中…","連線中…","接続中…","연결 중…","جارٍ الاتصال…","Conectando…","Bağlanıyor…","कनेक्ट हो रहा है…","Connessione…"}},
+            {"Network connected",new[]{"Réseau connecté","Red conectada","הרשת מחוברת","Сеть подключена","网络已连接","網路已連線","ネットワーク接続済み","네트워크 연결됨","الشبكة متصلة","Rede conectada","Ağ bağlı","नेटवर्क कनेक्ट है","Rete connessa"}},
+            {"Connection unconfirmed",new[]{"Connexion non confirmée","Conexión sin confirmar","החיבור לא אומת","Подключение не подтверждено","连接未确认","連線未確認","接続未確認","연결 미확인","الاتصال غير مؤكد","Conexão não confirmada","Bağlantı doğrulanmadı","कनेक्शन अपुष्ट","Connessione non confermata"}},
+            {"Connection failed",new[]{"Échec de connexion","Conexión fallida","החיבור נכשל","Ошибка подключения","连接失败","連線失敗","接続失敗","연결 실패","فشل الاتصال","Falha na conexão","Bağlantı başarısız","कनेक्शन विफल","Connessione fallita"}},
+            {"Sign-in unconfirmed",new[]{"Connexion au compte non confirmée","Inicio de sesión sin confirmar","הכניסה לא אומתה","Вход не подтверждён","登录未确认","登入未確認","ログイン未確認","로그인 미확인","تسجيل الدخول غير مؤكد","Login não confirmado","Oturum doğrulanmadı","साइन-इन अपुष्ट","Accesso non confermato"}},
+            {"Not installed",new[]{"Non installé","No instalado","לא מותקן","Не установлено","未安装","未安裝","未インストール","미설치","غير مثبت","Não instalado","Yüklü değil","इंस्टॉल नहीं है","Non installato"}},
+            {"Installing…",new[]{"Installation…","Instalando…","מתקין…","Установка…","安装中…","安裝中…","インストール中…","설치 중…","جارٍ التثبيت…","Instalando…","Yükleniyor…","इंस्टॉल हो रहा है…","Installazione…"}},
+            {"Cancelling…",new[]{"Annulation…","Cancelando…","מבטל…","Отмена…","取消中…","取消中…","キャンセル中…","취소 중…","جارٍ الإلغاء…","Cancelando…","İptal ediliyor…","रद्द हो रहा है…","Annullamento…"}},
+            {"Check network settings",new[]{"Vérifier le réseau","Revisar la red","בדיקת הגדרות רשת","Проверить сеть","检查网络设置","檢查網路設定","ネットワーク設定を確認","네트워크 설정 확인","تحقق من إعدادات الشبكة","Verificar rede","Ağ ayarlarını kontrol et","नेटवर्क सेटिंग जाँचें","Verifica rete"}},
             {"Windows app repair",new[]{"Réparation Windows","Reparación en Windows","תיקון יישום ב-Windows","Восстановление приложения Windows","Windows 应用修复","Windows 應用程式修復","Windows アプリ修復","Windows 앱 복구","إصلاح تطبيق Windows","Reparo de aplicativo Windows","Windows uygulama onarımı","Windows ऐप मरम्मत","Riparazione app Windows"}},
             {"Checking Windows package health",new[]{"Vérification du paquet Windows","Comprobando paquete de Windows","בדיקת תקינות חבילת Windows","Проверка состояния пакета Windows","检查 Windows 软件包状态","檢查 Windows 套件狀態","Windows パッケージの状態を確認中","Windows 패키지 상태 확인","فحص سلامة حزمة Windows","Verificando integridade do pacote Windows","Windows paket durumu denetleniyor","Windows पैकेज की स्थिति जाँच","Verifica integrità pacchetto Windows"}},
             {"Desktop package or registration needs attention.",new[]{"Le paquet ou l’enregistrement Desktop nécessite une vérification.","El paquete o registro de Desktop necesita revisión.","חבילת Desktop או רישומה דורשים בדיקה.","Пакет или регистрация Desktop требует проверки.","桌面应用包或注册需要检查。","桌面應用程式套件或註冊需要檢查。","Desktop パッケージまたは登録の確認が必要です。","Desktop 패키지 또는 등록 확인 필요.","تحتاج حزمة Desktop أو تسجيلها إلى مراجعة.","Pacote ou registro Desktop precisa de revisão.","Desktop paketi veya kaydı inceleme gerektiriyor.","Desktop पैकेज या पंजीकरण की जाँच आवश्यक है।","Il pacchetto o la registrazione Desktop richiede verifica."}},
@@ -189,6 +199,16 @@ namespace VaumisDevLauncher
         }
         private static readonly Dictionary<string,string[]> Map=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Connect",new[]{"اتصال","Verbinden"}},
+            {"Connecting…",new[]{"در حال اتصال…","Verbindet…"}},
+            {"Network connected",new[]{"شبکه متصل است","Netz verbunden"}},
+            {"Connection unconfirmed",new[]{"اتصال تأیید نشد","Verbindung unbestätigt"}},
+            {"Connection failed",new[]{"اتصال ناموفق","Verbindung fehlgeschlagen"}},
+            {"Sign-in unconfirmed",new[]{"ورود تأیید نشد","Anmeldung unbestätigt"}},
+            {"Not installed",new[]{"نصب نشده","Nicht installiert"}},
+            {"Installing…",new[]{"در حال نصب…","Installiert…"}},
+            {"Cancelling…",new[]{"در حال لغو…","Wird abgebrochen…"}},
+            {"Check network settings",new[]{"بررسی تنظیمات شبکه","Netzeinstellungen prüfen"}},
             {"Save appearance",new[]{"ذخیره زبان و ظاهر","Darstellung speichern"}},
             {"Update available",new[]{"نسخه جدید موجود است","Update verfügbar"}},
             {"Build verification",new[]{"گزارش ساخت و اعتبارسنجی","Buildprüfung"}},
