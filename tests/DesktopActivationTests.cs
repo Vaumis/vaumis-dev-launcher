@@ -74,6 +74,15 @@ internal static class DesktopActivationTests
             Check(DesktopActivation.RecentLogEvidence(root,now,System.Threading.CancellationToken.None).Contains("No recent"),"old evidence excluded");
         }
         finally{if(System.IO.Directory.Exists(root))System.IO.Directory.Delete(root,true);}
+        string audit=DesktopActivation.RuntimeAuditSummary(Report("VERSION=26.1021.3705.0\nBUNDLED_PRESENT\nOVERRIDE_USER\nprivate-path-or-token\nAUDIT_COMPLETE"));
+        Check(audit.Contains("26.1021.3705.0")&&audit.Contains("bundled engine=present")&&audit.Contains("override=user"),"specific runtime audit evidence");
+        Check(!audit.Contains("private-path-or-token"),"runtime audit never exports raw paths or values");
+        Check(DesktopActivation.RuntimeAuditSummary(Report("VERSION=26.1021.3705.0\nOVERRIDE_USER")).Contains("inconclusive"),"partial runtime audit not trusted");
+        Check(DesktopActivation.RuntimeAuditSummary(Report("BUNDLED_NOT_FOUND\nAUDIT_COMPLETE")).Contains("not observed"),"no override inferred without evidence");
+        string encoded=DesktopActivation.RuntimeAudit().Arguments.Split(' ')[4];
+        string script=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(encoded));
+        Check(script.Contains("Get-AppxPackage")&&script.Contains("CODEX_CLI_PATH")&&!script.Contains("SetEnvironmentVariable")&&!script.Contains("Remove-Item"),"read-only runtime audit");
+        Check(DesktopActivation.ClassifyDesktopLog("Desktop startup policy read failed attempt=1 phase=policy-read reason=protocol").Contains("startup protocol mismatch"),"specific Desktop startup protocol failure");
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
