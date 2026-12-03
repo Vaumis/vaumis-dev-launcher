@@ -60,7 +60,8 @@ namespace VaumisDevLauncher
         protected override void OnPaint(PaintEventArgs e)
         {
             if(SystemInformation.HighContrast&&String.IsNullOrEmpty(Provider)){base.OnPaint(e);return;}
-            bool liveStatus=StatusTone=="busy"&&!SystemInformation.HighContrast;
+            // A disabled action cannot be invoked, but its last verified result remains visible.
+            bool liveStatus=(StatusTone=="busy"||StatusTone=="success"||StatusTone=="warning"||StatusTone=="error")&&!SystemInformation.HighContrast;
             Color bg=Enabled||liveStatus?BackColor:Dark?Color.FromArgb(43,46,50):Color.FromArgb(225,221,213);
             if(Enabled&&(hover||pressed))bg=pressed?ControlPaint.Dark(bg,0.15f):Dark?ControlPaint.Light(bg,0.12f):ControlPaint.Dark(bg,0.06f);
             Color fg=Enabled||liveStatus?ForeColor:Dark?Color.FromArgb(157,166,176):Color.FromArgb(108,112,116);
