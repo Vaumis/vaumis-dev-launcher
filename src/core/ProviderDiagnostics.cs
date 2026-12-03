@@ -103,6 +103,16 @@ namespace VaumisDevLauncher
             catch(ArgumentException){return "Unrecognized diagnostic report.";}
             catch(InvalidOperationException){return "Unrecognized diagnostic report.";}
         }
+        internal static bool CodexTransientRetryEligible(ProbeResult result)
+        {
+            // Fixed classifier output, not raw diagnostic strings. Mixed causes
+            // are not eligible. A diagnostic timeout itself is not proof of a transport fault.
+            string evidence=CodexFailureEvidence(result);
+            const string suffix=". Review official Doctor locally before changing settings.";
+            return evidence=="Possible transport timeout"+suffix||
+                evidence=="Possible transport interruption"+suffix||
+                evidence=="Possible transport timeout; Possible transport interruption"+suffix;
+        }
         private static string SafeStatus(object value)
         {return Object.Equals(value,"ok")?"ok":Object.Equals(value,"warning")?"warning":Object.Equals(value,"fail")?"fail":"unknown";}
         private static string CheckStatus(Dictionary<string,object> checks,string key)
