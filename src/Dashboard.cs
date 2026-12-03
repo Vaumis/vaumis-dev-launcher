@@ -2130,6 +2130,7 @@ namespace VaumisDevLauncher
                 WriteActivity(evidence);
                 SetActivityProgress(8,8,false);
                 desktopEvidence="Windows HTTPS verified; Desktop session not verified.";
+                if(nativeDoctor.ExitCode==91||nativeDoctor.ExitCode==92||nativeDoctor.ExitCode==93)desktopEvidence="Desktop engine verification incomplete; see diagnostics.";
                 desktopRepairSuggested=false;
                 // Public HTTPS and the app process are distinct from the authenticated Desktop transport.
                 WriteActivity("Public HTTPS passed. Review bundled engine and runtime evidence separately; no package reset or configuration change performed.");
@@ -2176,7 +2177,7 @@ namespace VaumisDevLauncher
                 if(closing)return;
                 desktopRegistration=id;
                 desktopTone="warning";
-                desktopEvidence=processId==0?"Desktop activation accepted; process not identified.":"Desktop activation accepted; connection not verified.";
+                desktopEvidence=processId==0?"Desktop activation accepted; process not identified.":"Windows accepted Desktop activation. Actual Desktop connection remains unverified.";
                 WriteActivity("Official graphical app activation accepted. No CLI launched; Desktop network and model status not verified.");
                 if(processId!=0)
                 {
