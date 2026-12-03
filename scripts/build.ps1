@@ -12,6 +12,7 @@ $tests = @(
     @($core[3],$core[4],(Resolve-Path 'tests\DiagnosticRunnerTests.cs').Path),
     @($core[3],$core[5],(Resolve-Path 'tests\DesktopActivationTests.cs').Path),
     @($core[2],$core[3],$core[6],$core[7],$core[13],(Resolve-Path 'tests\LauncherPreferencesTests.cs').Path),
+    @($core[2],$core[3],$core[6],$core[7],$core[13],(Resolve-Path 'tests\AppearanceTests.cs').Path),
     @($core[3],(Resolve-Path 'tests\InteractiveLaunchTests.cs').Path),
     @($core[2],$core[3],$core[7],(Resolve-Path 'tests\WindowsCurlProbeTests.cs').Path),
     @($core[2],$core[3],$core[7],$core[8],$core[15],(Resolve-Path 'tests\ReleaseUpdateTests.cs').Path),
@@ -46,7 +47,7 @@ try {
     if ($p.ExitCode -ne 0) { throw 'Application self-test failed' }
     Move-Item -LiteralPath $temp -Destination $exe -Force
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-    if ($info.ProductName -ne 'VAUMIS Dev Launcher' -or $info.FileVersion -ne '2.4.11.0') { throw 'Product version resource mismatch' }
+    if ($info.ProductName -ne 'VAUMIS Dev Launcher' -or $info.FileVersion -ne '2.4.12.0') { throw 'Product version resource mismatch' }
     Add-Type -AssemblyName System.Drawing
     $embeddedIcon = [Drawing.Icon]::ExtractAssociatedIcon($exe)
     if (!$embeddedIcon) { throw 'Application icon missing' }
@@ -60,7 +61,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-Preview.ps1') -Destination $dist -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Device-Readiness.ps1') -Destination $dist -Force
     $source = if ($env:GITHUB_SHA -match '^[0-9a-fA-F]{40}$') { $env:GITHUB_SHA } else { 'local-unverified' }
-    $manifest = [ordered]@{ product='VAUMIS Dev Launcher'; channel='development-preview'; version='2.4.11'; source_commit=$source; executable='VAUMIS-Dev-Launcher.exe'; sha256=$hash; signed=$false }
+    $manifest = [ordered]@{ product='VAUMIS Dev Launcher'; channel='development-preview'; version='2.4.12'; source_commit=$source; executable='VAUMIS-Dev-Launcher.exe'; sha256=$hash; signed=$false }
     $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dist 'BUILD-MANIFEST.json') -Encoding UTF8
     Write-Host "Executable SHA256: $hash"
     & (Join-Path $PSScriptRoot '..\tests\InstallPreview.Tests.ps1') -PackageDirectory $dist

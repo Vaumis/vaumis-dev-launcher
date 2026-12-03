@@ -76,6 +76,25 @@ namespace VaumisDevLauncher
         internal static void Forget(string file) { File.Delete(file); }
     }
 
+    internal sealed class AppearancePreferences
+    {
+        internal readonly string Theme,Language;
+        internal readonly bool AutoUpdates;
+        internal AppearancePreferences(string theme,string language,bool autoUpdates)
+        {
+            if(theme!="Dark"&&theme!="Light")throw new ArgumentException("Invalid theme.");
+            if(!UiLanguage.Supported(language))throw new ArgumentException("Invalid language.");
+            Theme=theme;Language=language;AutoUpdates=autoUpdates;
+        }
+        internal static string DefaultPath(){return Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"appearance.v1");}
+        // Reuse bounded, atomic persistence without saving any actual network/project fields.
+        internal void Save(string path){new LauncherPreferences("Codex CLI","Direct","","",Theme,Language,AutoUpdates).Save(path);}
+        internal static AppearancePreferences Load(string path)
+        {
+            var p=LauncherPreferences.Load(path);return p==null?null:new AppearancePreferences(p.Theme,p.Language,p.AutoUpdates);
+        }
+    }
+
     internal static class DailyLaunchPolicy
     {
         internal static bool CanLaunchAfterCheck(string tool, bool fresh, bool authConfirmed, bool codexNetworkConfirmed)

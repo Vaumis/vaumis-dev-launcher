@@ -15,6 +15,7 @@ namespace VaumisDevLauncher
         internal static bool IsRtl(string code){return code=="fa"||code=="he"||code=="ar";}
         private static readonly Dictionary<string,string[]> International=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Save appearance",new[]{"Enregistrer l’apparence","Guardar apariencia","שמירת מראה","Сохранить оформление","保存外观","儲存外觀","外観を保存","모양 저장","حفظ المظهر","Salvar aparência","Görünümü kaydet","दिखावट सहेजें","Salva aspetto"}},
             {"Update available",new[]{"Mise à jour disponible","Actualización disponible","עדכון זמין","Доступно обновление","有新版本","有新版本","更新あり","업데이트 있음","يتوفر تحديث","Atualização disponível","Güncelleme mevcut","अपडेट उपलब्ध","Aggiornamento disponibile"}},
             {"Build verification",new[]{"Vérification du build","Verificación de compilación","אימות בנייה","Проверка сборки","构建验证","建置驗證","ビルド検証","빌드 검증","التحقق من البناء","Verificação da compilação","Derleme doğrulaması","बिल्ड सत्यापन","Verifica build"}},
             {"Download preview",new[]{"Télécharger l’aperçu","Descargar versión preliminar","הורדת תצוגה מקדימה","Скачать предварительную версию","下载预览版","下載預覽版","プレビュー版をダウンロード","미리보기 다운로드","تنزيل النسخة التجريبية","Baixar prévia","Önizlemeyi indir","पूर्वावलोकन डाउनलोड करें","Scarica anteprima"}},
@@ -133,6 +134,7 @@ namespace VaumisDevLauncher
         }
         private static readonly Dictionary<string,string[]> Map=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Save appearance",new[]{"ذخیره زبان و ظاهر","Darstellung speichern"}},
             {"Update available",new[]{"نسخه جدید موجود است","Update verfügbar"}},
             {"Build verification",new[]{"گزارش ساخت و اعتبارسنجی","Buildprüfung"}},
             {"Could not open official release page.",new[]{"باز کردن صفحه رسمی انتشار ممکن نبود.","Offizielle Veröffentlichungsseite konnte nicht geöffnet werden."}},

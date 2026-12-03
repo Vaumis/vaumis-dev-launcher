@@ -161,7 +161,9 @@ namespace VaumisDevLauncher
             var install=Card();AddTitle(install,"Install preview");
             var installHint=new Label{Tag="muted"};ConfigureLabel(installHint,"Install the current unsigned preview for your Windows account. A matching checksum is not a publisher signature.");AddWide(install,installHint);
             installPreview.Text="Install preview";installPreview.Click+=delegate{InstallCurrentPreview();};AddWide(install,Actions(installPreview));AddWide(settings,install);
-            var preferences=Card();AddTitle(preferences,"Local preferences");AddWide(preferences,Actions(save,forget));AddWide(settings,preferences);
+            var preferences=Card();AddTitle(preferences,"Local preferences");
+            var saveAppearance=new WorkspaceButton{Text="Save appearance"};saveAppearance.Click+=delegate{try{SaveAppearance();MessageBox.Show(this,L("Preferences saved."),L("Settings"));}catch(Exception){MessageBox.Show(this,L("Could not save preferences."),L("Settings"));}};
+            AddWide(preferences,Actions(saveAppearance,save,forget));AddWide(settings,preferences);
             settingsSections.Add("Appearance",new Control[]{appearance,preferences});settingsSections.Add("Software updates",new Control[]{releaseCard});settingsSections.Add("Privacy and diagnostics",new Control[]{ready});settingsSections.Add("Install preview",new Control[]{install});
             RegisterText(this);ShowSettingsSection("Appearance");
             language.SelectedIndexChanged+=delegate{SetLanguage(UiLanguage.CodeAt(language.SelectedIndex));};
@@ -175,15 +177,15 @@ namespace VaumisDevLauncher
             launch.Click += delegate { Launch(); };
             desktop.Click += delegate { OpenDesktop(); };
             browse.Click += delegate { using (var d = new FolderBrowserDialog()) { if (d.ShowDialog(this) == DialogResult.OK) folder.Text = d.SelectedPath; } };
-            tool.SelectedIndexChanged += delegate { Invalidate("Tool changed."); RefreshClients(); };
+            tool.SelectedIndexChanged += delegate { Invalidate("Tool changed.",!updating); };
             mode.SelectedIndexChanged += delegate { proxy.Enabled = mode.Text == "Manual"; Invalidate("Route changed."); ResetUpdate(); };
-            proxy.TextChanged += delegate { Invalidate("Proxy changed."); ResetUpdate(); }; folder.TextChanged += delegate { Invalidate("Project changed."); RefreshClients(); };
+            proxy.TextChanged += delegate { Invalidate("Proxy changed."); ResetUpdate(); }; folder.TextChanged += delegate { Invalidate("Project changed.",!updating); };
             theme.SelectedIndexChanged += delegate { ApplyTheme(this, theme.Text == "Dark"); ApplyTitleBar(); };
             ApplyTheme(this, true);
             timer.Interval = 1000;
             timer.Tick += delegate
             {
-                if(verifiedRoute!=null&&!guard.IsFresh())Invalidate("Check expired. Verify again.");
+                if(verifiedRoute!=null&&!guard.IsFresh())Invalidate("Check expired. Verify again.",false);
                 if(updates.Expire())RenderUpdate();
                 if(previewNotice!=null&&!PreviewFresh()){previewNotice=null;previewSummary="Update status not checked.";RenderUpdate();}
                 if(autoUpdates.Checked&&!closing&&active==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
@@ -560,10 +562,15 @@ namespace VaumisDevLauncher
             progress.Value = value;progress.Invalidate();
             phase.Text = description;
         }
+        private void SaveAppearance()
+        {
+            new AppearancePreferences(theme.Text,uiLanguage,autoUpdates.Checked).Save(AppearancePreferences.DefaultPath());
+        }
         private void SavePreferences()
         {
             try
             {
+                SaveAppearance();
                 new LauncherPreferences(tool.Text, mode.Text, proxy.Text, folder.Text, theme.Text,uiLanguage,autoUpdates.Checked).Save(LauncherPreferences.DefaultPath());
                 Write("Preferences saved locally; no account or verification state saved."); MessageBox.Show(this,L("Preferences saved."),L("Settings"));
             }
@@ -574,16 +581,27 @@ namespace VaumisDevLauncher
             try
             {
                 LauncherPreferences p = LauncherPreferences.Load(LauncherPreferences.DefaultPath());
-                if (p == null) return;
+                if (p == null) { RestoreAppearance(); return; }
                 tool.SelectedItem = p.Tool; mode.SelectedItem = p.Mode; proxy.Text = p.Proxy; folder.Text = p.Project; theme.SelectedItem = p.Theme;
                 language.SelectedIndex=UiLanguage.Index(p.Language);autoUpdates.Checked=p.AutoUpdates;
                 Invalidate("Preferences restored. Check the current connection before launching.");
             }
             catch (Exception) { Invalidate("Saved preferences unreadable. Review current settings; no automatic launch."); }
+            RestoreAppearance();
+        }
+        private void RestoreAppearance()
+        {
+            try
+            {
+                var a=AppearancePreferences.Load(AppearancePreferences.DefaultPath());
+                if(a==null)return;
+                theme.SelectedItem=a.Theme;language.SelectedIndex=UiLanguage.Index(a.Language);autoUpdates.Checked=a.AutoUpdates;
+            }
+            catch(Exception){Write("Appearance preferences unreadable; current defaults retained.");}
         }
         private void ForgetPreferences()
         {
-            try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); Write("Saved preferences deleted; current form remains unchanged."); MessageBox.Show(this,L("Preferences deleted."),L("Settings")); }
+            try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); LauncherPreferences.Forget(AppearancePreferences.DefaultPath()); Write("Saved preferences deleted; current form remains unchanged."); MessageBox.Show(this,L("Preferences deleted."),L("Settings")); }
             catch (Exception) { MessageBox.Show(this,L("Could not delete preferences."),L("Settings")); }
         }
         private static void AddRow(TableLayoutPanel grid, int row, string label, Control control)
@@ -656,10 +674,10 @@ namespace VaumisDevLauncher
             try { if (!closing && IsHandleCreated) BeginInvoke(new Action(delegate { Invalidate("Network or power state changed. Recheck."); ResetUpdate(); })); } catch (InvalidOperationException) { }
         }
         private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); }
-        private void Invalidate(string reason)
+        private void Invalidate(string reason,bool cancelOperation=true)
         {
             guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedAuth = verifiedDoctor = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
-            if (active != null) active.Cancel();
+            if (cancelOperation&&active != null) active.Cancel();
             status.Text = reason;
             routeSummary.Text=mode.Text+" route • Not verified";
             Stage(0, "Connection not verified");
@@ -826,6 +844,13 @@ namespace VaumisDevLauncher
                 if(d.navigation["Settings"].Text!="Settings"||d.updateButton.Text!="Update")return false;
                 d.autoUpdates.Checked=false;
                 if(d.nextAutomaticCheck!=DateTime.MaxValue)return false;
+                using(var pending=new CancellationTokenSource())
+                {
+                    d.active=pending;d.updating=true;d.Invalidate("Synthetic lease expiry",false);
+                    if(pending.IsCancellationRequested)return false;
+                    d.Invalidate("Synthetic route change");if(!pending.IsCancellationRequested)return false;
+                    d.active=null;d.updating=false;d.RenderUpdate();
+                }
                 if (d.launch.Enabled || !d.desktop.Enabled || d.cancel.Enabled || d.proxy.Enabled) return false;
                 d.mode.SelectedIndex = 1;
                 if (!d.proxy.Enabled || d.launch.Enabled || d.desktop.Enabled) return false;
