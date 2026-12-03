@@ -80,17 +80,21 @@ namespace VaumisDevLauncher
             if(found!=null)return found;
             if(tool=="claude")
             {
-                string local=NormalizeDirectory(localAppData);
-                if(local!=null&&local.IndexOf(';')<0)
-                {
-                    string portable=Resolve("claude",Path.Combine(local,@"Microsoft\WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe"),project);
-                    if(portable!=null&&String.Equals(Path.GetExtension(portable),".exe",StringComparison.OrdinalIgnoreCase))return portable;
-                }
+                string portable=ResolveClaudePortable(project,localAppData);
+                if(portable!=null)return portable;
             }
             // Documented official standalone installer paths, never Desktop internals.
             string root=NormalizeDirectory(tool=="codex"?localAppData:home);
             if(root==null||root.IndexOf(';')>=0)return null;
             return Resolve(tool,Path.Combine(root,tool=="codex"?@"Programs\OpenAI\Codex\bin":@".local\bin"),project);
+        }
+
+        internal static string ResolveClaudePortable(string project,string localAppData)
+        {
+            string local=NormalizeDirectory(localAppData);
+            if(local==null||local.IndexOf(';')>=0)return null;
+            string portable=Resolve("claude",Path.Combine(local,@"Microsoft\WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe"),project);
+            return portable!=null&&String.Equals(Path.GetExtension(portable),".exe",StringComparison.OrdinalIgnoreCase)?portable:null;
         }
 
         private static string NormalizeDirectory(string raw)
