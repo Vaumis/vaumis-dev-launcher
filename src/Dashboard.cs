@@ -27,7 +27,7 @@ namespace VaumisDevLauncher
         private string desktopRegistration,desktopTone="neutral";
         private WorkspaceCard openAiActions,anthropicActions;
         private readonly Label desktopStateText=new Label(),codexStateText=new Label(),claudeStateText=new Label();
-        private readonly WorkspaceButton missingClientSetup=new WorkspaceButton{Text="Official setup"};
+        private readonly WorkspaceButton missingClientSetup=new WorkspaceButton{Text="Official setup"},repairNow=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"};
         private bool desktopChecking;
         private readonly Label desktopHint=new Label();
         private readonly bool offlineMode;
@@ -40,11 +40,11 @@ namespace VaumisDevLauncher
             internal readonly RouteSessionGuard Guard=new RouteSessionGuard(120000);
             internal RouteProfile Route;
             internal string Exe,Folder,SearchPath,Stage="Ready to check",Status="Check the selected environment to begin.";
-            internal bool Auth,Doctor,WebsiteWarning;
+            internal bool Auth,Doctor,WebsiteWarning,RepairEligible;
             internal int Progress,LaunchGeneration;
             internal CancellationTokenSource SessionWatch;
             internal string Session="No session started by this launcher.";
-            internal void Reset(){Guard.Invalidate();Route=null;Exe=Folder=SearchPath=null;Auth=Doctor=WebsiteWarning=false;Stage="Connection not verified";Progress=0;Status="Check the selected environment to begin.";}
+            internal void Reset(){Guard.Invalidate();Route=null;Exe=Folder=SearchPath=null;Auth=Doctor=WebsiteWarning=RepairEligible=false;Stage="Connection not verified";Progress=0;Status="Check the selected environment to begin.";}
         }
         private readonly ClientCheck codexState=new ClientCheck(),claudeState=new ClientCheck();
         private ClientCheck CurrentCheck {get{return tool.SelectedIndex==1?claudeState:codexState;}}
@@ -187,7 +187,7 @@ namespace VaumisDevLauncher
             AddToolRow(anthropicActions,0,"Claude Code",claudeCheck,claudeOpen);
             AddToolState(anthropicActions,1,claudeStateText);
             AddWide(home,anthropicActions);
-            missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;AddWide(home,Actions(missingClientSetup));
+            missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;repairNow.Visible=false;repairNow.Click+=delegate{RequestRepair();};AddWide(home,Actions(repairNow,missingClientSetup));
             desktopCheck.Click+=delegate{CheckDesktop();};
             claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan();};
             codexOpen.Click+=delegate{if(!codexOpen.Enabled)return;tool.SelectedIndex=0;if(launch.Enabled){if(launchOverride!=null)launchOverride();else Launch();}};
@@ -531,7 +531,8 @@ namespace VaumisDevLauncher
             desktopHint.Visible=codexSelected&&mode.Text=="Manual";
             status.Visible=!idle&&!desktopChecking;
             readinessSummary.Visible=false;
-            missingClientSetup.Visible=idle&&CurrentCheck.Stage=="Client discovery failed";
+            missingClientSetup.Visible=idle&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
+            repairNow.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=DesktopAvailable();desktopCheck.Enabled=DesktopAvailable();
             claudeCheck.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             codexOpen.Enabled=idle&&codexState.Exe!=null&&codexState.Guard.IsFresh();claudeOpen.Enabled=idle&&claudeState.Exe!=null&&claudeState.Guard.IsFresh();
@@ -1061,6 +1062,18 @@ namespace VaumisDevLauncher
             psi.EnvironmentVariables["NoDefaultCurrentDirectoryInExePath"]="1";
             return psi;
         }
+        private void RequestRepair()
+        {
+            if(active!=null||updating||launchPending||!CurrentCheck.RepairEligible)return;
+            var consent=tool.SelectedIndex==1?autoRepairClaude:autoRepair;
+            if(!consent.Checked)
+            {
+                if(MessageBox.Show(this,L("Allow isolated repair of the existing official npm package? Account and original installation are preserved."),L("Repair and recheck"),MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
+                consent.Checked=true;
+                if(!consent.Checked)return;
+            }
+            BeginScan();
+        }
         private static bool MissingCodexDependency(ProbeResult result)
         {return result!=null&&!result.TimedOut&&result.ExitCode!=0&&result.OutputComplete&&(result.Output??"").IndexOf("Missing optional dependency @openai/codex-",StringComparison.Ordinal)>=0;}
         private static string ReadRepairVersion(string package,string client)
@@ -1084,7 +1097,7 @@ namespace VaumisDevLauncher
             new RouteProfile(null).Apply(psi);
             var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,15000,token);},token).ConfigureAwait(false);
             return !result.TimedOut&&result.ExitCode==0&&result.OutputComplete&&
-                (client=="codex"?(result.Output??"").Trim().Equals("codex-cli "+version,StringComparison.Ordinal):(result.Output??"").Trim().Equals(version+" (Claude Code)",StringComparison.Ordinal));
+                (client=="codex"?(result.StandardOutput??result.Output??"").Trim().Equals("codex-cli "+version,StringComparison.Ordinal):(result.StandardOutput??result.Output??"").Trim().Equals(version+" (Claude Code)",StringComparison.Ordinal));
         }
         private async Task<string> RepairNpmClient(string client,string expectedExe,string project,string searchPath,bool online,CancellationToken token)
         {
@@ -1181,7 +1194,9 @@ namespace VaumisDevLauncher
                 }
                 if (exe == null)
                 {
-                    bool npmPackagePresent=File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm","node_modules",OfficialNpmPackage(selectedTool).Replace('/','\\'),"package.json"));
+                    string packagePath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm","node_modules",OfficialNpmPackage(selectedTool).Replace('/','\\'),"package.json");
+                    bool npmPackagePresent=File.Exists(packagePath);
+                    CurrentCheck.RepairEligible=await Task.Run(delegate{return ReadRepairVersion(packagePath,selectedTool)!=null;},own.Token);
                     status.Text = npmPackagePresent?"Official npm package found but CLI launcher missing or not discoverable. No network check was performed.":"Client installation not found; no network check was performed.";
                     Stage(0, "Client discovery failed");
                     Write("["+selectedTool+"] "+(npmPackagePresent?"Possible incomplete npm installation. "+(allowRepair?"Recovery did not succeed.":"Enable repair consent in Settings and recheck."):"CLI not installed or not discovered in supported local locations. Use Clients > Official setup. No installation attempted."));
@@ -1212,7 +1227,12 @@ namespace VaumisDevLauncher
                 {
                     string detail=version.TimedOut?"CLI version check timed out.":!version.OutputComplete?"CLI version output incomplete.":"CLI version check failed; exit code "+version.ExitCode+".";
                     if(version.OutputComplete&&((selectedTool=="codex"&&MissingCodexDependency(version))||(selectedTool=="claude"&&(version.Output??"").IndexOf("Missing optional dependency @anthropic-ai/claude-code-",StringComparison.Ordinal)>=0)))
+                    {
+                        string prefix=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm");
+                        string packagePath=Path.Combine(prefix,"node_modules",OfficialNpmPackage(selectedTool).Replace('/','\\'),"package.json");
+                        CurrentCheck.RepairEligible=String.Equals(exe,Path.Combine(prefix,selectedTool+".cmd"),StringComparison.OrdinalIgnoreCase)&&await Task.Run(delegate{return ReadRepairVersion(packagePath,selectedTool)!=null;},own.Token);
                         detail="Official npm installation incomplete: platform dependency missing. Review repair consent or official setup.";
+                    }
                     throw new InvalidOperationException(detail);
                 }
                 Write("["+selectedTool+"] CLI version command completed.");
@@ -1467,7 +1487,7 @@ namespace VaumisDevLauncher
                     if(ReadRepairVersion(package,client)!="1.2.3"||CliPathGuard.Resolve(client,stage,project)!=null)return false;
                     string shim=Path.Combine(stage,client+".cmd");
                     string output=client=="codex"?"codex-cli 1.2.3":"1.2.3 (Claude Code)";
-                    File.WriteAllText(shim,"@echo off\r\necho "+output+"\r\nexit /b 0\r\n");
+                    File.WriteAllText(shim,"@echo off\r\necho "+output+"\r\necho synthetic warning 1>&2\r\nexit /b 0\r\n");
                     string candidate=CliPathGuard.Resolve(client,stage,project);
                     if(candidate!=shim||!CheckRecoveredCli(candidate,null,"1.2.3",CancellationToken.None,client).GetAwaiter().GetResult())return false;
                     if(CheckRecoveredCli(candidate,null,"9.9.9",CancellationToken.None,client).GetAwaiter().GetResult())return false;
