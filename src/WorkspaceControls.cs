@@ -8,11 +8,24 @@ namespace VaumisDevLauncher
     internal sealed class WorkspaceButton : Button
     {
         internal bool Dark=true;
-        protected override void OnEnabledChanged(EventArgs e){base.OnEnabledChanged(e);Invalidate();}
+        private bool hover,pressed;
+        protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;Invalidate();}
+        protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=false;pressed=false;Invalidate();}
+        protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button==MouseButtons.Left){pressed=true;Invalidate();}}
+        protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);pressed=false;Invalidate();}
+        protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){pressed=false;Invalidate();}}
+        protected override void OnEnabledChanged(EventArgs e){base.OnEnabledChanged(e);hover=false;pressed=false;Invalidate();}
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            Size native=base.GetPreferredSize(proposedSize);
+            Size measured=TextRenderer.MeasureText(Text,Font);
+            return new Size(Math.Max(native.Width,measured.Width+Padding.Horizontal+20),Math.Max(native.Height,measured.Height+Padding.Vertical+10));
+        }
         protected override void OnPaint(PaintEventArgs e)
         {
             if(SystemInformation.HighContrast){base.OnPaint(e);return;}
             Color bg=Enabled?BackColor:Dark?Color.FromArgb(43,46,50):Color.FromArgb(225,221,213);
+            if(Enabled&&(hover||pressed))bg=pressed?ControlPaint.Dark(bg,0.15f):Dark?ControlPaint.Light(bg,0.12f):ControlPaint.Dark(bg,0.06f);
             Color fg=Enabled?ForeColor:Dark?Color.FromArgb(157,166,176):Color.FromArgb(108,112,116);
             Color border=Enabled?FlatAppearance.BorderColor:Dark?Color.FromArgb(65,70,76):Color.FromArgb(194,190,182);
             using(var brush=new SolidBrush(bg))e.Graphics.FillRectangle(brush,ClientRectangle);
