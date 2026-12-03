@@ -17,7 +17,7 @@ namespace VaumisDevLauncher
     {
         private readonly ComboBox tool = new ComboBox(), mode = new ComboBox(), theme = new ComboBox();
         private readonly TextBox proxy = new TextBox(), folder = new TextBox(), log = new TextBox();
-        private readonly Label status = new Label(), heading = new Label(), phase = new Label(), navTitle = new Label();
+        private readonly Label status = new Label(), phase = new Label(), navTitle = new Label();
         private readonly ProgressBar progress = new ProgressBar();
         private readonly Button scan = new Button(), launch = new Button(), cancel = new Button(), browse = new Button(), desktop = new Button(), daily = new Button(), save = new Button(), forget = new Button();
         private readonly RouteSessionGuard guard = new RouteSessionGuard(120000);
@@ -29,7 +29,7 @@ namespace VaumisDevLauncher
         private bool verifiedAuth, verifiedDoctor;
         private bool updating;
         private readonly PackageChannel packageChannel=PackageIdentity.Detect();
-        private readonly Button updateButton = new Button(), setupHelp = new Button(), readinessButton = new Button();
+        private readonly Button updateButton = new Button(), readinessButton = new Button();
         private readonly UpdateStatus updates=new UpdateStatus();
         private readonly Button checkUpdate=new Button(), storeUpdate=new Button(), refreshClients=new Button(), advancedToggle=new Button();
         private readonly Label updateStatus=new Label(), homeUpdate=new Label(), codexCard=new Label(), claudeCard=new Label(), selectedClient=new Label(), routeSummary=new Label();
@@ -147,7 +147,7 @@ namespace VaumisDevLauncher
             timer.Tick += delegate
             {
                 if(verifiedRoute!=null&&!guard.IsFresh())Invalidate("Check expired. Verify again.");
-                if(updates.Expire()){RenderUpdate();nextAutomaticCheck=DateTime.UtcNow;}
+                if(updates.Expire())RenderUpdate();
                 if(!closing&&active==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
                 { nextAutomaticCheck=DateTime.MaxValue; CheckUpdates(); }
             };
@@ -212,6 +212,14 @@ namespace VaumisDevLauncher
                 bool codex=CliPathGuard.ResolveInstalled("codex",project,path,home)!=null,claude=CliPathGuard.ResolveInstalled("claude",project,path,home)!=null;
                 codexCard.Text=codex?"Installed • sign-in and service access not verified":"Not found • review official setup";
                 claudeCard.Text=claude?"Installed • sign-in and service access not verified":"Not found • review official setup";
+                if(verifiedRoute!=null&&guard.IsFresh())
+                {
+                    string auth=verifiedAuth?"Local sign-in configured":"Local sign-in not confirmed";
+                    if(tool.Text=="Codex CLI")
+                        codexCard.Text="Installed • "+auth+" • "+(verifiedDoctor?"Network checks passed":"Network readiness not confirmed")+" • "+(verifiedDesktopId!=null?"Desktop registration found":"Desktop registration not confirmed")+" • Model access not tested";
+                    else
+                        claudeCard.Text="Installed • "+auth+" • HTTPS checks passed • Model access not tested";
+                }
                 selectedClient.Text=tool.Text=="Codex CLI"?codexCard.Text:claudeCard.Text;
             }
             catch(Exception){codexCard.Text=claudeCard.Text=selectedClient.Text="Local inventory unavailable.";}
@@ -472,6 +480,7 @@ namespace VaumisDevLauncher
             status.Text = reason;
             routeSummary.Text=mode.Text+" route • Not verified";
             Stage(0, "Connection not verified");
+            RefreshClients();
         }
         private async void BeginScan(bool launchAfterCheck)
         {
@@ -576,6 +585,7 @@ namespace VaumisDevLauncher
                 verifiedRoute = profile; verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedMode = selectedMode; verifiedAuth = authOk; verifiedDoctor = doctorOk;
                 launch.Enabled = DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool,guard.IsFresh(),authOk,doctorOk);
                 routeSummary.Text=selectedMode+" route • Checks completed";
+                RefreshClients();
                 desktop.Enabled = DesktopActivation.CanRequest(selectedTool, selectedMode, appId, guard.IsFresh());
                 status.Text = (selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
                     (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
@@ -603,6 +613,10 @@ namespace VaumisDevLauncher
                 if(d.updateButton.Enabled||d.pages.Count!=6)return false;
                 foreach(string page in new[]{"Connection","Clients","Readiness","Updates","Settings","Home"})d.ShowPage(page);
                 if(d.currentPage!="Home"||d.updateButton.Enabled)return false;
+                d.updates.Result(new ReleaseCandidate(new Version(9,0,0,0),"fixture",new string('a',64),1),false);
+                d.RenderUpdate();if(d.updateButton.Enabled||!d.updateStatus.Text.Contains("trusted publisher"))return false;
+                d.updates.Result(null,true);d.RenderUpdate();if(d.updateButton.Enabled||!d.updateStatus.Text.Contains("No newer"))return false;
+                d.ResetUpdate();
                 if (d.launch.Enabled || d.desktop.Enabled || d.cancel.Enabled || d.proxy.Enabled) return false;
                 d.mode.SelectedIndex = 1;
                 if (!d.proxy.Enabled || d.launch.Enabled || d.desktop.Enabled) return false;
@@ -622,6 +636,7 @@ namespace VaumisDevLauncher
         }
         private void OpenDesktop()
         {
+            if (active!=null||updating)return;
             if (!DesktopActivation.CanRequest("codex", verifiedMode, verifiedDesktopId, guard.IsFresh()))
             { Invalidate("Desktop verification expired or unavailable."); return; }
             if (MessageBox.Show(this, "Windows opens the registered Codex app using its own network settings. The launcher cannot verify Desktop proxy inheritance, login or connection. Existing sessions are not restarted. Open the app?", "Open Codex Desktop", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
@@ -637,6 +652,7 @@ namespace VaumisDevLauncher
         }
         private void Launch()
         {
+            if(active!=null||updating)return;
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             if (!DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool, guard.IsFresh(), verifiedAuth, verifiedDoctor))
             {
