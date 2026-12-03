@@ -185,8 +185,9 @@ namespace VaumisDevLauncher
                 env = EnvironmentBlock(psi);
                 var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)) };
                 // CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT
-                Require(CreateInteractiveProcess(psi.FileName, new StringBuilder("\"" + psi.FileName + "\" " + psi.Arguments),
-                    IntPtr.Zero, IntPtr.Zero, false, 0x00000410, env, psi.WorkingDirectory, ref startup, out proc), "interactive console creation");
+                if(!CreateInteractiveProcess(psi.FileName, new StringBuilder("\"" + psi.FileName + "\" " + psi.Arguments),
+                    IntPtr.Zero, IntPtr.Zero, false, 0x00000410, env, psi.WorkingDirectory, ref startup, out proc))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"Interactive console creation failed.");
                 if(observe)
                 {
                     // Observe this exact process handle, not a potentially reused PID.
