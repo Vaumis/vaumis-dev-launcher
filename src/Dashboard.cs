@@ -506,11 +506,19 @@ namespace VaumisDevLauncher
             if(snapshot.IndexOf("Found Claude Code",StringComparison.OrdinalIgnoreCase)>=0)return "Official Claude Code package located.";
             return null;
         }
+        internal static bool ClaudeInstallNeedsVerification(ProbeResult result)
+        {
+            // Installer process exit is independent of bounded console capture.
+            // Zero exit or explicit already-installed result warrants discovery/startup,
+            // not a claim that the application was installed successfully.
+            if(result==null||result.TimedOut)return false;
+            uint exit=unchecked((uint)result.ExitCode);
+            return exit==0||exit==0x8A150061u||exit==0x8A15010Du;
+        }
         internal static string ClaudeInstallFailure(ProbeResult result)
         {
             if(result==null)return "Installer result unavailable.";
             if(result.TimedOut)return "Installer timed out. Check Windows App Installer and its local logs before retrying.";
-            if(!result.OutputComplete)return "Installer output incomplete. Recheck installed client before retrying.";
             if(result.ExitCode!=0&&unchecked((uint)result.ExitCode)==0x80190193u)return "Installer request denied (HTTP 403). No alternate download attempted.";
             switch(unchecked((uint)result.ExitCode))
             {
@@ -523,7 +531,16 @@ namespace VaumisDevLauncher
                 case 0x8A150019u: return "Installer requires administrator privileges. Review official setup; no automatic elevation.";
                 case 0x8A15001Au: case 0x8A15003Au: case 0x8A15001Bu: case 0x8A15001Cu: return "Installation blocked by security or policy. No override attempted.";
                 case 0x8A150041u: case 0x8A150046u: return "Installer agreements were not accepted.";
-                default:return "Installer failed; inspect Windows App Installer local logs. No alternate source attempted.";
+                case 0x8A150059u: return "Installed WinGet does not support a required argument. Update Windows App Installer.";
+                case 0x8A150102u: return "Another installation is running. Do not start a duplicate installer.";
+                case 0x8A150104u: case 0x8A150110u: return "Required installation dependencies unavailable. Review official setup.";
+                case 0x8A150105u: return "Insufficient disk space. Free space before retrying.";
+                case 0x8A150106u: return "Insufficient memory. Close unused applications before retrying.";
+                case 0x8A150107u: return "Installer reports no network connection. Check Windows network.";
+                case 0x8A150109u: case 0x8A15010Au: return "Installer reports a required restart. Save work and restart manually.";
+                case 0x8A150005u: case 0x8A15010Cu: return "Installer reports cancellation. Check existing installation before retrying.";
+                case 0x8A15010Fu: return "Installation blocked by policy. No override attempted.";
+                default:return !result.OutputComplete?"Installer output incomplete. Recheck installed client before retrying.":"Installer failed; inspect Windows App Installer local logs. No alternate source attempted.";
             }
         }
         private void SetClaudeInstallOutcome(string outcome,bool installed)
@@ -550,14 +567,14 @@ namespace VaumisDevLauncher
                 var reporter=new Progress<string>(delegate(string stage){if(!closing&&active==own&&!own.IsCancellationRequested&&installingClaude)SetActivityStep(stage);});
                 ProbeResult result=await Task.Run(delegate{return DiagnosticRunner.Run(ClaudeInstallCommand(alias),300000,own.Token,delegate(string snapshot){string stage=ClaudeInstallerStage(snapshot);if(stage!=null&&stage!=lastStage){lastStage=stage;((IProgress<string>)reporter).Report(stage);}});},own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                WriteActivity("Windows package manager result: "+(result.TimedOut?"timeout":!result.OutputComplete?"incomplete output":"exit "+result.ExitCode+" (0x"+unchecked((uint)result.ExitCode).ToString("X8")+")"));
-                if(result.TimedOut||!result.OutputComplete||result.ExitCode!=0)
+                WriteActivity("Windows package manager result: "+(result.TimedOut?"timeout":"exit "+result.ExitCode+" (0x"+unchecked((uint)result.ExitCode).ToString("X8")+")")+(result.OutputComplete?"":"; console capture incomplete"));
+                if(!ClaudeInstallNeedsVerification(result))
                 {
                     string detail=ClaudeInstallFailure(result);
                     outcome=detail;WriteActivity("[claude] "+detail);return;
                 }
                 installed=true;
-                outcome="Installation completed; checking installed client.";
+                outcome=result.ExitCode==0&&result.OutputComplete?"Installation completed; checking installed client.":"Installer exit requires verification of the installed client.";
                 SetActivityStep(outcome);
             }
             catch(OperationCanceledException){outcome="Claude Code installation cancelled; check installed client before retrying.";}
@@ -1624,6 +1641,10 @@ namespace VaumisDevLauncher
                 if(ClaudeInstallerStage("Downloading test\nSuccessfully verified installer hash\nStarting package install")!="Installing verified Claude Code package.")return false;
                 if(ClaudeInstallerStage("token=secret")!=null)return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x80190193u)}).Contains("403"))return false;
+                if(!ClaudeInstallNeedsVerification(new ProbeResult{ExitCode=0,OutputComplete=false}))return false;
+                if(!ClaudeInstallNeedsVerification(new ProbeResult{ExitCode=unchecked((int)0x8A150061u)}))return false;
+                if(ClaudeInstallNeedsVerification(new ProbeResult{ExitCode=0,TimedOut=true})||ClaudeInstallNeedsVerification(new ProbeResult{ExitCode=unchecked((int)0x80190193u)}))return false;
+                if(!ClaudeInstallFailure(new ProbeResult{ExitCode=unchecked((int)0x8A150105u)}).Contains("disk space"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{TimedOut=true}).Contains("timed out"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=false}).Contains("incomplete"))return false;
                 var install=ClaudeInstallCommand(fake);
