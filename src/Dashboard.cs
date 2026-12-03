@@ -782,7 +782,7 @@ namespace VaumisDevLauncher
             button.StatusTone=tone;
             string prior;if(!sourceText.TryGetValue(button,out prior)||prior!=caption)button.Text=caption;
             button.AccessibleName=client+" — "+L(caption);
-            button.AccessibleDescription=L(tone=="success"?"HTTP and WebSocket verified; model not tested.":tone=="busy"?"Operation in progress":tone=="warning"||tone=="error"?"Review check results":"Connect");
+            button.AccessibleDescription=L(tone=="success"?(client=="Codex Desktop"?"Desktop engine network verified; session not verified.":"Network checks passed"):tone=="busy"?"Operation in progress":tone=="warning"||tone=="error"?"Review check results":"Connect");
             button.Glyph=caption=="Cancelled"||caption=="Cancelling…"?"Cancel":caption=="Installing…"?"Download":tone=="busy"?"Connection":tone=="success"?"Check":tone=="error"?"Error":tone=="warning"?"Warning":"Plug";
             ApplyTheme(button,theme.Text!="Light");
         }
@@ -1454,14 +1454,9 @@ namespace VaumisDevLauncher
         {
             if(!CanOpenCli(index==0?codexState:claudeState))return;
             tool.SelectedIndex=index;
-            if(verifiedExe!=null&&verifiedRoute!=null&&guard.IsFresh())
-            {
-                if(launchOverride!=null)launchOverride();else Launch();
-                return;
-            }
-            // An explicit Open action can request a fresh check and open in one step.
-            // A plain Check action never launches; an unsuccessful check never auto-opens.
-            if(scanOverride!=null)scanOverride(true);else BeginScan(index==1,true);
+            // Do not turn Open into a new connection attempt if readiness has expired.
+            if(!CanOpenCli(CurrentCheck)){RenderUpdate();return;}
+            if(launchOverride!=null)launchOverride();else Launch();
         }
         private async void BeginScan(bool offerMissingInstall=false,bool openAfterCheck=false)
         {
@@ -2147,12 +2142,12 @@ namespace VaumisDevLauncher
                 bool nativeConfirmed;ProviderDiagnostics.CodexJsonSummary(nativeDoctor,out nativeConfirmed);
                 if(nativeDoctor.ExitCode==91||nativeDoctor.ExitCode==92||nativeDoctor.ExitCode==93)desktopEvidence="Desktop engine verification incomplete; see diagnostics.";
                 else if(health=="ok"&&nativeConfirmed&&desktopGuard.TryComplete(desktopGeneration))
-                {desktopVerifiedRoute=profile;desktopTone="success";desktopEvidence="HTTP and WebSocket verified; model not tested.";}
+                {desktopVerifiedRoute=profile;desktopTone="success";desktopEvidence="Desktop engine network verified; session not verified.";}
                 else {desktopTone="warning";desktopEvidence="Desktop found; connection not verified.";}
                 desktopRepairSuggested=false;
                 // Public HTTPS and the app process are distinct from the authenticated Desktop transport.
                 WriteActivity("Public HTTPS passed. Review bundled engine and runtime evidence separately; no package reset or configuration change performed.");
-                WriteActivity("Desktop connection check finished. No graphical app opened. Use the separate Open action when ready.");
+                WriteActivity("Desktop connection check finished. No graphical app opened. The separate Open action requires verified engine readiness.");
             }
             catch(OperationCanceledException){desktopTone="neutral";desktopEvidence="Cancelled";}
             catch(Exception){desktopTone="error";desktopEvidence=desktopRegistration==null?"Desktop verification expired or unavailable.":"Windows network check failed; Desktop session not verified.";if(!closing)WriteActivity("Desktop diagnostic failed; no alternate route attempted.");}
