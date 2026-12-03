@@ -14,6 +14,7 @@ internal static class InteractiveLaunchTests
     private static int Main(string[] args)
     {
         if(args.Length==1 && args[0]=="--synthetic-exit")return 17;
+        if(args.Length==1 && args[0]=="--synthetic-delayed-exit"){Thread.Sleep(2600);return 23;}
         if(args.Length==1 && args[0]=="--synthetic-child")
         {
             string target=Path.Combine(Environment.CurrentDirectory,"child-result.txt");
@@ -58,6 +59,20 @@ internal static class InteractiveLaunchTests
             System.Threading.Tasks.Task<int?> observation;
             Check(DiagnosticRunner.StartInteractiveObserved(early,out observation)>0,"observed interactive process identity");
             Check(observation.Wait(8000)&&observation.Result==17,"exact early exit status captured");
+            using(var watch=new CancellationTokenSource())
+            {
+                var delayed=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--synthetic-delayed-exit"){UseShellExecute=false,WorkingDirectory=dir};
+                System.Threading.Tasks.Task<int?> lifetime;
+                Check(DiagnosticRunner.StartInteractiveTracked(delayed,watch.Token,out lifetime)>0,"tracked process identity");
+                Check(lifetime.Wait(8000)&&lifetime.Result==23,"capture exit after startup window");
+                int pid2=DiagnosticRunner.StartInteractiveTracked(delayed,watch.Token,out lifetime);
+                using(var child=Process.GetProcessById(pid2))
+                {
+                    watch.Cancel();
+                    Check(lifetime.Wait(2000)&&lifetime.Result==null,"cancel observation only");
+                    Check(child.WaitForExit(8000)&&child.ExitCode==23,"cancelling observation preserves child");
+                }
+            }
             Console.WriteLine("PASS: "+count+" interactive-launch assertions");
             return 0;
         }
