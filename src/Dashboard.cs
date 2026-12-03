@@ -506,8 +506,8 @@ namespace VaumisDevLauncher
         }
         private async void InstallMissingClaude()
         {
-            if(closing||offlineMode||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System"||CurrentCheck.Stage!="Client discovery failed"||CurrentCheck.RepairEligible)return;
-            if(MessageBox.Show(this,L("Install official Claude Code using Windows App Installer and accept its package and source agreements? The Windows network route is unchanged. An access denial stops installation."),L("Install Claude Code"),MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
+            if(closing||offlineMode||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System"||(CurrentCheck.Stage!="Client discovery failed"&&!CurrentCheck.RepairEligible))return;
+            if(MessageBox.Show(this,L("Install official Claude Code using Windows App Installer and accept its package and source agreements? Existing installations and account data are retained. The Windows network route is unchanged. An access denial stops installation."),L("Install Claude Code"),MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
             if(closing||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System")return;
             var own=new CancellationTokenSource();active=own;cancel.Enabled=true;bool installed=false;
             BeginActivity("claude",false,"Installing official Claude Code");
@@ -615,7 +615,7 @@ namespace VaumisDevLauncher
             status.Visible=!idle&&!desktopChecking;
             readinessSummary.Visible=false;
             missingClientSetup.Visible=idle&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
-            installClaude.Visible=installClaudeDetails.Visible=idle&&!codexSelected&&CurrentCheck.Stage=="Client discovery failed"&&!CurrentCheck.RepairEligible;
+            installClaude.Visible=installClaudeDetails.Visible=idle&&!codexSelected&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
             installClaude.Enabled=installClaudeDetails.Enabled=idle&&!codexSelected&&mode.Text=="System";
             repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=desktopDetailsOpen.Enabled=DesktopAvailable();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopAvailable();
@@ -1364,6 +1364,25 @@ namespace VaumisDevLauncher
                         psi=CliPathGuard.Create(exe,"--version",false,Environment.SystemDirectory,searchPath);profile.Apply(psi);
                         version=await Task.Run(delegate{return DiagnosticRunner.Run(psi,10000,own.Token);},own.Token);
                         own.Token.ThrowIfCancellationRequested();
+                    }
+                }
+                if(selectedTool=="claude"&&!version.TimedOut&&version.OutputComplete&&version.ExitCode!=0&&(version.Output??"").IndexOf("Missing optional dependency @anthropic-ai/claude-code-",StringComparison.Ordinal)>=0)
+                {
+                    string portable=await Task.Run(delegate{return CliPathGuard.ResolveClaudePortable(full,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    if(portable!=null&&!String.Equals(portable,exe,StringComparison.OrdinalIgnoreCase))
+                    {
+                        WriteActivity("[claude] Incomplete npm installation; checking existing WinGet Claude Code executable. No new installation or account change.");
+                        ProcessStartInfo portableInfo=CliPathGuard.Create(portable,"--version",false,Environment.SystemDirectory,searchPath);
+                        profile.Apply(portableInfo);
+                        ProbeResult portableVersion=await Task.Run(delegate{return DiagnosticRunner.Run(portableInfo,10000,own.Token);},own.Token);
+                        own.Token.ThrowIfCancellationRequested();
+                        if(!portableVersion.TimedOut&&portableVersion.OutputComplete&&portableVersion.ExitCode==0)
+                        {
+                            exe=portable;version=portableVersion;
+                            WriteActivity("[claude] Existing WinGet executable started successfully; continuing readiness checks.");
+                        }
+                        else WriteActivity("[claude] WinGet executable startup not verified; original installation error retained.");
                     }
                 }
                 if(version.TimedOut||version.ExitCode!=0||!version.OutputComplete)
