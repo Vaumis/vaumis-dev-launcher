@@ -2035,8 +2035,34 @@ namespace VaumisDevLauncher
                 var broker=new TaskCompletionSource<uint>();d.desktopActivationPending=broker.Task;d.RenderUpdate();
                 if(d.desktopHome.Enabled||d.desktopCheck.Enabled||!d.codexOpen.Enabled)return false;
                 broker.SetResult(1);d.RenderUpdate();if(d.desktopHome.Enabled||!d.desktopCheck.Enabled)return false;
-                long dg=d.desktopGuard.Begin();if(!d.desktopGuard.TryComplete(dg))return false;d.desktopRegistration="OpenAI.Codex_2p2nqsd0c76g0!App";d.desktopVerifiedRoute=new RouteProfile(null);d.desktopTone="success";d.RenderUpdate();if(!d.desktopHome.Enabled)return false;d.desktopHome.PerformClick();if(graphical!=1)return false;
-                d.desktopGuard.Invalidate();d.RenderUpdate();if(d.desktopHome.Enabled)return false;
+                TraceTest("Independent Desktop readiness and launch observation");
+                long dg=d.desktopGuard.Begin();if(!d.desktopGuard.TryComplete(dg))return false;
+                d.desktopRegistration="OpenAI.Codex_2p2nqsd0c76g0!App";
+                var desktopRoute=new RouteProfile(null);d.RecordDesktopNetworkSuccess(desktopRoute);d.RenderUpdate();
+                if(!d.desktopHome.Enabled||d.desktopCheck.StatusTone!="success"||d.desktopStateText.Text!="Network checks passed"||d.desktopRefreshDue<=d.desktopRefreshClock.ElapsedMilliseconds)return false;
+                d.desktopHome.PerformClick();if(graphical!=1)return false;
+                foreach(string observed in new[]{"running; session not verified","not running","unknown"})
+                {
+                    d.RecordDesktopLaunchObservation(42,observed);d.RenderUpdate();
+                    if(!d.desktopHome.Enabled||d.desktopCheck.StatusTone!="success"||d.desktopVerifiedRoute!=desktopRoute||!d.desktopGuard.IsFresh()||d.desktopStateText.Text!="Network checks passed")return false;
+                }
+                d.ShowPage("Connection");if(!d.desktopLaunchState.Visible||String.IsNullOrEmpty(d.desktopLaunchState.Text))return false;
+                d.ShowPage("Home");d.SetLanguage("fa");if(d.desktopStateText.Text!="آزمون شبکه موفق بود"||d.desktopCheck.StatusTone!="success")return false;d.SetLanguage("en");
+                using(var refreshing=new CancellationTokenSource())
+                {
+                    d.desktopRefresh=refreshing;d.RenderUpdate();
+                    if(!d.desktopHome.Enabled||!d.codexOpen.Enabled)return false;
+                    d.StopDesktopRefresh();if(!refreshing.IsCancellationRequested)return false;
+                    d.desktopGuard.Invalidate();d.MaintainDesktopReadiness();
+                    if(d.desktopHome.Enabled||d.desktopCheck.StatusTone=="success"||!d.codexOpen.Enabled)return false;
+                    d.desktopRefresh=null;
+                }
+                d.MaintainDesktopReadiness();if(d.desktopVerifiedRoute!=null||d.desktopHome.Enabled)return false;
+                dg=d.desktopGuard.Begin();if(!d.desktopGuard.TryComplete(dg))return false;
+                d.RecordDesktopNetworkSuccess(desktopRoute);d.RenderUpdate();
+                if(!d.desktopHome.Enabled||!d.codexOpen.Enabled)return false;
+                d.LoseDesktopReadiness("Desktop found; connection not verified.","warning");d.RenderUpdate();
+                if(d.desktopHome.Enabled||d.desktopCheck.StatusTone!="warning"||!d.codexOpen.Enabled)return false;
                 d.desktopActivationPending=null;d.chooseClaude.PerformClick();d.ShowPage("Connection");
                 d.ShowPage("Home");if(!d.installClaude.Visible)return false;d.mode.SelectedItem="Manual";d.RenderUpdate();if(d.installClaude.Enabled)return false;d.mode.SelectedItem="System";
                 d.ShowPage("Settings");d.ShowSettingsSection("Privacy and diagnostics");
@@ -2061,6 +2087,10 @@ namespace VaumisDevLauncher
         {
             desktopVerifiedRoute=route;desktopTone="success";desktopEvidence="Network checks passed";
             desktopRefreshDue=desktopRefreshClock.ElapsedMilliseconds+60000;
+        }
+        private void RecordDesktopLaunchObservation(uint processId,string observation)
+        {
+            desktopLaunchEvidence=observation=="not running"?"Desktop activation process ended; inspect official app or its existing window.":processId==0?"Desktop activation accepted; process not identified.":"Windows accepted Desktop activation. Actual Desktop connection remains unverified.";
         }
         private void StopDesktopRefresh()
         {
@@ -2280,7 +2310,7 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if(closing)return;
                 desktopRegistration=id;
-                desktopLaunchEvidence=processId==0?"Desktop activation accepted; process not identified.":"Windows accepted Desktop activation. Actual Desktop connection remains unverified.";
+                RecordDesktopLaunchObservation(processId,null);
                 WriteActivity("Official graphical app activation accepted. No CLI launched; Desktop network and model status not verified.");
                 if(processId!=0)
                 {
@@ -2291,7 +2321,7 @@ namespace VaumisDevLauncher
                     WriteActivity("[desktop] Activation process: "+observation);
                     if(observation=="not running")
                     {
-                        desktopLaunchEvidence="Desktop activation process ended; inspect official app or its existing window.";
+                        RecordDesktopLaunchObservation(processId,observation);
                         WriteActivity("[desktop] Activation process may have handed off to another instance. No crash or connectivity success inferred.");
                     }
                 }
