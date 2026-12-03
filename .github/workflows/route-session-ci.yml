@@ -26,7 +26,10 @@ jobs:
         run: |
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           if (!(Test-Path -LiteralPath $csc)) { throw 'Compiler unavailable' }
-          & $csc /nologo /target:exe /warnaserror+ /out:RouteSessionTests.exe src/core/RouteSessionGuard.cs tests/RouteSessionGuardTests.cs
+          $core = (Resolve-Path -LiteralPath 'src\core\RouteSessionGuard.cs').Path
+          $tests = (Resolve-Path -LiteralPath 'tests\RouteSessionGuardTests.cs').Path
+          $out = Join-Path $env:RUNNER_TEMP 'RouteSessionTests.exe'
+          & $csc /nologo /target:exe /warnaserror+ "/out:$out" $core $tests
           if ($LASTEXITCODE -ne 0) { throw 'Compile failed' }
-          & .\RouteSessionTests.exe
+          & $out
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
