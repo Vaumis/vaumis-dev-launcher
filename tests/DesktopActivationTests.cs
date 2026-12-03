@@ -45,6 +45,10 @@ internal static class DesktopActivationTests
         bool invalidAsync=false;
         try{DesktopActivation.RequestAsync("Codex.exe",System.Threading.CancellationToken.None);}catch(ArgumentException){invalidAsync=true;}
         Check(invalidAsync,"async activation rejects unsupported package");
+        Check(DesktopActivation.ObserveProcess(0)=="unknown","zero process ID not evidence");
+        Check(DesktopActivation.ObserveProcess(UInt32.MaxValue)=="unknown","out of range process ID rejected");
+        using(var current=Process.GetCurrentProcess())
+            Check(DesktopActivation.ObserveProcess((uint)current.Id)=="running; session not verified","process presence is not model readiness");
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
