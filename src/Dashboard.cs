@@ -112,7 +112,7 @@ namespace VaumisDevLauncher
             var project=new TableLayoutPanel{ColumnCount=2,RowCount=1,AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0)};
             project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             folder.Dock=DockStyle.Fill;project.Controls.Add(folder,0,0);project.Controls.Add(browse,1,0);
-            AddRow(routeCard,3,"Project",project);AddWide(home,routeCard);
+            AddRow(routeCard,3,"Project",project);
             var connection=Card();AddTitle(connection,"Connection");
             ConfigureLabel(routeSummary,"System route");AddWide(connection,routeSummary);
             ConfigureLabel(status,"Check the selected environment to begin.");AddWide(connection,status);
@@ -120,6 +120,7 @@ namespace VaumisDevLauncher
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=8;progress.Dock=DockStyle.Fill;progress.AccessibleName="Connection check progress";AddWide(connection,progress);
             AddWide(home,connection);
             AddWide(home,Actions(daily,scan,launch,cancel));
+            AddWide(home,routeCard);
             var connectionLink=new WorkspaceButton{Text="Diagnostic details"};connectionLink.Click+=delegate{ShowPage("Connection");};
             var toolsLink=new WorkspaceButton{Text="Clients"};toolsLink.Click+=delegate{ShowPage("Clients");};
             AddWide(home,Actions(connectionLink,toolsLink));
