@@ -1820,9 +1820,9 @@ namespace VaumisDevLauncher
                 if(closing||IsDisposed||request!=owner.LaunchGeneration||watch.IsCancellationRequested)return;
                 if(exit.HasValue)
                 {
-                    owner.Session=exit.Value==0?"Latest CLI process ended.":"Latest CLI process ended with an error. Review diagnostics.";
+                    owner.Session=exit.Value==0?"Latest CLI process ended.":DiagnosticRunner.IsConsoleControlExit(exit.Value)?"CLI console interrupted; source unknown.":"Latest CLI process ended with an error. Review diagnostics.";
                     if(CurrentCheck==owner)sessionStatus.Text=owner.Session;
-                    Write("["+(owner==codexState?"codex":"claude")+"] CLI process exited; exit code "+exit.Value+". No automatic restart; other sessions unaffected.");
+                    Write("["+(owner==codexState?"codex":"claude")+"] CLI process exited; exit code "+exit.Value+"; "+DiagnosticRunner.DescribeInteractiveExit(exit.Value)+". No automatic restart; other sessions unaffected.");
                 }
             }
             catch(Exception){if(!closing&&!IsDisposed&&request==owner.LaunchGeneration){owner.Session="Session observation unavailable.";if(CurrentCheck==owner)sessionStatus.Text=owner.Session;Write("Console process observation unavailable.");}}
