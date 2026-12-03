@@ -19,3 +19,11 @@ Total harness assertions: 61. The executable self-test is additional; it is not 
 Artifact ID: 15727219144 (unsigned-development-build). GitHub reports digest sha256:9c9877ee589604085a3a1c7a6a9e9776d082a22e3096ad88a4eafa965583a8dc and expiry 2026-12-10T13:39:43Z. This digest identifies the uploaded artifact archive, not the inner EXE. The archive contains SHA256SUMS.txt for the executable.
 
 Not established: runtime behavior on an end-user device; live account/model access; VPN behavior; Desktop/MSIX activation; UI visual/DPI matrix; fully race-free process isolation; signing. No stable release or account-safety guarantee.
+
+## 2026-12-03 native isolation and Desktop activation pass
+
+Source commit: `35f36e2ece47ba6c555599559839f40884b55d52`. [Windows CI run 47119221585](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47119221585), job 144298414998.
+
+Observed: 17 route-session, 17 CLI-path, 16 route-profile, 15 diagnostic-runner, and 16 Desktop activation assertions passed (81 total). Static checks, unsigned EXE compilation, offline application/UI self-test and artifact upload succeeded. Diagnostic tests exercise immediate exit, owned descendant termination, and bounded long-line output. Desktop tests validate registration parsing and launch policy; they do not activate a real installed app.
+
+Artifact ID 15727511124; GitHub archive digest SHA-256 685e60b266ecfeaa35e1f8329abbbb171f16d6b0bfc49d1b00206b704d1341e9; expires 2026-12-10T13:46:39Z. No stable release. Actual Desktop network behavior, real provider tests, reboot, DPI and broader process containment stress tests remain required.

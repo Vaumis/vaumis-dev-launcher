@@ -1,14 +1,15 @@
 # Release gates
 
-Current status: repository bootstrap; source import pending. No stable release or signed EXE.
+Current status: buildable integration preview, unsigned, on a draft PR. [Build evidence](BUILD-EVIDENCE.md).
+
+Completed at preview scope: Windows CI compilation, 81 offline assertions and application control-state smoke test. Not a comprehensive security audit.
 
 Required before stable:
-- Source import, license/provenance review and secret scan.
-- Windows compilation and offline executable tests in CI.
-- Windows 10/11 and DPI matrix, cancellation and repeated starts.
-- Stale and absent proxy, system proxy/PAC, authorized direct/TUN, IPv4/IPv6 scenarios.
-- Codex CLI, Desktop/MSIX and Claude Code real user-authorized tests, including reboot/reconnect.
-- No stale success, no credential exposure, no unintended global configuration changes.
-- Independent security review, signing and maintainer approval.
+- Full scope and license/provenance review and secret scan; reconcile previous offline prototype with current implementation.
+- Windows 10/11, DPI, accessibility and repeated start/stop matrix.
+- Stale and absent proxy, system proxy/PAC, authorized direct/OS-managed route, IPv4/IPv6 and reboot/reconnect scenarios.
+- Real Codex CLI, Desktop and Claude Code user-authorized tests. Registered Desktop activation alone is not network validation; no claim of manual proxy inheritance.
+- Stress tests for native process isolation, cancellation and parent job compatibility; independent security review.
+- Installer, release integrity, signing, safe update design and maintainer approval.
 
-Public CI must never use real user credentials.
+Public CI must never use real user credentials. Do not promise account-ban prevention or bypass provider controls.

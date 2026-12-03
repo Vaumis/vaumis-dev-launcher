@@ -13,19 +13,20 @@ Independent MIT-licensed connectivity diagnostics and launcher for the installed
 - Bounded HTTPS probes, official local auth status checks, and Codex Doctor HTTP/WebSocket checks.
 - Stale-verification invalidation on network/power/input changes and a short-lived launch gate.
 - Absolute CLI path selection and explicit launch of the installed Codex CLI or Claude Code CLI.
-- Cancellation and bounded diagnostic output; no unattended inference or persistent raw diagnostic logs.
+- Cancellation, creation-time Windows Job Object containment, explicit handle inheritance, and bounded diagnostic output; no unattended inference or persistent raw diagnostic logs.
+- Optional normal activation of a supported registered Codex Desktop Store package, after an explicit system/OS route check and user confirmation. Manual scoped proxy inheritance is not supported.
 
 An HTTP response or local auth status is not proof of subscription, VPN use or model readiness. Existing interactive sessions are not managed or terminated. Use authorized networks and supported service regions. No access-control evasion, identity masking, TLS bypass, or account-ban prevention.
 
 ## Build and tests
 
-The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/e30ff1fa5636fd9e767ddd462b0913ba243a48e4) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47117979572).
+The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/35f36e2ece47ba6c555599559839f40884b55d52) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47119221585).
 
 Download the development artifact from that run if you need to inspect it (GitHub login may be required; artifacts expire). This is not a signed release. Do not disable Windows security tools to run it. To compile locally, review the source and run `scripts/build.ps1` from an authorized PowerShell environment with the Microsoft .NET Framework compiler installed. Build output is in `dist/`.
 
 ## Release status
 
-Codex Desktop/MSIX activation with verified network behavior, authenticated live requests, Claude model readiness, real GUI/DPI validation, restart/reconnect scenarios, security review, complete diagnostic process containment, and signing remain release gates. SOCKS-only and divergent per-host PAC rules are not supported by this integration preview. See [integration notes](docs/INTEGRATION-PREVIEW.md).
+Codex Desktop/MSIX activation with verified network behavior, authenticated live requests, Claude model readiness, real GUI/DPI validation, restart/reconnect scenarios, security review, broader containment stress tests and signing remain release gates. SOCKS-only and divergent per-host PAC rules are not supported by this integration preview. See [integration notes](docs/INTEGRATION-PREVIEW.md).
 
 [Architecture](docs/ARCHITECTURE.md) · [Release gates](docs/RELEASE-GATE.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Upstream](docs/UPSTREAM.md)
 
