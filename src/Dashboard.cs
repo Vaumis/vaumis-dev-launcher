@@ -321,6 +321,7 @@ namespace VaumisDevLauncher
             {
                 string project=folder.Text,path=CliPathGuard.CurrentSearchPath(Environment.GetEnvironmentVariable("PATH"),project),home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 bool codex=CliPathGuard.ResolveInstalled("codex",project,path,home)!=null,claude=CliPathGuard.ResolveInstalled("claude",project,path,home)!=null;
+                if(verifiedRoute!=null&&guard.IsFresh()&&tool.Text=="Codex CLI"&&verifiedExe!=null&&File.Exists(verifiedExe))codex=true;
                 codexCard.Text=codex?"Installed • sign-in and service access not verified":"Not found • review official setup";
                 claudeCard.Text=claude?"Installed • sign-in and service access not verified":"Not found • review official setup";
                 if(verifiedRoute!=null&&guard.IsFresh())
@@ -1204,6 +1205,9 @@ namespace VaumisDevLauncher
                 ProcessStartInfo psi = CliPathGuard.Create(verifiedExe, "", true, verifiedFolder,verifiedSearchPath);
                 verifiedRoute.Apply(psi);
                 if (!guard.IsFresh()) { Invalidate("Network changed. Verify again."); return; }
+                var destinations=tool.Text=="Codex CLI"?new[]{new Uri("https://chatgpt.com/"),new Uri("https://auth.openai.com/")}:new[]{new Uri("https://api.anthropic.com/"),new Uri("https://claude.ai/")};
+                RouteProfile current=RouteProfile.Select(mode.Text,proxy.Text,destinations);
+                if(!verifiedRoute.SameRoute(current)||!guard.IsFresh()){Invalidate("Configured route changed. Verify again.");return;}
                 DiagnosticRunner.StartInteractive(psi);
                 status.Text = "CLI process started. Actual account and model status are shown by the official client.";
                 Write("CLI start requested; existing sessions not modified. The new console may have its own Windows taskbar icon.");
