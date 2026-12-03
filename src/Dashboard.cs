@@ -43,6 +43,7 @@ namespace VaumisDevLauncher
         private readonly Label desktopStateText=new Label(),codexStateText=new Label(),claudeStateText=new Label();
         private readonly WorkspaceButton missingClientSetup=new WorkspaceButton{Text="Official setup"},repairNow=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"},installClaude=new WorkspaceButton{Text="Install Claude Code",Glyph="Launch"},installClaudeDetails=new WorkspaceButton{Text="Install Claude Code"};
         private bool desktopChecking,installingClaude;
+        private FlowLayoutPanel desktopDiagnosticActions;
         private readonly WorkspaceButton cancelGlobal=new WorkspaceButton{Text="Cancel",Size=new Size(148,42),Visible=false};
         private readonly Label desktopHint=new Label();
         private readonly bool offlineMode;
@@ -230,7 +231,7 @@ namespace VaumisDevLauncher
             desktopDetailsCheck.Click+=delegate{CheckDesktop();};desktopDetailsOpen.Click+=delegate{if(desktopOverride!=null)desktopOverride();else OpenDesktop(true);};
             desktopRepair.Visible=false;desktopRepair.Click+=delegate{OpenDesktopRepair();};
             desktopHelp.Click+=delegate{try{Process.Start(new ProcessStartInfo("https://help.openai.com/en/articles/9247338-network-recommendations-for-chatgpt-errors-on-web-and-apps"){UseShellExecute=true});}catch(Exception){Write("[desktop] Could not open official network troubleshooting.");}};
-            AddWide(live,Actions(desktopDetailsCheck,desktopDetailsOpen,desktopRepair));AddWide(live,desktopHelp);
+            desktopDiagnosticActions=Actions(desktopDetailsCheck,desktopDetailsOpen,desktopRepair);AddWide(live,desktopDiagnosticActions);AddWide(live,desktopHelp);
             installClaudeDetails.Visible=false;installClaudeDetails.Click+=delegate{InstallMissingClaude();};
             AddWide(live,Actions(scan,launch,repairDetails,installClaudeDetails,cancelDetails));AddWide(routes,live);
             var details=Card();AddTitle(details,"Diagnostic details");
@@ -629,13 +630,14 @@ namespace VaumisDevLauncher
             if(openAiActions!=null)openAiActions.Visible=codexSelected;
             if(anthropicActions!=null)anthropicActions.Visible=!codexSelected;
             desktopHint.Visible=codexSelected&&mode.Text=="Manual";
-            status.Visible=!idle&&!desktopChecking;
+            status.Visible=!idle&&!desktopChecking&&!activityRunning;
             readinessSummary.Visible=false;
             missingClientSetup.Visible=idle&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
             installClaude.Visible=installClaudeDetails.Visible=idle&&!codexSelected&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
             installClaude.Enabled=installClaudeDetails.Enabled=idle&&!codexSelected&&mode.Text=="System";
             repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=desktopDetailsOpen.Enabled=DesktopCanOpen();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopAvailable();
+            if(desktopDiagnosticActions!=null)desktopDiagnosticActions.Visible=codexSelected;
             desktopHelp.Visible=codexSelected;desktopHelp.Enabled=!closing;
             desktopDetailsCheck.Visible=desktopDetailsOpen.Visible=codexSelected;
             desktopRepair.Visible=codexSelected&&idle&&desktopRepairSuggested;desktopRepair.Enabled=idle;
@@ -651,7 +653,8 @@ namespace VaumisDevLauncher
             chooseCodex.AccessibleDescription=L(chooseCodex.SelectedClient?"Selected tool":"Select this tool");chooseClaude.AccessibleDescription=L(chooseClaude.SelectedClient?"Selected tool":"Select this tool");
             chooseCodex.Invalidate();chooseClaude.Invalidate();
             bool canCancel=active!=null&&!active.IsCancellationRequested;
-            cancel.Visible=cancelDetails.Visible=cancelGlobal.Visible=active!=null;
+            // One persistent cancel action; avoid duplicate rows and layout growth on Home/Connection.
+            cancel.Visible=cancelDetails.Visible=false;cancelGlobal.Visible=active!=null;
             cancel.Enabled=cancelDetails.Enabled=cancelGlobal.Enabled=canCancel;
             progress.Visible=homeActivity.Visible=activityRunning;
             if(activityRunning)SyncActivityProgress();
@@ -1131,9 +1134,9 @@ namespace VaumisDevLauncher
             progress.AnimationMilliseconds=activityProgress.AnimationMilliseconds=activityClock.ElapsedMilliseconds;
             string step; if(!sourceText.TryGetValue(activityStep,out step))step=activityStep.Text;
             string owner=activityClient=="codex"?"Codex CLI":activityClient=="claude"?"Claude Code":"Codex Desktop";
-            string caption=owner+" | "+step+" | "+activityElapsed.Text;
+            string caption=owner+" • "+step+" • "+activityElapsed.Text;
             string prior;if(!sourceText.TryGetValue(homeActivity,out prior)||prior!=caption)homeActivity.Text=caption;
-            progress.AccessibleDescription=activityProgress.AccessibleDescription=caption;
+            progress.AccessibleDescription=activityProgress.AccessibleDescription=L(caption);
             progress.Invalidate();activityProgress.Invalidate();
         }
         private void RenderActivityClock()
@@ -1873,6 +1876,7 @@ namespace VaumisDevLauncher
                 if(!d.log.Visible||d.mode.Visible||d.folder.Visible||d.desktopDetailsCheck.Visible||d.desktopDetailsOpen.Visible||d.scan.Text!="Check Claude Code")return false;
                 d.BeginActivity("claude",true,"Checking repair eligibility");d.Stage(2,"2 / 6   Verify client startup");d.SetActivityStep("Validating recovered client");
                 if(!d.activityOwner.Visible||!d.activityStep.Visible||!d.activityProgress.Visible||d.activityProgress.Value!=2||d.activityOwner.Text!="Claude Code"||d.activityStep.Text!="Validating recovered client"||!d.log.Text.Contains("[claude] Validating recovered client"))return false;
+                d.SetLanguage("fa");d.SetActivityStep("4 / 6   Check selected network route");if(!d.homeActivity.Text.Contains("بررسی مسیر شبکه")||d.homeActivity.Text.Contains("Check selected network route"))return false;d.SetLanguage("en");
                 d.activityLastHeartbeat=-10000;d.RenderActivityClock();if(!d.log.Text.Contains("[claude] Operation still running"))return false;
                 d.EndActivity("Cancelled");if(d.activityRunning||d.activityClock.IsRunning||d.activityStep.Text!="Cancelled"||!d.log.Text.Contains("[claude] Cancelled"))return false;
                 d.BeginActivity("desktop",false,"Checking official Desktop registration");if(!d.activityProgress.Visible||!d.activityProgress.Indeterminate||d.activityOwner.Text!="Codex Desktop")return false;d.SetActivityProgress(2,5,false);if(d.activityProgress.Indeterminate||d.activityProgress.Value!=2||d.progress.Maximum!=5)return false;d.EndActivity("Desktop found; connection not verified.");
@@ -1880,7 +1884,7 @@ namespace VaumisDevLauncher
                 using(var installing=new CancellationTokenSource())
                 {
                     d.active=installing;d.installingClaude=true;d.BeginActivity("claude",false,"Installing official Claude Code");d.ShowPage("Home");
-                    if(!d.chooseCodex.Enabled||!d.chooseClaude.Enabled||!d.cancelGlobal.Visible||!d.cancelGlobal.Enabled||!d.progress.Visible||!d.progress.Indeterminate||!d.homeActivity.Visible)return false;
+                    if(!d.chooseCodex.Enabled||!d.chooseClaude.Enabled||!d.cancelGlobal.Visible||!d.cancelGlobal.Enabled||!d.progress.Visible||!d.progress.Indeterminate||!d.homeActivity.Visible||d.cancel.Visible||d.cancelDetails.Visible)return false;
                     d.chooseCodex.PerformClick();if(d.tool.SelectedIndex!=0||d.codexOpen.Enabled||d.claudeCheck.StatusTone!="busy")return false;
                     string saved=d.codexState.Status;
                     d.cancelGlobal.PerformClick();if(!installing.IsCancellationRequested||d.cancelGlobal.Enabled||d.codexState.Status!=saved)return false;
@@ -1950,7 +1954,7 @@ namespace VaumisDevLauncher
                 int completed=3;SetActivityProgress(completed,5,false);
                 foreach(var endpoint in endpoints)
                 {
-                    SetActivityStep("Checking "+endpoint.Host+" on configured Windows route.");
+                    SetActivityStep("Checking Windows network access • "+endpoint.Host);
                     HttpsProbe probe=await Task.Run(delegate{return profile.Probe(endpoint,own.Token);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     WriteActivity(endpoint.Host+": "+probe.Detail+"; origin status="+probe.Status+"; proxy CONNECT="+probe.ConnectStatus);
