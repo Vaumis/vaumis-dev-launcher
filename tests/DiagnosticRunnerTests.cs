@@ -65,6 +65,21 @@ internal static class DiagnosticRunnerTests
         Check(!ProviderDiagnostics.CodexNetworkConfirmed(report),"conflicting component rejected");
         report.Output="websocket connected (HTTP 101)\nreachability active provider endpoints are reachable over HTTP\n3 ok · 1 fail";
         Check(!ProviderDiagnostics.CodexNetworkConfirmed(report),"failed summary rejected");
+        string doctorJson="{\"schemaVersion\":1,\"overallStatus\":\"ok\",\"checks\":{\"network.provider_reachability\":{\"id\":\"network.provider_reachability\",\"status\":\"ok\"},\"network.websocket_reachability\":{\"id\":\"network.websocket_reachability\",\"status\":\"ok\",\"details\":{\"private\":\"must-not-be-logged\"}}}}";
+        var structured=new ProbeResult{ExitCode=0,OutputComplete=true,Output=doctorJson};
+        bool confirmed;
+        string safe=ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
+        Check(confirmed&&safe=="HTTP=ok; WebSocket=ok; overall=ok; exit=0","structured Doctor status allowlist");
+        Check(!safe.Contains("must-not-be-logged"),"details not exported");
+        structured.Output=doctorJson.Replace("\"status\":\"ok\",\"details\"","\"status\":\"warning\",\"details\"");
+        safe=ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
+        Check(!confirmed&&safe.Contains("WebSocket=warning"),"structured degraded websocket");
+        structured.Output=doctorJson;structured.ExitCode=1;ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
+        Check(!confirmed,"structured nonzero exit refused");
+        structured.ExitCode=0;structured.Output=doctorJson.Replace("\"schemaVersion\":1","\"schemaVersion\":2");ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
+        Check(!confirmed,"unknown structured schema refused");
+        structured.Output=doctorJson;structured.OutputComplete=false;ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
+        Check(!confirmed,"truncated structured output refused");
         var ca=new ProbeResult { ExitCode=0, OutputComplete=true, Output="{\"authMethod\":\"claude.ai\",\"email\":\"synthetic@example.invalid\"}" };
         Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Configured,"Claude structured local auth");
         foreach(string method in new[]{"oauth_token","api_key","api_key_helper","third_party"})
