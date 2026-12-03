@@ -83,6 +83,12 @@ internal static class DesktopActivationTests
         string script=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(encoded));
         Check(script.Contains("Get-AppxPackage")&&script.Contains("CODEX_CLI_PATH")&&!script.Contains("SetEnvironmentVariable")&&!script.Contains("Remove-Item"),"read-only runtime audit");
         Check(DesktopActivation.ClassifyDesktopLog("Desktop startup policy read failed attempt=1 phase=policy-read reason=protocol").Contains("startup protocol mismatch"),"specific Desktop startup protocol failure");
+        var doctor=Report("{\"schemaVersion\":1,\"overallStatus\":\"ok\",\"checks\":{\"network.provider_reachability\":{\"id\":\"network.provider_reachability\",\"status\":\"ok\"},\"network.websocket_reachability\":{\"id\":\"network.websocket_reachability\",\"status\":\"ok\"}}}");
+        string native=DesktopActivation.BundledDoctorSummary(doctor);
+        Check(native.Contains("HTTP=ok; WebSocket=ok")&&native.Contains("not the running GUI session"),"bundled engine success never implies GUI connection");
+        doctor.ExitCode=93;Check(DesktopActivation.BundledDoctorSummary(doctor).Contains("skipped"),"unverified runtime not executed");
+        string nativeScript=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(DesktopActivation.BundledDoctor().Arguments.Split(' ')[4]));
+        Check(nativeScript.Contains("Get-AuthenticodeSignature")&&nativeScript.Contains("WindowsApps")&&nativeScript.Contains("doctor --network-only --json")&&!nativeScript.Contains("CODEX_CLI_PATH"),"protected and signed bundled engine only");
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
