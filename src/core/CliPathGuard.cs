@@ -74,6 +74,17 @@ namespace VaumisDevLauncher
         }
         internal static string ResolveInstalled(string tool,string project,string path,string home,string localAppData)
         {
+            // The portable Claude Code package has its own directory. A stale
+            // WinGet link or the Claude Desktop alias may otherwise hide it.
+            if(tool=="claude")
+            {
+                string local=NormalizeDirectory(localAppData);
+                if(local!=null&&local.IndexOf(';')<0)
+                {
+                    string portable=Resolve("claude",Path.Combine(local,@"Microsoft\WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe"),project);
+                    if(portable!=null&&String.Equals(Path.GetExtension(portable),".exe",StringComparison.OrdinalIgnoreCase))return portable;
+                }
+            }
             string found=Resolve(tool,path,project);
             if(found!=null)return found;
             // Documented official standalone installer paths, never Desktop internals.
