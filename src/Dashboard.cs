@@ -19,6 +19,7 @@ namespace VaumisDevLauncher
         private readonly TextBox proxy = new TextBox(), folder = new TextBox();
         private readonly RichTextBox log = new RichTextBox();
         private Label proxyLabel;
+        private Icon smallWindowIcon,largeWindowIcon;
         private readonly Label status = new Label(), phase = new Label(), navTitle = new Label(), routeHint=new Label();
         private readonly WorkspaceProgress progress = new WorkspaceProgress();
         private readonly Button scan = new WorkspaceButton(), launch = new WorkspaceButton(), cancel = new WorkspaceButton(), browse = new WorkspaceButton(), desktop = new WorkspaceButton(), daily = new WorkspaceButton(), save = new WorkspaceButton(), forget = new WorkspaceButton();
@@ -69,6 +70,11 @@ namespace VaumisDevLauncher
                 if(stream==null)throw new InvalidOperationException("Embedded VAUMIS icon missing.");
                 using(var mark=new Icon(stream,48,48))Icon=(Icon)mark.Clone();
             }
+            using(var stream=typeof(Dashboard).Assembly.GetManifestResourceStream("VAUMIS.Launcher.ico"))
+            {using(var mark=new Icon(stream,SystemInformation.SmallIconSize))smallWindowIcon=(Icon)mark.Clone();}
+            using(var stream=typeof(Dashboard).Assembly.GetManifestResourceStream("VAUMIS.Launcher.ico"))
+            {using(var mark=new Icon(stream,SystemInformation.IconSize))largeWindowIcon=(Icon)mark.Clone();
+            }
             ShowIcon=true;ShowInTaskbar=true;
             Size = new Size(1100, 740); MinimumSize = new Size(820, 600);
             StartPosition = FormStartPosition.CenterScreen; Font = new Font("Segoe UI", 10F);
@@ -106,13 +112,13 @@ namespace VaumisDevLauncher
             scan.Tag="secondary";launch.Tag="secondary";daily.Tag="primary";
             save.Text="Save preferences";forget.Text="Forget preferences";
             browse.Text="Browse";browse.AutoSize=true;browse.MinimumSize=new Size(122,0);browse.Padding=new Padding(8,2,8,2);
-            var home=NewPage("Home","Your development workspace","Choose your client and check readiness before opening a session.");
+            var home=NewPage("Home","Your development workspace","");
             var select=Card();AddTitle(select,"Active client");AddRow(select,1,"Client",tool);
-            ConfigureLabel(selectedClient,"Installation not checked.");AddWide(select,selectedClient);
+            ConfigureLabel(selectedClient,"Installation not checked.");selectedClient.Tag="muted";AddWide(select,selectedClient);
             AddWide(home,select);
             var routeCard=Card();AddTitle(routeCard,"Network route");AddRow(routeCard,1,"Route",mode);
             proxyLabel=AddRow(routeCard,2,"HTTP proxy",proxy);
-            routeHint.AutoSize=true;routeHint.Tag="muted";routeHint.MaximumSize=new Size(560,0);routeHint.Margin=new Padding(3,2,3,4);AddWide(routeCard,routeHint);
+            routeHint.AutoSize=true;routeHint.Tag="muted";routeHint.MaximumSize=new Size(620,0);routeHint.Margin=new Padding(3,2,3,4);AddWide(routeCard,routeHint);
             var project=new TableLayoutPanel{ColumnCount=2,RowCount=1,AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0)};
             project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             folder.Dock=DockStyle.Fill;project.Controls.Add(folder,0,0);project.Controls.Add(browse,1,0);
@@ -133,7 +139,10 @@ namespace VaumisDevLauncher
             log.Multiline=true;log.ReadOnly=true;log.ScrollBars=RichTextBoxScrollBars.Vertical;log.Height=280;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
             AddWide(details,log);
             var homeLink=new WorkspaceButton{Text="Home"};homeLink.Click+=delegate{ShowPage("Home");};
-            AddWide(details,Actions(homeLink));AddWide(routes,details);
+            var copyReport=new WorkspaceButton{Text="Copy diagnostic report"};
+            copyReport.Click+=delegate{try{if(log.TextLength>0){Clipboard.SetText(log.Text);copyReport.Text="Report copied";}}catch(System.Runtime.InteropServices.ExternalException){copyReport.Text="Copy unavailable";}};
+            log.TextChanged+=delegate{copyReport.Enabled=log.TextLength>0;copyReport.Text="Copy diagnostic report";};copyReport.Enabled=false;
+            AddWide(details,Actions(copyReport,homeLink));AddWide(routes,details);
 
             var clients=NewPage("Clients","Development clients","Local installation is separate from sign-in and service access.");
             var codex=Card();AddTitle(codex,"Codex CLI");ConfigureLabel(codexCard,"Installation not checked.");AddWide(codex,codexCard);
@@ -221,6 +230,7 @@ namespace VaumisDevLauncher
             {
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
                 timer.Dispose();
+                if(smallWindowIcon!=null)smallWindowIcon.Dispose();if(largeWindowIcon!=null)largeWindowIcon.Dispose();
             };
         }
         private string L(string value){return UiLanguage.Translate(uiLanguage,value);}
@@ -364,6 +374,7 @@ namespace VaumisDevLauncher
             string guidance=mode.Text=="Manual"?(valid?"Manual HTTP proxy selected.":"Enter a valid HTTP proxy address (host and port), or choose another authorized route."):mode.Text=="Direct"?"Direct: uses the existing OS-managed connection.":"System: requires a configured system HTTP proxy.";
             if(active==null&&!updating){scan.Enabled=daily.Enabled=valid;}
             routeHint.Text=guidance;
+            routeHint.Visible=manual||!valid;
             if(!valid&&active==null&&!updating)status.Text=guidance;
         }
         private void RenderUpdate()
@@ -396,6 +407,7 @@ namespace VaumisDevLauncher
             desktop.Enabled=DesktopAvailable();
             autoUpdates.Enabled=standalone;
             autoRepair.Enabled=active==null&&!updating&&tool.Text=="Codex CLI";
+            autoRepair.Visible=tool.Text=="Codex CLI";
             installPreview.Enabled=standalone&&active==null&&!updating;
         }
         private void ResetUpdate()
@@ -404,10 +416,14 @@ namespace VaumisDevLauncher
             nextAutomaticCheck=autoUpdates.Checked&&automaticChecked?DateTime.UtcNow.AddMinutes(2):DateTime.MaxValue;RenderUpdate();
         }
         [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
+        [DllImport("user32.dll",CharSet=CharSet.Auto)] private static extern IntPtr SendMessage(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam);
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
             ApplyTitleBar();
+            // Set both icon sizes on this window; never alter external console icons.
+            if(smallWindowIcon!=null)SendMessage(Handle,0x0080,IntPtr.Zero,smallWindowIcon.Handle);
+            if(largeWindowIcon!=null)SendMessage(Handle,0x0080,new IntPtr(1),largeWindowIcon.Handle);
         }
         private void ApplyTitleBar()
         {
@@ -1136,6 +1152,7 @@ namespace VaumisDevLauncher
             {
                 d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
                 d.Show();Application.DoEvents();d.ShowPage("Home");
+                if(SendMessage(d.Handle,0x007F,IntPtr.Zero,IntPtr.Zero)==IntPtr.Zero||SendMessage(d.Handle,0x007F,new IntPtr(1),IntPtr.Zero)==IntPtr.Zero)return false;
                 if(!d.ShowIcon||d.Icon==null||!d.daily.Visible||!d.scan.Visible||!d.daily.Enabled||!d.scan.Enabled||!d.mode.Visible||!d.folder.Visible)return false;
                 d.daily.PerformClick();d.scan.PerformClick();
                 if(checkAndLaunch!=1||check!=1||d.launch.Enabled)return false;
