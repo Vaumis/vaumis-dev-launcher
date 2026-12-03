@@ -101,7 +101,7 @@ namespace VaumisDevLauncher
             shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             Controls.Add(shell);
             var nav=new FlowLayoutPanel {Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,Padding=new Padding(14,20,12,12),Tag="sidebar"};
-            var brand=new PictureBox{Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom,Size=new Size(40,40),Margin=new Padding(5,0,0,8)};
+            var brand=new WorkspaceBrand{Size=new Size(40,40),Margin=new Padding(5,0,0,8)};
             var brandRow=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(0,0,0,8),Tag="sidebar"};
             brand.Margin=new Padding(2,0,6,0);brand.Size=new Size(34,34);brandRow.Controls.Add(brand);
             navTitle.Text="VAUMIS";navTitle.Font=new Font("Segoe UI Semibold",17F);navTitle.AutoSize=true;navTitle.Margin=new Padding(0,5,0,0);
@@ -1251,6 +1251,14 @@ namespace VaumisDevLauncher
         }
         internal static bool OfflineSmokeTest()
         {
+            TraceTest("Vector mark rendering");
+            foreach(int size in new[]{16,34,48,68,128})
+            using(var bitmap=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            using(var graphics=Graphics.FromImage(bitmap))
+            {
+                graphics.Clear(Color.Transparent);WorkspaceBrand.DrawMark(graphics,new Rectangle(0,0,size,size));
+                if(bitmap.GetPixel(0,0).A!=0||bitmap.GetPixel(size/2,size/2).A==0)return false;
+            }
             TraceTest("Policy fixtures");
             if(ConnectionTone(true,true,false,false)!="neutral"||ConnectionTone(false,true,true,false)!="busy"||ConnectionTone(true,true,true,false)!="success"||ConnectionTone(true,false,true,false)!="warning"||ConnectionTone(true,true,true,true)!="warning")return false;
             if(RepairVersion("{\"name\":\"@openai/codex\",\"version\":\"0.173.0\",\"bin\":{\"codex\":\"bin/codex.js\"}}")!="0.173.0")return false;
