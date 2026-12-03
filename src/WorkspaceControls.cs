@@ -98,13 +98,31 @@ namespace VaumisDevLauncher
             TextRenderer.DrawText(e.Graphics,Text,Font,text,fg,flags);
             if(Focused&&ShowFocusCues&&Width>8&&Height>8)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-4,-4),fg,bg);
         }
+        // One symmetric content axis for both provider cards, independent of reading direction.
+        internal static Rectangle[] ClientLayout(Size size,float scale,int titleHeight,int providerHeight,bool rtl)
+        {
+            int inset=Math.Max(4,(int)Math.Round(12*scale));
+            int icon=Math.Max(1,Math.Min((int)Math.Round(28*scale),size.Width-2*inset));
+            int gap=Math.Max(2,(int)Math.Round(5*scale)),smallGap=Math.Max(1,(int)Math.Round(2*scale));
+            int title=Math.Max(1,titleHeight),provider=Math.Max(1,providerHeight);
+            int total=icon+gap+title+smallGap+provider;
+            int top=Math.Max(1,(size.Height-total)/2);
+            int width=Math.Max(1,size.Width-2*inset);
+            int marker=Math.Max(8,(int)Math.Round(14*scale));
+            return new[]{
+                new Rectangle((size.Width-icon)/2,top,icon,icon),
+                new Rectangle(inset,top+icon+gap,width,title),
+                new Rectangle(inset,top+icon+gap+title+smallGap,width,provider),
+                new Rectangle(rtl?inset:size.Width-inset-marker,inset,marker,marker)
+            };
+        }
         private void PaintClient(PaintEventArgs e,Color bg,Color fg,Color border)
         {
             bool hc=SystemInformation.HighContrast;
             bool rtl=RightToLeft==RightToLeft.Yes;
             float scale=e.Graphics.DpiX/96f;
             int unit=Math.Max(1,(int)Math.Round(scale));
-            int inset=(int)Math.Round(14*scale),icon=(int)Math.Round(22*scale);
+
             Color accent=hc?SystemColors.Highlight:Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117);
             if(SelectedClient&&Enabled){bg=hc?SystemColors.Highlight:Dark?Color.FromArgb(37,54,57):Color.FromArgb(222,239,235);border=accent;}
             if(hc){fg=SelectedClient&&Enabled?SystemColors.HighlightText:SystemColors.ControlText;bg=SelectedClient&&Enabled?SystemColors.Highlight:SystemColors.Control;}
@@ -115,14 +133,17 @@ namespace VaumisDevLauncher
                 using(var pen=new Pen(border,SelectedClient?2f:1f))e.Graphics.DrawPath(pen,path);
             }
             Color glyph=hc?fg:Glyph=="Claude"?(Dark?Color.FromArgb(226,168,139):Color.FromArgb(153,81,49)):accent;
-            DrawGlyph(e.Graphics,new Rectangle(rtl?Width-inset-icon:inset,inset,icon,icon),glyph);
-            int marker=(int)Math.Round(14*scale),x=rtl?inset:Width-inset-marker,y=inset+3*unit;
-            using(var p=new Pen(hc?fg:SelectedClient?accent:border,1.5f))e.Graphics.DrawEllipse(p,x,y,marker,marker);
-            if(SelectedClient)using(var b=new SolidBrush(hc?fg:accent))e.Graphics.FillEllipse(b,x+3*unit,y+3*unit,Math.Max(1,marker-6*unit),Math.Max(1,marker-6*unit));
-            var flags=TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|(rtl?TextFormatFlags.Right:TextFormatFlags.Left);
-            int titleY=inset+icon+7*unit,titleH=Font.Height+4*unit;
-            TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle(inset,titleY,Math.Max(1,Width-2*inset),titleH),fg,flags);
-            using(var secondary=new Font("Segoe UI",9F))TextRenderer.DrawText(e.Graphics,Provider,secondary,new Rectangle(inset,titleY+titleH,Math.Max(1,Width-2*inset),secondary.Height+3*unit),hc?fg:Dark?Color.FromArgb(168,180,185):Color.FromArgb(86,99,104),flags);
+            using(var secondary=new Font("Segoe UI",9F))
+            {
+                Rectangle[] layout=ClientLayout(ClientSize,scale,Font.Height+2*unit,secondary.Height+2*unit,rtl);
+                DrawGlyph(e.Graphics,layout[0],glyph);
+                Rectangle marker=layout[3];
+                using(var p=new Pen(hc?fg:SelectedClient?accent:border,1.5f))e.Graphics.DrawEllipse(p,marker);
+                if(SelectedClient)using(var b=new SolidBrush(hc?fg:accent))e.Graphics.FillEllipse(b,Rectangle.Inflate(marker,-3*unit,-3*unit));
+                var flags=TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter;
+                TextRenderer.DrawText(e.Graphics,Text,Font,layout[1],fg,flags);
+                TextRenderer.DrawText(e.Graphics,Provider,secondary,layout[2],hc?fg:Dark?Color.FromArgb(168,180,185):Color.FromArgb(86,99,104),flags);
+            }
             if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-5,-5),fg,bg);
         }
     }
