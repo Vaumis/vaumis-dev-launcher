@@ -190,22 +190,40 @@ namespace VaumisDevLauncher
     internal sealed class WorkspaceProgress : Control
     {
         internal int Minimum,Maximum=6,Value;
-        internal WorkspaceProgress(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);AccessibleRole=AccessibleRole.ProgressBar;}
+        internal bool Indeterminate;
+        internal long AnimationMilliseconds;
+        internal WorkspaceProgress(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);AccessibleRole=AccessibleRole.ProgressBar;}
         protected override void OnPaint(PaintEventArgs e)
         {
+            if(Width<=0||Height<=0)return;
             Color bg=SystemInformation.HighContrast?SystemColors.Control:BackColor;
             Color fill=SystemInformation.HighContrast?SystemColors.Highlight:ForeColor;
-            int steps=Math.Max(1,Maximum-Minimum);
-            int gap=3,available=Math.Max(0,Width-gap*(steps-1));
+            Color border=SystemInformation.HighContrast?SystemColors.WindowText:Color.FromArgb(110,fill);
+            int inset=Height>=8?1:0;
+            int available=Math.Max(0,Width-2*inset),h=Math.Max(0,Height-2*inset);
+            int span=Math.Max(1,Maximum-Minimum);
             using(var empty=new SolidBrush(bg))
             using(var complete=new SolidBrush(fill))
+            using(var outline=new Pen(border))
             {
-                for(int i=0;i<steps;i++)
+                e.Graphics.FillRectangle(empty,0,0,Width,Height);
+                if(Indeterminate)
                 {
-                    int start=i*available/steps+i*gap,end=(i+1)*available/steps+i*gap;
-                    int x=RightToLeft==RightToLeft.Yes?Width-end:start;
-                    e.Graphics.FillRectangle(i<Value-Minimum?complete:empty,x,0,end-start,Height);
+                    int band=Math.Max(1,available/4);
+                    // Smooth bouncing indicator; position is time, never an estimated percentage.
+                    double phase=(AnimationMilliseconds%1800)/900.0;
+                    double fraction=phase<=1?phase:2-phase;
+                    int x=(int)Math.Round(Math.Max(0,available-band)*fraction);
+                    if(RightToLeft==RightToLeft.Yes)x=available-band-x;
+                    e.Graphics.FillRectangle(complete,inset+x,inset,band,h);
                 }
+                else
+                {
+                    int amount=(int)Math.Round(available*Math.Max(0,Math.Min(span,Value-Minimum))/(double)span);
+                    int x=RightToLeft==RightToLeft.Yes?available-amount:0;
+                    if(amount>0)e.Graphics.FillRectangle(complete,inset+x,inset,amount,h);
+                }
+                if(inset>0)e.Graphics.DrawRectangle(outline,0,0,Width-1,Height-1);
             }
         }
     }
