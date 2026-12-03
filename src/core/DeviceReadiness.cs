@@ -59,6 +59,7 @@ namespace VaumisDevLauncher
         internal static string Inspect(string executable,string project,string path,string home,PackageChannel channel,CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
+            path=CliPathGuard.CurrentSearchPath(path,project);
             bool codex=CliPathGuard.ResolveInstalled("codex",project,path,home)!=null;
             bool claude=CliPathGuard.ResolveInstalled("claude",project,path,home)!=null;
             string desktop="Unknown";

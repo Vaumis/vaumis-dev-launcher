@@ -74,6 +74,18 @@ internal static class CliPathGuardTests
             Check(CliPathGuard.ResolveInstalled("codex",project,null,home)==null,"no cross-tool substitution");
             File.Delete(claude);
             Check(CliPathGuard.ResolveInstalled("claude",project,null,home)==null,"missing native install");
+            string appData=Path.Combine(root,"appdata"),npm=Path.Combine(appData,"npm");
+            Directory.CreateDirectory(npm);string npmShim=Path.Combine(npm,"codex.cmd");File.WriteAllText(npmShim,"synthetic");
+            string merged=CliPathGuard.MergePaths(project+";"+nested,installed,installed,appData,project);
+            Check(CliPathGuard.ResolveInstalled("codex",project,merged,home)==exe,"persisted machine PATH fallback");
+            Check(merged.Split(';').Length==2,"deduplication and project exclusion");
+            merged=CliPathGuard.MergePaths(null,null,null,appData,project);
+            Check(CliPathGuard.ResolveInstalled("codex",project,merged,home)==npmShim,"standard npm user bin");
+            Check(CliPathGuard.MergePaths(project,null,null,null,project)=="","no project search");
+            Check(CliPathGuard.Create(exe,"--version",false,project,merged).EnvironmentVariables["PATH"]==merged,"child-only refreshed PATH");
+            string before=Environment.GetEnvironmentVariable("PATH");
+            CliPathGuard.CurrentSearchPath(before,project);
+            Check(Environment.GetEnvironmentVariable("PATH")==before,"parent PATH unchanged");
             Console.WriteLine("PASS: " + assertions + " CLI-path assertions");
             return 0;
         }

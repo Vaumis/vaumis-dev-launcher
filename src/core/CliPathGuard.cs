@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Collections.Generic;
 
 namespace VaumisDevLauncher
 {
@@ -26,6 +27,38 @@ namespace VaumisDevLauncher
                 }
             }
             return null;
+        }
+
+        // Merge only local, normalized directories. Do not mutate the parent environment.
+        internal static string MergePaths(string process,string machine,string user,string appData,string project)
+        {
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var result=new List<string>();
+            string excluded=NormalizeDirectory(project),cwd=NormalizeDirectory(Environment.CurrentDirectory);
+            string npm=NormalizeDirectory(appData);
+            if(npm!=null)npm=Path.Combine(npm,"npm");
+            foreach(string list in new[]{process,machine,user,npm})
+            {
+                if(String.IsNullOrEmpty(list))continue;
+                foreach(string entry in list.Split(';'))
+                {
+                    string dir=NormalizeDirectory(entry);
+                    if(dir==null||dir.IndexOf(';')>=0||Within(dir,excluded)||String.Equals(dir,cwd,StringComparison.OrdinalIgnoreCase)||!seen.Add(dir))continue;
+                    result.Add(dir.TrimEnd('\\')+(dir.Length==3?"\\":""));
+                }
+            }
+            return String.Join(";",result);
+        }
+        private static string ReadPath(EnvironmentVariableTarget target)
+        {
+            try{return Environment.GetEnvironmentVariable("PATH",target);}
+            catch(System.Security.SecurityException){return null;}
+            catch(UnauthorizedAccessException){return null;}
+        }
+        internal static string CurrentSearchPath(string process,string project)
+        {
+            return MergePaths(process,ReadPath(EnvironmentVariableTarget.Machine),ReadPath(EnvironmentVariableTarget.User),
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),project);
         }
 
         // Local installation discovery only. No installation, proxy changes or provider access.
@@ -69,7 +102,7 @@ namespace VaumisDevLauncher
         }
 
         // Arguments are an exact allowlist of fixed diagnostics; never user shell text.
-        internal static ProcessStartInfo Create(string executable, string command, bool interactive, string folder)
+        internal static ProcessStartInfo Create(string executable, string command, bool interactive, string folder, string searchPath=null)
         {
             if (String.IsNullOrEmpty(executable) || !File.Exists(executable)) throw new FileNotFoundException("CLI not found");
             if (NormalizeDirectory(Path.GetDirectoryName(executable)) == null || !Path.GetFullPath(executable).Equals(executable, StringComparison.OrdinalIgnoreCase))
@@ -96,6 +129,7 @@ namespace VaumisDevLauncher
             }
             // Prevent cmd's implicit CWD lookup, including in npm shim fallback commands.
             psi.EnvironmentVariables["NoDefaultCurrentDirectoryInExePath"] = "1";
+            if(searchPath!=null)psi.EnvironmentVariables["PATH"]=searchPath;
             return psi;
         }
 
