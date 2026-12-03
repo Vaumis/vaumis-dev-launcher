@@ -11,7 +11,8 @@ $tests = @(
     @($core[2],(Resolve-Path 'tests\RouteProfileTests.cs').Path),
     @($core[3],$core[4],(Resolve-Path 'tests\DiagnosticRunnerTests.cs').Path),
     @($core[3],$core[5],(Resolve-Path 'tests\DesktopActivationTests.cs').Path),
-    @($core[2],$core[6],(Resolve-Path 'tests\LauncherPreferencesTests.cs').Path)
+    @($core[2],$core[6],(Resolve-Path 'tests\LauncherPreferencesTests.cs').Path),
+    @($core[3],(Resolve-Path 'tests\InteractiveLaunchTests.cs').Path)
 )
 foreach ($pair in $tests) {
     $out = Join-Path ([System.IO.Path]::GetTempPath()) ('vaumis-' + [guid]::NewGuid().ToString('N') + '.exe')

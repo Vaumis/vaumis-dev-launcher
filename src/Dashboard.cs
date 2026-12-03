@@ -15,7 +15,8 @@ namespace VaumisDevLauncher
     {
         private readonly ComboBox tool = new ComboBox(), mode = new ComboBox(), theme = new ComboBox();
         private readonly TextBox proxy = new TextBox(), folder = new TextBox(), log = new TextBox();
-        private readonly Label status = new Label(), heading = new Label();
+        private readonly Label status = new Label(), heading = new Label(), phase = new Label(), navTitle = new Label();
+        private readonly ProgressBar progress = new ProgressBar();
         private readonly Button scan = new Button(), launch = new Button(), cancel = new Button(), browse = new Button(), desktop = new Button(), daily = new Button(), save = new Button(), forget = new Button();
         private readonly RouteSessionGuard guard = new RouteSessionGuard(120000);
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
@@ -28,16 +29,31 @@ namespace VaumisDevLauncher
         private Dashboard(bool offline)
         {
             Text = "VAUMIS Dev Launcher | Development Preview";
-            Size = new Size(920, 680); MinimumSize = new Size(660, 540);
+            Size = new Size(1100, 740); MinimumSize = new Size(820, 600);
             StartPosition = FormStartPosition.CenterScreen; Font = new Font("Segoe UI", 10F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 2, RowCount = 10 };
+            var shell = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 182));
+            shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            Controls.Add(shell);
+            var nav = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14,24,10,12), Tag = "sidebar" };
+            navTitle.Text = "VAUMIS"; navTitle.Font = new Font("Segoe UI Semibold", 18F); navTitle.AutoSize = true;
+            nav.Controls.Add(navTitle);
+            nav.Controls.Add(new Label { Text = "DEV LAUNCHER", AutoSize = true, Margin = new Padding(3,0,3,28) });
+            nav.Controls.Add(new Label { Text = "Workspace / Connection", AutoSize = true, Margin = new Padding(3,0,3,12) });
+            nav.Controls.Add(new Label { Text = "Development preview", AutoSize = true, Margin = new Padding(3,10,3,12) });
+            var releases = new Button { Text = "Project releases", AutoSize = true, AccessibleName = "Open official project releases in browser" };
+            releases.Click += delegate { OpenProjectPage(); };
+            nav.Controls.Add(releases);
+            shell.Controls.Add(nav, 0, 0);
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 2, RowCount = 11 };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 154));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            for (int i = 0; i < 9; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            for (int i = 0; i < 10; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            Controls.Add(grid);
-            heading.Text = "VAUMIS  /  DEV LAUNCHER"; heading.Font = new Font("Segoe UI Semibold", 18F); heading.AutoSize = true;
+            shell.Controls.Add(grid, 1, 0);
+            heading.Text = "Connection workspace"; heading.Font = new Font("Segoe UI Semibold", 18F); heading.AutoSize = true;
             grid.Controls.Add(heading, 0, 0); grid.SetColumnSpan(heading, 2);
             tool.DropDownStyle = mode.DropDownStyle = theme.DropDownStyle = ComboBoxStyle.DropDownList;
             tool.Items.AddRange(new object[] { "Codex CLI", "Claude Code" }); tool.SelectedIndex = 0;
@@ -61,7 +77,14 @@ namespace VaumisDevLauncher
             grid.Controls.Add(status, 0, 8); grid.SetColumnSpan(status, 2);
             log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Dock = DockStyle.Fill;
             log.Font = new Font("Consolas", 10F); log.AccessibleName = "Diagnostic activity";
-            grid.Controls.Add(log, 0, 9); grid.SetColumnSpan(log, 2);
+            var stage = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
+            phase.AutoSize = true; phase.Text = "Ready to check";
+            progress.Minimum = 0; progress.Maximum = 6; progress.Value = 0; progress.Height = 8; progress.Dock = DockStyle.Fill; progress.AccessibleName = "Connection check progress";
+            stage.Controls.Add(phase, 0, 0); stage.Controls.Add(progress, 0, 1);
+            grid.Controls.Add(stage, 0, 9); grid.SetColumnSpan(stage, 2);
+            grid.Controls.Add(log, 0, 10); grid.SetColumnSpan(log, 2);
+            tool.AccessibleName = "AI development client"; mode.AccessibleName = "Network route";
+            folder.AccessibleName = "Project directory"; theme.AccessibleName = "Color theme";
             launch.Enabled = desktop.Enabled = cancel.Enabled = false;
             scan.Click += delegate { BeginScan(false); }; daily.Click += delegate { BeginScan(true); };
             save.Click += delegate { SavePreferences(); }; forget.Click += delegate { ForgetPreferences(); }; cancel.Click += delegate { Invalidate("Cancelled."); };
@@ -88,6 +111,17 @@ namespace VaumisDevLauncher
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
                 timer.Dispose();
             };
+        }
+        private void OpenProjectPage()
+        {
+            // Fixed destination only. No download, installation or update runs automatically.
+            try { Process.Start(new ProcessStartInfo("https://github.com/Vaumis/vaumis-dev-launcher/releases") { UseShellExecute = true }); }
+            catch (Exception) { Write("Could not open project releases in the browser."); }
+        }
+        private void Stage(int value, string description)
+        {
+            progress.Value = value;
+            phase.Text = description;
         }
         private void SavePreferences()
         {
@@ -124,8 +158,16 @@ namespace VaumisDevLauncher
             Color bg = dark ? Color.FromArgb(25,27,30) : Color.FromArgb(245,242,235);
             Color surface = dark ? Color.FromArgb(38,40,44) : Color.FromArgb(234,230,222);
             Color fg = dark ? Color.FromArgb(228,230,233) : Color.FromArgb(35,37,40);
-            control.BackColor = control is TextBox || control is ComboBox || control is Button ? surface : bg;
+            if (SystemInformation.HighContrast) { bg = SystemColors.Window; surface = SystemColors.Control; fg = SystemColors.WindowText; }
+            control.BackColor = control is TextBox || control is ComboBox || control is Button || Object.Equals(control.Tag, "sidebar") ? surface : bg;
             control.ForeColor = fg;
+            if (control is Button)
+            {
+                var button = (Button)control;
+                button.FlatStyle = FlatStyle.Flat;
+                button.FlatAppearance.BorderColor = dark && !SystemInformation.HighContrast ? Color.FromArgb(78,82,88) : SystemColors.ControlDark;
+                button.UseVisualStyleBackColor = false;
+            }
             foreach (Control child in control.Controls) ApplyTheme(child, dark);
         }
         private void NetworkChanged(object s, EventArgs e) { SignalChange(); }
@@ -141,6 +183,7 @@ namespace VaumisDevLauncher
             guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedMode = null; verifiedAuth = verifiedDoctor = false; launch.Enabled = desktop.Enabled = false;
             if (active != null) active.Cancel();
             status.Text = reason;
+            Stage(0, "Connection not verified");
         }
         private async void BeginScan(bool launchAfterCheck)
         {
@@ -151,6 +194,7 @@ namespace VaumisDevLauncher
             var own = new CancellationTokenSource();
             active = own; scan.Enabled = daily.Enabled = false; cancel.Enabled = true;
             long generation = guard.Begin();
+            Stage(1, "1 / 6   Locate installed tool");
             try
             {
                 var endpoints = selectedTool == "codex" ? new[] { new Uri("https://chatgpt.com/"), new Uri("https://auth.openai.com/") } : new[] { new Uri("https://api.anthropic.com/"), new Uri("https://claude.ai/") };
@@ -161,6 +205,7 @@ namespace VaumisDevLauncher
                 Write("Installed CLI path selected (publisher not verified).");
                 RouteProfile profile = await Task.Run(delegate { return RouteProfile.Select(selectedMode, manual, endpoints); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
+                Stage(2, "2 / 6   Check selected network route");
                 Write(profile.Description);
                 bool localReady = await Task.Run(delegate { return profile.CheckLocalListener(1500, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
@@ -172,6 +217,7 @@ namespace VaumisDevLauncher
                     Write(endpoint.Host + ": HTTP " + (code == 0 ? "transport failed" : code.ToString()));
                     if (!RouteProfile.IsReachableStatus(code)) throw new InvalidOperationException("Endpoint check failed; no alternate route will be attempted.");
                 }
+                Stage(3, "3 / 6   Verify client startup");
                 // Probe outside the project. Never send a model prompt or log raw client output.
                 ProcessStartInfo psi = CliPathGuard.Create(exe, "--version", false, Environment.SystemDirectory);
                 profile.Apply(psi);
@@ -179,6 +225,7 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if (version.TimedOut || version.ExitCode != 0) throw new InvalidOperationException("CLI version check failed.");
                 Write("CLI version command completed.");
+                Stage(4, "4 / 6   Check local authentication");
                 string authCommand = selectedTool == "codex" ? "login status" : "auth status";
                 ProcessStartInfo authInfo = CliPathGuard.Create(exe, authCommand, false, Environment.SystemDirectory);
                 profile.Apply(authInfo);
@@ -186,6 +233,7 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 bool authOk = !auth.TimedOut && auth.OutputComplete && auth.ExitCode == 0;
                 Write(authOk ? "Official CLI reports local authentication configured." : "Local authentication not confirmed; sign in using the official client if needed.");
+                Stage(5, "5 / 6   Provider diagnostics and route recheck");
                 bool doctorOk = false;
                 if (selectedTool == "codex")
                 {
@@ -221,6 +269,7 @@ namespace VaumisDevLauncher
                 desktop.Enabled = DesktopActivation.CanRequest(selectedTool, selectedMode, appId, guard.IsFresh());
                 status.Text = (selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
                     (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
+                Stage(6, "6 / 6   Checks finished - review status");
                 Write("Connection check expires in 120 seconds. No raw authentication output was logged.");
                 if (launchAfterCheck && !closing)
                 {
@@ -228,8 +277,8 @@ namespace VaumisDevLauncher
                     else Write("Automatic launch withheld: required checks not confirmed. Review the results.");
                 }
             }
-            catch (OperationCanceledException) { if (!closing) status.Text = "Check cancelled or invalidated. Verify again."; }
-            catch (Exception ex) { if (!closing) { status.Text = "Check failed. Verify the selected route and tool."; Write(ex is InvalidOperationException || ex is ArgumentException ? ex.Message : "Diagnostic error: " + ex.GetType().Name); } }
+            catch (OperationCanceledException) { if (!closing) { status.Text = "Check cancelled or invalidated. Verify again."; Stage(0, "Cancelled"); } }
+            catch (Exception ex) { if (!closing) { status.Text = "Check failed. Verify the selected route and tool."; Stage(0, "Check failed"); Write(ex is InvalidOperationException || ex is ArgumentException ? ex.Message : "Diagnostic error: " + ex.GetType().Name); } }
             finally
             {
                 active = null; own.Dispose();
@@ -247,10 +296,14 @@ namespace VaumisDevLauncher
                 d.mode.SelectedIndex = 2;
                 if (d.proxy.Enabled || d.launch.Enabled) return false;
                 d.theme.SelectedIndex = 1;
-                if (d.BackColor != Color.FromArgb(245,242,235)) return false;
+                if (!SystemInformation.HighContrast && d.BackColor != Color.FromArgb(245,242,235)) return false;
                 d.theme.SelectedIndex = 0;
-                if (d.BackColor != Color.FromArgb(25,27,30)) return false;
-                d.Size = new Size(660,540); d.PerformLayout();
+                if (!SystemInformation.HighContrast && d.BackColor != Color.FromArgb(25,27,30)) return false;
+                d.Size = new Size(820,600); d.PerformLayout();
+                d.Stage(4, "Synthetic check");
+                if (d.progress.Value != 4) return false;
+                d.Invalidate("Synthetic invalidation");
+                if (d.progress.Value != 0 || !d.daily.Enabled) return false;
                 return !d.launch.Enabled && !d.desktop.Enabled && !d.cancel.Enabled;
             }
         }
@@ -287,7 +340,7 @@ namespace VaumisDevLauncher
                 ProcessStartInfo psi = CliPathGuard.Create(verifiedExe, "", true, verifiedFolder);
                 verifiedRoute.Apply(psi);
                 if (!guard.IsFresh()) { Invalidate("Network changed. Verify again."); return; }
-                using (Process p = Process.Start(psi)) { if (p == null) throw new InvalidOperationException(); }
+                DiagnosticRunner.StartInteractive(psi);
                 status.Text = "CLI process started. Actual account and model status are shown by the official client.";
                 Write("CLI start requested; existing sessions not modified.");
             }

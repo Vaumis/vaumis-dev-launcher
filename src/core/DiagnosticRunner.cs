@@ -145,6 +145,36 @@ namespace VaumisDevLauncher
             entries.Sort(StringComparer.OrdinalIgnoreCase);
             return Marshal.StringToHGlobalUni(String.Join("\0", entries.ToArray()) + "\0\0");
         }
+        [DllImport("kernel32.dll", EntryPoint="CreateProcessW", SetLastError=true, CharSet=CharSet.Unicode)]
+        private static extern bool CreateInteractiveProcess(string application, StringBuilder command, IntPtr processAttributes, IntPtr threadAttributes, bool inherit, uint flags, IntPtr environment, string directory, ref StartupInfo startup, out ProcessInfo result);
+
+        // Independent interactive console: no diagnostic job and no inherited pipe handles.
+        // Closing the launcher must not end the user's development session.
+        internal static int StartInteractive(ProcessStartInfo psi)
+        {
+            if (psi == null || !Path.IsPathRooted(psi.FileName) || !File.Exists(psi.FileName))
+                throw new ArgumentException("Absolute executable required.");
+            if (!Directory.Exists(psi.WorkingDirectory) || psi.UseShellExecute ||
+                psi.RedirectStandardInput || psi.RedirectStandardOutput || psi.RedirectStandardError)
+                throw new ArgumentException("Interactive process requires an existing project and no redirected handles.");
+            IntPtr env = IntPtr.Zero;
+            ProcessInfo proc = new ProcessInfo();
+            try
+            {
+                env = EnvironmentBlock(psi);
+                var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)) };
+                // CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT
+                Require(CreateInteractiveProcess(psi.FileName, new StringBuilder("\"" + psi.FileName + "\" " + psi.Arguments),
+                    IntPtr.Zero, IntPtr.Zero, false, 0x00000410, env, psi.WorkingDirectory, ref startup, out proc), "interactive console creation");
+                return checked((int)proc.Id);
+            }
+            finally
+            {
+                Close(ref proc.Thread); Close(ref proc.Process);
+                if (env != IntPtr.Zero) Marshal.FreeHGlobal(env);
+            }
+        }
+
         internal static ProbeResult Run(ProcessStartInfo psi, int timeout, CancellationToken token)
         {
             if (timeout <= 0) throw new ArgumentOutOfRangeException("timeout");
