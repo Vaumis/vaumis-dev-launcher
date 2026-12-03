@@ -58,6 +58,7 @@ namespace VaumisDevLauncher
         private bool translating;
         private readonly Dictionary<Control,string> sourceText=new Dictionary<Control,string>();
         private readonly CheckBox autoRepair=new CheckBox{Text="Automatic Codex repair (official npm; may download)",AutoSize=true,Checked=false};
+        private readonly CheckBox autoRepairClaude=new CheckBox{Text="Automatic Claude Code repair (official npm; may download)",AutoSize=true,Checked=false};
         private bool restoringRepair;
         private readonly CheckBox autoUpdates=new CheckBox{Text="Automatic release checks",AutoSize=true,Checked=true};
         internal Dashboard() : this(false) { }
@@ -131,7 +132,7 @@ namespace VaumisDevLauncher
             ConfigureLabel(sessionStatus,"No session started by this launcher.");AddWide(connection,sessionStatus);
             AddWide(home,connection);
             AddWide(home,Actions(daily,scan,launch,cancel));
-            AddWide(home,autoRepair);
+            AddWide(home,autoRepair);AddWide(home,autoRepairClaude);
             AddWide(home,routeCard);
             var connectionLink=new WorkspaceButton{Text="Diagnostic details"};connectionLink.Click+=delegate{ShowPage("Connection");};
             AddWide(home,Actions(connectionLink));
@@ -219,7 +220,8 @@ namespace VaumisDevLauncher
             {
                 RestorePreferences();
                 RestoreRepairConsent();
-                autoRepair.CheckedChanged+=delegate{if(!restoringRepair)SaveRepairConsent();};
+                autoRepair.CheckedChanged+=delegate{if(!restoringRepair)SaveRepairConsent("codex",autoRepair);};
+                autoRepairClaude.CheckedChanged+=delegate{if(!restoringRepair)SaveRepairConsent("claude",autoRepairClaude);};
                 RefreshClients();
                 Shown+=delegate{if(!automaticChecked){automaticChecked=true;nextAutomaticCheck=DateTime.UtcNow.AddSeconds(3);}};
                 timer.Start();
@@ -412,6 +414,8 @@ namespace VaumisDevLauncher
             autoUpdates.Enabled=standalone;
             autoRepair.Enabled=active==null&&!updating&&tool.Text=="Codex CLI";
             autoRepair.Visible=tool.Text=="Codex CLI";
+            autoRepairClaude.Enabled=active==null&&!updating&&tool.Text=="Claude Code";
+            autoRepairClaude.Visible=tool.Text=="Claude Code";
             installPreview.Enabled=standalone&&active==null&&!updating;
         }
         private void ResetUpdate()
@@ -657,22 +661,24 @@ namespace VaumisDevLauncher
             }
             catch(Exception){Write("Appearance preferences unreadable; current defaults retained.");}
         }
-        private static string RepairConsentPath(){return Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"repair-consent.v2");}
+        private static string RepairConsentPath(string client="codex"){return Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),client=="codex"?"repair-consent.v2":"claude-repair-consent.v1");}
         private void RestoreRepairConsent()
         {
             restoringRepair=true;
-            try{var p=LauncherPreferences.Load(RepairConsentPath());autoRepair.Checked=p!=null&&p.AutoUpdates;}
-            catch(Exception){autoRepair.Checked=false;Write("Repair consent unavailable; automatic repair disabled.");}
+            try{var p=LauncherPreferences.Load(RepairConsentPath());autoRepair.Checked=p!=null&&p.Tool=="Codex CLI"&&p.AutoUpdates;}
+            catch(Exception){autoRepair.Checked=false;Write("Codex repair consent unavailable; automatic repair disabled.");}
+            try{var p=LauncherPreferences.Load(RepairConsentPath("claude"));autoRepairClaude.Checked=p!=null&&p.Tool=="Claude Code"&&p.AutoUpdates;}
+            catch(Exception){autoRepairClaude.Checked=false;Write("Claude repair consent unavailable; automatic repair disabled.");}
             finally{restoringRepair=false;}
         }
-        private void SaveRepairConsent()
+        private void SaveRepairConsent(string client,CheckBox consent)
         {
-            try{if(autoRepair.Checked)new LauncherPreferences("Codex CLI","Direct","","","Dark","en",true).Save(RepairConsentPath());else LauncherPreferences.Forget(RepairConsentPath());}
-            catch(Exception){restoringRepair=true;autoRepair.Checked=false;restoringRepair=false;Write("Repair consent could not be saved; automatic repair disabled for this session.");}
+            try{if(consent.Checked)new LauncherPreferences(client=="codex"?"Codex CLI":"Claude Code","Direct","","","Dark","en",true).Save(RepairConsentPath(client));else LauncherPreferences.Forget(RepairConsentPath(client));}
+            catch(Exception){restoringRepair=true;consent.Checked=false;restoringRepair=false;Write("Repair consent could not be saved; automatic repair disabled for this session.");}
         }
         private void ForgetPreferences()
         {
-            try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); LauncherPreferences.Forget(AppearancePreferences.DefaultPath()); LauncherPreferences.Forget(RepairConsentPath());autoRepair.Checked=false; Write("Saved preferences deleted; current form remains unchanged."); MessageBox.Show(this,L("Preferences deleted."),L("Settings")); }
+            try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); LauncherPreferences.Forget(AppearancePreferences.DefaultPath()); LauncherPreferences.Forget(RepairConsentPath());LauncherPreferences.Forget(RepairConsentPath("claude"));autoRepair.Checked=false;autoRepairClaude.Checked=false; Write("Saved preferences deleted; current form remains unchanged."); MessageBox.Show(this,L("Preferences deleted."),L("Settings")); }
             catch (Exception) { MessageBox.Show(this,L("Could not delete preferences."),L("Settings")); }
         }
         private static Label AddRow(TableLayoutPanel grid, int row, string label, Control control)
@@ -780,21 +786,26 @@ namespace VaumisDevLauncher
         }
         // Only the existing official npm package, exact stable version, standard user prefix.
         // Isolated recovery copy, no lifecycle scripts, no shell, no elevation or global PATH changes.
-        private static string RepairVersion(string json)
+        private static string OfficialNpmPackage(string client)
+        {if(client=="codex")return "@openai/codex";if(client=="claude")return "@anthropic-ai/claude-code";throw new ArgumentException("Unsupported recovery client.");}
+        private static string RepairVersion(string json,string client="codex")
         {
             try
             {
                 if(String.IsNullOrEmpty(json)||json.Length>16384)return null;
                 var p=new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=16384,RecursionLimit=8}.DeserializeObject(json) as Dictionary<string,object>;
                 object name,version,bin,entry;
-                if(p==null||!p.TryGetValue("name",out name)||!Object.Equals(name,"@openai/codex")||!p.TryGetValue("version",out version)||!(version is string)||!p.TryGetValue("bin",out bin))return null;
+                if(p==null||!p.TryGetValue("name",out name)||!Object.Equals(name,OfficialNpmPackage(client))||!p.TryGetValue("version",out version)||!(version is string)||!p.TryGetValue("bin",out bin))return null;
                 var map=bin as Dictionary<string,object>;
-                if(map==null||!map.TryGetValue("codex",out entry)||!Object.Equals(entry,"bin/codex.js"))return null;
+                if(map==null||!map.TryGetValue(client,out entry)||!(entry is string))return null;
+                string binPath=(string)entry;
+                if(client=="codex"&&binPath!="bin/codex.js")return null;
+                if(client=="claude"&&(binPath.Length>128||!System.Text.RegularExpressions.Regex.IsMatch(binPath,@"\A(?:\./)?(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:js|cjs|mjs|exe)\z")))return null;
                 return System.Text.RegularExpressions.Regex.IsMatch((string)version,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z")?(string)version:null;
             }
             catch(ArgumentException){return null;}catch(InvalidOperationException){return null;}
         }
-        private static ProcessStartInfo CreateStagedRepair(string prefix,string nodeRoot,string version,bool online)
+        private static ProcessStartInfo CreateStagedRepair(string prefix,string nodeRoot,string version,bool online,string client)
         {
             if(String.IsNullOrEmpty(version)||!System.Text.RegularExpressions.Regex.IsMatch(version,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z"))throw new ArgumentException("Invalid repair version.");
             if(!Path.IsPathRooted(prefix)||prefix.IndexOfAny(new[]{'"','\r','\n'})>=0)throw new ArgumentException("Invalid repair prefix.");
@@ -803,7 +814,7 @@ namespace VaumisDevLauncher
             string userConfig=Path.Combine(prefix,"repair-user.npmrc"),globalConfig=Path.Combine(prefix,"repair-global.npmrc");
             string cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"npm-cache");
             if(cache.IndexOfAny(new[]{'"','\r','\n'})>=0)throw new ArgumentException("Invalid npm cache location.");
-            var psi=new ProcessStartInfo(node,"\""+npm+"\" install --global @openai/codex@"+version+" --prefix \""+prefix+"\" --cache \""+cache+"\" --userconfig \""+userConfig+"\" --globalconfig \""+globalConfig+"\" --registry=https://registry.npmjs.org/ --strict-ssl=true "+(online?"--prefer-offline":"--offline")+" --include=optional --bin-links=true --ignore-scripts --no-audit --no-fund --fetch-retries=0 --loglevel=error"){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+            var psi=new ProcessStartInfo(node,"\""+npm+"\" install --global "+OfficialNpmPackage(client)+"@"+version+" --prefix \""+prefix+"\" --cache \""+cache+"\" --userconfig \""+userConfig+"\" --globalconfig \""+globalConfig+"\" --registry=https://registry.npmjs.org/ --strict-ssl=true "+(online?"--prefer-offline":"--offline")+" --include=optional --bin-links=true --ignore-scripts --no-audit --no-fund --fetch-retries=0 --loglevel=error"){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
             var remove=new List<string>();
             foreach(string key in psi.EnvironmentVariables.Keys)
                 if(key.StartsWith("npm_config_",StringComparison.OrdinalIgnoreCase)||key.Equals("NODE_OPTIONS",StringComparison.OrdinalIgnoreCase)||key.Equals("NODE_PATH",StringComparison.OrdinalIgnoreCase)||key.Equals("NODE_EXTRA_CA_CERTS",StringComparison.OrdinalIgnoreCase)||key.Equals("NODE_TLS_REJECT_UNAUTHORIZED",StringComparison.OrdinalIgnoreCase))remove.Add(key);
@@ -814,7 +825,7 @@ namespace VaumisDevLauncher
         }
         private static bool MissingCodexDependency(ProbeResult result)
         {return result!=null&&!result.TimedOut&&result.ExitCode!=0&&result.OutputComplete&&(result.Output??"").IndexOf("Missing optional dependency @openai/codex-",StringComparison.Ordinal)>=0;}
-        private static string ReadRepairVersion(string package)
+        private static string ReadRepairVersion(string package,string client)
         {
             RecoveryStorage.RejectRedirectedPath(package);
             if(!File.Exists(package))return null;
@@ -824,10 +835,10 @@ namespace VaumisDevLauncher
                 byte[] data=new byte[16385];int total=0,n;
                 while(total<data.Length&&(n=stream.Read(data,total,data.Length-total))>0)total+=n;
                 if(total>16384)return null;
-                return RepairVersion(System.Text.Encoding.UTF8.GetString(data,0,total).TrimStart('\uFEFF'));
+                return RepairVersion(System.Text.Encoding.UTF8.GetString(data,0,total).TrimStart('\uFEFF'),client);
             }
         }
-        private static async Task<bool> CheckRecoveredCli(string executable,string searchPath,string version,CancellationToken token)
+        private static async Task<bool> CheckRecoveredCli(string executable,string searchPath,string version,CancellationToken token,string client)
         {
             if(executable==null)return false;
             RecoveryStorage.RejectRedirectedPath(executable);
@@ -835,16 +846,17 @@ namespace VaumisDevLauncher
             new RouteProfile(null).Apply(psi);
             var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,15000,token);},token);
             return !result.TimedOut&&result.ExitCode==0&&result.OutputComplete&&
-                (result.Output??"").Trim().Equals("codex-cli "+version,StringComparison.Ordinal);
+                (client=="codex"?(result.Output??"").Trim().Equals("codex-cli "+version,StringComparison.Ordinal):(result.Output??"").Trim().Equals(version+" (Claude Code)",StringComparison.Ordinal));
         }
-        private async Task<string> RepairCodexFromCache(string expectedExe,string project,string searchPath,bool online,CancellationToken token)
+        private async Task<string> RepairNpmClient(string client,string expectedExe,string project,string searchPath,bool online,CancellationToken token)
         {
             string prefix=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm");
-            string shim=Path.Combine(prefix,"codex.cmd");
+            string shim=Path.Combine(prefix,client+".cmd");
             if(expectedExe!=null&&!String.Equals(shim,expectedExe,StringComparison.OrdinalIgnoreCase))return null;
-            string package=Path.Combine(prefix,@"node_modules\@openai\codex\package.json");
-            string version=ReadRepairVersion(package);if(version==null)return null;
-            string root=Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"recovery","codex");
+            string packageRelative=Path.Combine("node_modules",OfficialNpmPackage(client).Replace('/','\\'),"package.json");
+            string package=Path.Combine(prefix,packageRelative);
+            string version=ReadRepairVersion(package,client);if(version==null)return null;
+            string root=Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"recovery",client);
             using(var lease=RecoveryStorage.TryAcquire(root))
             {
             if(lease==null){Write("Recovery storage is busy or unavailable. No concurrent repair attempted.");return null;}
@@ -854,32 +866,32 @@ namespace VaumisDevLauncher
             string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if(Directory.Exists(recovered))
             {
-                string candidate=CliPathGuard.ResolveInstalled("codex",project,recovered,home);
-                if(ReadRepairVersion(Path.Combine(recovered,@"node_modules\@openai\codex\package.json"))==version&&await CheckRecoveredCli(candidate,searchPath,version,token))
-                {Write("Previously recovered Codex verified; original installation retained.");return candidate;}
+                string candidate=CliPathGuard.ResolveInstalled(client,project,recovered,home);
+                if(ReadRepairVersion(Path.Combine(recovered,packageRelative),client)==version&&await CheckRecoveredCli(candidate,searchPath,version,token,client))
+                {Write("Previously recovered client verified; original installation retained.");return candidate;}
                 Write("Existing recovery copy failed validation; no overwrite attempted.");return null;
             }
             string stage=Path.Combine(root,"stage-"+Guid.NewGuid().ToString("N"));
             string nodeRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs");
-            var psi=CreateStagedRepair(stage,nodeRoot,version,online);
+            var psi=CreateStagedRepair(stage,nodeRoot,version,online,client);
             Directory.CreateDirectory(stage);
             File.WriteAllText(Path.Combine(stage,"repair-user.npmrc"),"");
             File.WriteAllText(Path.Combine(stage,"repair-global.npmrc"),"");
             try
             {
-                Write("Staging one recovery of Codex "+version+(online?" using official npm (cache preferred).":" from local npm cache only."));
-                status.Text="Recovering Codex in a separate folder...";
+                Write("Staging one recovery of "+client+" "+version+(online?" using official npm (cache preferred).":" from local npm cache only."));
+                status.Text="Recovering the selected client in a separate folder...";
                 var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,300000,token);},token);
                 token.ThrowIfCancellationRequested();
                 if(result.TimedOut||result.ExitCode!=0||!result.OutputComplete){Write("Recovery did not complete. Original installation unchanged; no retry.");return null;}
-                string candidate=CliPathGuard.ResolveInstalled("codex",project,stage,home);
-                if(ReadRepairVersion(Path.Combine(stage,@"node_modules\@openai\codex\package.json"))!=version||!await CheckRecoveredCli(candidate,searchPath,version,token))
+                string candidate=CliPathGuard.ResolveInstalled(client,project,stage,home);
+                if(ReadRepairVersion(Path.Combine(stage,packageRelative),client)!=version||!await CheckRecoveredCli(candidate,searchPath,version,token,client))
                 {Write("Staged recovery failed version validation. Original installation unchanged.");return null;}
                 token.ThrowIfCancellationRequested();
                 Directory.Move(stage,recovered);
-                candidate=CliPathGuard.ResolveInstalled("codex",project,recovered,home);
-                if(!await CheckRecoveredCli(candidate,searchPath,version,token))return null;
-                Write("Recovered Codex verified. Original installation and account files retained.");return candidate;
+                candidate=CliPathGuard.ResolveInstalled(client,project,recovered,home);
+                if(!await CheckRecoveredCli(candidate,searchPath,version,token,client))return null;
+                Write("Recovered client verified. Original installation and account files retained.");return candidate;
             }
             finally
             {
@@ -895,7 +907,7 @@ namespace VaumisDevLauncher
             Invalidate("Checking configured route..."); Write("Starting a new readiness check.");
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
-            bool allowRepair=autoRepair.Checked&&selectedTool=="codex",repairAttempted=false;
+            bool allowRepair=selectedTool=="codex"?autoRepair.Checked:autoRepairClaude.Checked,repairAttempted=false;
             var own = new CancellationTokenSource();
             active = own; scan.Enabled = daily.Enabled = readinessButton.Enabled = false; cancel.Enabled = true; RenderUpdate();
             long generation = guard.Begin();
@@ -911,15 +923,15 @@ namespace VaumisDevLauncher
                 if(exe==null&&allowRepair)
                 {
                     repairAttempted=true;
-                    exe=await RepairCodexFromCache(null,full,searchPath,selectedMode=="Direct",own.Token);
+                    exe=await RepairNpmClient(selectedTool,null,full,searchPath,selectedMode=="Direct",own.Token);
                     own.Token.ThrowIfCancellationRequested();
                 }
                 if (exe == null)
                 {
-                    bool npmPackagePresent=selectedTool=="codex"&&File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"npm\node_modules\@openai\codex\package.json"));
-                    status.Text = npmPackagePresent?"Codex package found but CLI launcher missing or not discoverable. No network check was performed.":"Client installation not found; no network check was performed.";
+                    bool npmPackagePresent=File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm","node_modules",OfficialNpmPackage(selectedTool).Replace('/','\\'),"package.json"));
+                    status.Text = npmPackagePresent?"Official npm package found but CLI launcher missing or not discoverable. No network check was performed.":"Client installation not found; no network check was performed.";
                     Stage(0, "Client discovery failed");
-                    Write(npmPackagePresent?"Possible incomplete npm installation. Check codex --version and follow the official installation instructions. Existing account data is not modified.":"CLI not found in current or saved PATH and supported user install locations. Review Clients > Official setup. Codex Desktop can be opened separately.");
+                    Write(npmPackagePresent?"Possible incomplete npm installation. Follow the official installation instructions. Existing account data is not modified.":"CLI not found in current or saved PATH and supported user install locations. Review Clients > Official setup. Codex Desktop can be opened separately.");
                     return;
                 }
                 Write("Installed CLI path selected (publisher not verified).");
@@ -967,10 +979,10 @@ namespace VaumisDevLauncher
                 profile.Apply(psi);
                 ProbeResult version = await Task.Run(delegate { return DiagnosticRunner.Run(psi, 10000, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                if(allowRepair&&!repairAttempted&&MissingCodexDependency(version))
+                if(allowRepair&&!repairAttempted&&((selectedTool=="codex"&&MissingCodexDependency(version))||(selectedTool=="claude"&&version.OutputComplete&&!version.TimedOut&&version.ExitCode!=0&&(version.Output??"").IndexOf("Missing optional dependency @anthropic-ai/claude-code-",StringComparison.Ordinal)>=0)))
                 {
                     repairAttempted=true;
-                    string recoveredExe=await RepairCodexFromCache(exe,full,searchPath,selectedMode=="Direct",own.Token);
+                    string recoveredExe=await RepairNpmClient(selectedTool,exe,full,searchPath,selectedMode=="Direct",own.Token);
                     if(recoveredExe!=null)
                     {
                         exe=recoveredExe;
@@ -1076,6 +1088,8 @@ namespace VaumisDevLauncher
         {
             TraceTest("Policy fixtures");
             if(RepairVersion("{\"name\":\"@openai/codex\",\"version\":\"0.173.0\",\"bin\":{\"codex\":\"bin/codex.js\"}}")!="0.173.0")return false;
+            if(RepairVersion("{\"name\":\"@anthropic-ai/claude-code\",\"version\":\"2.1.334\",\"bin\":{\"claude\":\"cli.js\"}}","claude")!="2.1.334")return false;
+            if(RepairVersion("{\"name\":\"@anthropic-ai/claude-code\",\"version\":\"2.1.334\",\"bin\":{\"claude\":\"../unsafe.js\"}}","claude")!=null)return false;
             foreach(string invalid in new[]{"{}","{\"name\":\"@openai/codex\",\"version\":\"latest\"}","{\"name\":\"@openai/codex\",\"version\":\"1.2.3 & x\",\"bin\":{\"codex\":\"bin/codex.js\"}}"})if(RepairVersion(invalid)!=null)return false;
             if(!MissingCodexDependency(new ProbeResult{ExitCode=1,OutputComplete=true,Output="Missing optional dependency @openai/codex-win32-x64"})||MissingCodexDependency(new ProbeResult{ExitCode=1,OutputComplete=false,Output="Missing optional dependency @openai/codex-win32-x64"}))return false;
             if(ValidRouteInput("Manual","")||ValidRouteInput("Manual","https://example.org:443")||ValidRouteInput("Manual","http://user:pass@example.org:8080")||!ValidRouteInput("Manual","http://127.0.0.1:8080")||!ValidRouteInput("Direct","")||!ValidRouteInput("System",""))return false;
