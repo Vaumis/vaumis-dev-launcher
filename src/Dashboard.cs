@@ -41,6 +41,11 @@ namespace VaumisDevLauncher
         private bool automaticChecked;
         private DateTime nextAutomaticCheck=DateTime.MaxValue;
         private int updateGeneration;
+        private PreviewNotice previewNotice;
+        private DateTime previewCheckedUtc;
+        private string previewSummary="";
+        private readonly Button previewDownload=new Button();
+        private readonly Label previewDetails=new Label();
         private string uiLanguage="en";
         private bool translating;
         private readonly Dictionary<Control,string> sourceText=new Dictionary<Control,string>();
@@ -125,7 +130,9 @@ namespace VaumisDevLauncher
             checkUpdate.Text="Check now";checkUpdate.Click+=delegate{CheckUpdates();};
             storeUpdate.Text="Open Store updates";storeUpdate.Click+=delegate{OpenStoreUpdates();};
             var releasePage=new Button{Text="Release notes"};releasePage.Click+=delegate{OpenProjectPage();};
-            AddWide(releaseCard,Actions(updateButton,checkUpdate,storeUpdate,releasePage));AddWide(releaseCard,autoUpdates);
+            previewDownload.Text="Download preview";previewDownload.Click+=delegate{OpenPreviewDownload();};
+            ConfigureLabel(previewDetails,"");
+            AddWide(releaseCard,Actions(updateButton,previewDownload,checkUpdate,storeUpdate,releasePage));AddWide(releaseCard,previewDetails);AddWide(releaseCard,autoUpdates);
             var autoHint=new Label{Tag="muted"};ConfigureLabel(autoHint,"Checks release metadata only. No automatic installation.");AddWide(releaseCard,autoHint);
             AddWide(settings,releaseCard);
             var ready=Card();AddTitle(ready,"Privacy and diagnostics");
@@ -157,6 +164,7 @@ namespace VaumisDevLauncher
             {
                 if(verifiedRoute!=null&&!guard.IsFresh())Invalidate("Check expired. Verify again.");
                 if(updates.Expire())RenderUpdate();
+                if(previewNotice!=null&&!PreviewFresh()){previewNotice=null;previewSummary="Update status not checked.";RenderUpdate();}
                 if(autoUpdates.Checked&&!closing&&active==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
                 { nextAutomaticCheck=DateTime.MaxValue; CheckUpdates(); }
             };
@@ -298,19 +306,25 @@ namespace VaumisDevLauncher
         private void RenderUpdate()
         {
             bool standalone=packageChannel==PackageChannel.Standalone;
-            updateButton.Visible=checkUpdate.Visible=standalone;
+            updateButton.Visible=standalone&&ReleaseUpdate.TrustConfigured;
+            checkUpdate.Visible=standalone;
+            previewDownload.Visible=standalone&&!ReleaseUpdate.TrustConfigured;
             storeUpdate.Visible=packageChannel==PackageChannel.Packaged;
             updateButton.Enabled=standalone&&updates.CanInstall(active!=null||updating,ReleaseUpdate.TrustConfigured);
             checkUpdate.Enabled=standalone&&active==null&&!updating;
             storeUpdate.Enabled=active==null&&!updating;
             string summary=standalone?updates.Summary:packageChannel==PackageChannel.Packaged?"Updates are managed by Microsoft Store.":"Package identity unavailable; updates disabled.";
+            if(standalone&&!ReleaseUpdate.TrustConfigured&&!String.IsNullOrEmpty(previewSummary))summary=previewSummary;
             updateStatus.Text=summary;
+            previewDownload.Enabled=standalone&&!ReleaseUpdate.TrustConfigured&&PreviewFresh()&&active==null&&!updating;
+            previewDetails.Visible=standalone&&!ReleaseUpdate.TrustConfigured;
+            previewDetails.Text=previewNotice!=null&&PreviewFresh()?"SHA-256: "+previewNotice.Digest:"Unsigned preview: manual download only. Automatic installation is disabled.";
             autoUpdates.Enabled=standalone;
             installPreview.Enabled=standalone&&active==null&&!updating;
         }
         private void ResetUpdate()
         {
-            updateGeneration++;updates.Reset();nextAutomaticCheck=DateTime.MaxValue;RenderUpdate();
+            updateGeneration++;updates.Reset();previewNotice=null;previewSummary="";nextAutomaticCheck=DateTime.MaxValue;RenderUpdate();
         }
         [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
         protected override void OnHandleCreated(EventArgs e)
@@ -403,26 +417,53 @@ namespace VaumisDevLauncher
                 if(!closing){scan.Enabled=daily.Enabled=readinessButton.Enabled=true;cancel.Enabled=false;RenderUpdate();}
             }
         }
+        private bool PreviewFresh()
+        {
+            DateTime now=DateTime.UtcNow;
+            return previewNotice!=null&&now>=previewCheckedUtc&&now-previewCheckedUtc<TimeSpan.FromMinutes(30)&&previewNotice.CanOpen(now,false);
+        }
+        private void OpenPreviewDownload()
+        {
+            if(packageChannel!=PackageChannel.Standalone||ReleaseUpdate.TrustConfigured||active!=null||updating||!PreviewFresh())return;
+            PreviewNotice selected=previewNotice;
+            if(MessageBox.Show(this,L("Open the official preview download page? This file is unsigned. Verify the build checksum independently before running it. No file will be installed automatically."),L("Download preview"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
+            if(selected!=previewNotice||!PreviewFresh()||active!=null||updating)return;
+            try{Process.Start(new ProcessStartInfo(selected.DownloadPage){UseShellExecute=true});}
+            catch(Exception){previewSummary="Update check unavailable. Use Check now to try again.";previewNotice=null;RenderUpdate();}
+        }
         private async void CheckUpdates()
         {
             if(closing||active!=null||updating||packageChannel!=PackageChannel.Standalone)return;
-            updating=true;updates.Checking();nextAutomaticCheck=DateTime.MaxValue;
+            updating=true;updates.Checking();previewNotice=null;previewSummary="Checking the official release channel...";nextAutomaticCheck=DateTime.MaxValue;
             int generation=++updateGeneration;
             var own=new CancellationTokenSource();active=own;
             scan.Enabled=daily.Enabled=readinessButton.Enabled=false;cancel.Enabled=true;RenderUpdate();
             string selectedMode=mode.Text,manual=proxy.Text;
             try
             {
-                var endpoints=new[]{new Uri(ReleaseUpdate.Api),new Uri("https://github.com/")};
+                bool trusted=ReleaseUpdate.TrustConfigured;
+                var endpoints=new[]{new Uri(trusted?ReleaseUpdate.Api:PreviewNotice.Endpoint),new Uri("https://github.com/")};
                 RouteProfile route=await Task.Run(delegate{return RouteProfile.Select(selectedMode,manual,endpoints);},own.Token);
-                ReleaseCandidate candidate=await Task.Run(delegate{return ReleaseUpdate.Check(route,own.Token);},own.Token);
-                own.Token.ThrowIfCancellationRequested();
-                if(generation!=updateGeneration)return;
-                updates.Result(candidate,ReleaseUpdate.TrustConfigured);
+                if(trusted)
+                {
+                    ReleaseCandidate candidate=await Task.Run(delegate{return ReleaseUpdate.Check(route,own.Token);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    if(generation!=updateGeneration)return;
+                    updates.Result(candidate,true);
+                }
+                else
+                {
+                    PreviewNotice notice=await Task.Run(delegate{return ReleaseUpdate.CheckPreview(route,own.Token);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    if(generation!=updateGeneration)return;
+                    previewNotice=notice;previewCheckedUtc=DateTime.UtcNow;
+                    previewSummary=notice==null?"No newer preview found.":"Unsigned preview available: "+notice.Version.ToString(3);
+                    updates.Result(null,false);
+                }
                 nextAutomaticCheck=autoUpdates.Checked?DateTime.UtcNow.AddHours(12):DateTime.MaxValue;
             }
-            catch(OperationCanceledException){if(generation==updateGeneration)updates.Reset();}
-            catch(Exception){if(generation==updateGeneration)updates.Failure();}
+            catch(OperationCanceledException){if(generation==updateGeneration){updates.Reset();previewSummary="";}}
+            catch(Exception){if(generation==updateGeneration){updates.Failure();previewNotice=null;previewSummary="Update check unavailable. Use Check now to try again.";}}
             finally
             {
                 active=null;own.Dispose();updating=false;

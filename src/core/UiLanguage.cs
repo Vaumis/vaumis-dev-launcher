@@ -15,6 +15,10 @@ namespace VaumisDevLauncher
         internal static bool IsRtl(string code){return code=="fa"||code=="he"||code=="ar";}
         private static readonly Dictionary<string,string[]> International=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Download preview",new[]{"Télécharger l’aperçu","Descargar versión preliminar","הורדת תצוגה מקדימה","Скачать предварительную версию","下载预览版","下載預覽版","プレビュー版をダウンロード","미리보기 다운로드","تنزيل النسخة التجريبية","Baixar prévia","Önizlemeyi indir","पूर्वावलोकन डाउनलोड करें","Scarica anteprima"}},
+            {"No newer preview found.",new[]{"Aucun aperçu plus récent trouvé.","No se encontró una versión preliminar más reciente.","לא נמצאה גרסת תצוגה מקדימה חדשה יותר.","Более новая предварительная версия не найдена.","未发现更新的预览版。","未找到更新的預覽版。","新しいプレビュー版はありません。","더 최신의 미리보기 버전이 없습니다.","لم يُعثر على نسخة تجريبية أحدث.","Nenhuma prévia mais recente encontrada.","Daha yeni önizleme bulunamadı.","नया पूर्वावलोकन नहीं मिला।","Nessuna anteprima più recente trovata."}},
+            {"Unsigned preview: manual download only. Automatic installation is disabled.",new[]{"Aperçu non signé : téléchargement manuel uniquement. Installation automatique désactivée.","Versión sin firma: solo descarga manual. Instalación automática desactivada.","תצוגה מקדימה לא חתומה: הורדה ידנית בלבד. התקנה אוטומטית מושבתת.","Неподписанная версия: только ручная загрузка. Автоустановка отключена.","未签名预览版：仅手动下载，自动安装已禁用。","未簽章預覽版：僅手動下載，自動安裝已停用。","署名なしプレビュー版：手動ダウンロードのみ。自動インストール無効。","서명 없는 미리보기: 수동 다운로드만 가능. 자동 설치 비활성화.","نسخة تجريبية غير موقعة: تنزيل يدوي فقط. التثبيت التلقائي معطل.","Prévia sem assinatura: apenas download manual. Instalação automática desativada.","İmzasız önizleme: yalnızca elle indirme. Otomatik kurulum devre dışı.","अहस्ताक्षरित पूर्वावलोकन: केवल मैन्युअल डाउनलोड। स्वतः इंस्टॉलेशन बंद है।","Anteprima non firmata: solo download manuale. Installazione automatica disattivata."}},
+            {"Unsigned preview available: {0}",new[]{"Aperçu non signé disponible : {0}","Versión preliminar sin firma disponible: {0}","תצוגה מקדימה לא חתומה זמינה: {0}","Доступна неподписанная версия: {0}","未签名预览版可用：{0}","未簽章預覽版可用：{0}","署名なしプレビュー版あり: {0}","서명 없는 미리보기 사용 가능: {0}","نسخة تجريبية غير موقعة متاحة: {0}","Prévia sem assinatura disponível: {0}","İmzasız önizleme mevcut: {0}","अहस्ताक्षरित पूर्वावलोकन उपलब्ध: {0}","Anteprima non firmata disponibile: {0}"}},
             {"Install preview",new[]{"Installer l’aperçu","Instalar versión preliminar","התקנת תצוגה מקדימה","Установить предварительную версию","安装预览版","安裝預覽版","プレビュー版をインストール","미리보기 설치","تثبيت النسخة التجريبية","Instalar prévia","Önizlemeyi kur","पूर्वावलोकन इंस्टॉल करें","Installa anteprima"}},
             {"Home",new[]{"Accueil","Inicio","בית","Главная","主页","首頁","ホーム","홈","الرئيسية","Início","Ana sayfa","मुखपृष्ठ","Home"}},
             {"Connection",new[]{"Connexion","Conexión","חיבור","Подключение","连接","連線","接続","연결","الاتصال","Conexão","Bağlantı","कनेक्शन","Connessione"}},
@@ -127,6 +131,11 @@ namespace VaumisDevLauncher
         }
         private static readonly Dictionary<string,string[]> Map=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Download preview",new[]{"دریافت نسخه آزمایشی","Vorschau herunterladen"}},
+            {"No newer preview found.",new[]{"نسخه آزمایشی جدیدتری یافت نشد.","Keine neuere Vorschau gefunden."}},
+            {"Unsigned preview: manual download only. Automatic installation is disabled.",new[]{"نسخه آزمایشی بدون امضا: فقط دریافت دستی. نصب خودکار غیرفعال است.","Unsignierte Vorschau: nur manueller Download. Automatische Installation deaktiviert."}},
+            {"Unsigned preview available: {0}",new[]{"نسخه آزمایشی بدون امضا موجود است: {0}","Unsignierte Vorschau verfügbar: {0}"}},
+            {"Open the official preview download page? This file is unsigned. Verify the build checksum independently before running it. No file will be installed automatically.",new[]{"صفحه رسمی دریافت نسخه آزمایشی باز شود؟ این فایل امضا ندارد. پیش از اجرا هش ساخت را مستقل بررسی کنید. هیچ فایلی خودکار نصب نمی‌شود.","Offizielle Downloadseite öffnen? Die Datei ist unsigniert. Prüfsumme vor dem Ausführen unabhängig prüfen. Keine automatische Installation."}},
             {"Install preview",new[]{"نصب نسخه آزمایشی","Vorschau installieren"}},
             {"Install the current unsigned preview for your Windows account. A matching checksum is not a publisher signature.",new[]{"نسخه آزمایشی بدون امضا را برای حساب ویندوز خود نصب کنید. تطابق هش به معنی امضای ناشر نیست.","Installieren Sie die unsignierte Vorschau für Ihr Windows-Konto. Eine passende Prüfsumme ist keine Herausgebersignatur."}},
             {"Enter the expected SHA-256 from the verified build record. This unsigned preview has no verified publisher. No Windows security settings will be changed.",new[]{"هش SHA-256 مورد انتظار را از گزارش معتبر ساخت وارد کنید. ناشر این نسخه بدون امضا تأیید نشده است. تنظیمات امنیتی ویندوز تغییر نمی‌کنند.","Geben Sie den erwarteten SHA-256-Wert aus dem verifizierten Buildbericht ein. Diese unsignierte Vorschau hat keinen bestätigten Herausgeber. Windows-Sicherheitseinstellungen bleiben unverändert."}},
@@ -276,7 +285,7 @@ namespace VaumisDevLauncher
             if(code=="en"||!Supported(code)||String.IsNullOrEmpty(text))return text;
             string exact=Lookup(code,text);
             if(exact!=text)return exact;
-            foreach(string key in new[]{"Installed version {0}","Version {0} is available. Signature checked before installation.","Version {0} found. Installation requires trusted publisher enrollment."})
+            foreach(string key in new[]{"Unsigned preview available: {0}","Installed version {0}","Version {0} is available. Signature checked before installation.","Version {0} found. Installation requires trusted publisher enrollment."})
             {
                 string pattern="\\A"+Regex.Escape(key).Replace("\\{0}",@"([0-9]+\.[0-9]+\.[0-9]+)")+"\\z";
                 Match m=Regex.Match(text,pattern);

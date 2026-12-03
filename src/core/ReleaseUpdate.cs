@@ -106,6 +106,16 @@ namespace VaumisDevLauncher
             return Parse(output.Substring(0,output.Length-marker.Length),Current);
         }
 
+        internal static PreviewNotice CheckPreview(RouteProfile route,CancellationToken token)
+        {
+            var psi=Curl(route,"--max-time 20 --max-filesize 4096 --user-agent VAUMIS-Dev-Launcher --write-out \"\\nVAUMIS_STATUS:%{http_code}\" "+Quote(PreviewNotice.Endpoint));
+            ProbeResult r=DiagnosticRunner.Run(psi,25000,token);
+            if(r.TimedOut||!r.OutputComplete||r.ExitCode!=0)throw new InvalidOperationException("Preview metadata request failed.");
+            const string marker="\nVAUMIS_STATUS:200";
+            string output=r.Output.Trim();
+            if(!output.EndsWith(marker,StringComparison.Ordinal))throw new InvalidOperationException("Preview metadata unavailable.");
+            return PreviewNotice.Parse(output.Substring(0,output.Length-marker.Length),Current,DateTime.UtcNow);
+        }
         internal static string HashFile(string path)
         {
             using(var sha=SHA256.Create())

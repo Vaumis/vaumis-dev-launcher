@@ -1,0 +1,9 @@
+{
+  "channel": "unsigned-preview",
+  "version": "2.4.8",
+  "sha256": "396b14bf1bd5431c256590077966b464bfda16046b531b74a7dea64669d14b15",
+  "source_commit": "8fc430455baa3256cb4a2333db7d02dfc759ea5e",
+  "run_id": 47149563950,
+  "artifact_id": 15748682980,
+  "expires_utc": "2026-12-10T16:22:46Z"
+}

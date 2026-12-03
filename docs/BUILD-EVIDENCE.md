@@ -97,3 +97,6 @@ EXE SHA-256 `8bd26c5fc55421b14e20a74c2e2e0cf438c7da4e098c7cfe39d2d69fd2912ee2`. 
 
 ## 2026-12-03 2.4.7 preview
 Source 166237ef2dc7e8325b77dbea97a460b158678f98, [Windows CI](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47148511192): 341 core assertions plus 12 isolated installation assertions (353 total), full 16-language offline GUI smoke, MSIX packing proof. EXE SHA-256 f8a7f4a05764a6e4764bbeac9747f35a7c9f53f5e6ef7acdec9fddf29660efa5; artifact 15747198314. No actual service access or signature verified.
+
+## 2026-12-03 2.4.8 preview
+Source 8fc430455baa3256cb4a2333db7d02dfc759ea5e; [Windows CI](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47149563950) passed 354 core assertions plus 12 isolated installation assertions (366 total), including 13 graphical preview installer core assertions, 16-language UI smoke, and synthetic unsigned MSIX packing. EXE SHA-256 396b14bf1bd5431c256590077966b464bfda16046b531b74a7dea64669d14b15. Artifact 15748682980 expires 2026-12-10T16:22:46Z. Actual installer dialog and live provider behavior not verified on user device.

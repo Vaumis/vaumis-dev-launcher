@@ -4,7 +4,7 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (!(Test-Path -LiteralPath $csc)) { throw 'Framework compiler not found' }
 $dist = Join-Path (Get-Location).Path 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
-$core = @((Resolve-Path 'src\core\RouteSessionGuard.cs').Path,(Resolve-Path 'src\core\CliPathGuard.cs').Path,(Resolve-Path 'src\core\RouteProfile.cs').Path,(Resolve-Path 'src\core\DiagnosticRunner.cs').Path,(Resolve-Path 'src\core\ProviderDiagnostics.cs').Path,(Resolve-Path 'src\core\DesktopActivation.cs').Path,(Resolve-Path 'src\core\LauncherPreferences.cs').Path,(Resolve-Path 'src\core\WindowsCurlProbe.cs').Path,(Resolve-Path 'src\core\ReleaseUpdate.cs').Path,(Resolve-Path 'src\core\UpdateActivation.cs').Path,(Resolve-Path 'src\core\PackageIdentity.cs').Path,(Resolve-Path 'src\core\DeviceReadiness.cs').Path,(Resolve-Path 'src\core\UpdateStatus.cs').Path,(Resolve-Path 'src\core\UiLanguage.cs').Path,(Resolve-Path 'src\core\PreviewInstall.cs').Path)
+$core = @((Resolve-Path 'src\core\RouteSessionGuard.cs').Path,(Resolve-Path 'src\core\CliPathGuard.cs').Path,(Resolve-Path 'src\core\RouteProfile.cs').Path,(Resolve-Path 'src\core\DiagnosticRunner.cs').Path,(Resolve-Path 'src\core\ProviderDiagnostics.cs').Path,(Resolve-Path 'src\core\DesktopActivation.cs').Path,(Resolve-Path 'src\core\LauncherPreferences.cs').Path,(Resolve-Path 'src\core\WindowsCurlProbe.cs').Path,(Resolve-Path 'src\core\ReleaseUpdate.cs').Path,(Resolve-Path 'src\core\UpdateActivation.cs').Path,(Resolve-Path 'src\core\PackageIdentity.cs').Path,(Resolve-Path 'src\core\DeviceReadiness.cs').Path,(Resolve-Path 'src\core\UpdateStatus.cs').Path,(Resolve-Path 'src\core\UiLanguage.cs').Path,(Resolve-Path 'src\core\PreviewInstall.cs').Path,(Resolve-Path 'src\core\PreviewNotice.cs').Path)
 $tests = @(
     @($core[0],(Resolve-Path 'tests\RouteSessionGuardTests.cs').Path),
     @($core[1],(Resolve-Path 'tests\CliPathGuardTests.cs').Path),
@@ -14,13 +14,14 @@ $tests = @(
     @($core[2],$core[3],$core[6],$core[7],$core[13],(Resolve-Path 'tests\LauncherPreferencesTests.cs').Path),
     @($core[3],(Resolve-Path 'tests\InteractiveLaunchTests.cs').Path),
     @($core[2],$core[3],$core[7],(Resolve-Path 'tests\WindowsCurlProbeTests.cs').Path),
-    @($core[2],$core[3],$core[7],$core[8],(Resolve-Path 'tests\ReleaseUpdateTests.cs').Path),
-    @($core[2],$core[3],$core[7],$core[8],$core[9],(Resolve-Path 'tests\UpdateActivationTests.cs').Path),
+    @($core[2],$core[3],$core[7],$core[8],$core[15],(Resolve-Path 'tests\ReleaseUpdateTests.cs').Path),
+    @($core[2],$core[3],$core[7],$core[8],$core[9],$core[15],(Resolve-Path 'tests\UpdateActivationTests.cs').Path),
     @($core[10],(Resolve-Path 'tests\PackageIdentityTests.cs').Path),
     @($core[1],$core[3],$core[5],$core[10],$core[11],(Resolve-Path 'tests\DeviceReadinessTests.cs').Path),
-    @($core[2],$core[3],$core[7],$core[8],$core[12],(Resolve-Path 'tests\UpdateStatusTests.cs').Path),
+    @($core[2],$core[3],$core[7],$core[8],$core[12],$core[15],(Resolve-Path 'tests\UpdateStatusTests.cs').Path),
     @($core[13],(Resolve-Path 'tests\UiLanguageTests.cs').Path),
-    @($core[2],$core[3],$core[7],$core[8],$core[9],$core[10],$core[14],(Resolve-Path 'tests\PreviewInstallTests.cs').Path)
+    @($core[2],$core[3],$core[7],$core[8],$core[9],$core[10],$core[14],$core[15],(Resolve-Path 'tests\PreviewInstallTests.cs').Path),
+    @($core[2],$core[3],$core[7],$core[8],$core[15],(Resolve-Path 'tests\PreviewNoticeTests.cs').Path)
 )
 foreach ($pair in $tests) {
     $out = Join-Path ([System.IO.Path]::GetTempPath()) ('vaumis-' + [guid]::NewGuid().ToString('N') + '.exe')
@@ -45,7 +46,7 @@ try {
     if ($p.ExitCode -ne 0) { throw 'Application self-test failed' }
     Move-Item -LiteralPath $temp -Destination $exe -Force
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-    if ($info.ProductName -ne 'VAUMIS Dev Launcher' -or $info.FileVersion -ne '2.4.8.0') { throw 'Product version resource mismatch' }
+    if ($info.ProductName -ne 'VAUMIS Dev Launcher' -or $info.FileVersion -ne '2.4.9.0') { throw 'Product version resource mismatch' }
     Add-Type -AssemblyName System.Drawing
     $embeddedIcon = [Drawing.Icon]::ExtractAssociatedIcon($exe)
     if (!$embeddedIcon) { throw 'Application icon missing' }
@@ -59,7 +60,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-Preview.ps1') -Destination $dist -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Device-Readiness.ps1') -Destination $dist -Force
     $source = if ($env:GITHUB_SHA -match '^[0-9a-fA-F]{40}$') { $env:GITHUB_SHA } else { 'local-unverified' }
-    $manifest = [ordered]@{ product='VAUMIS Dev Launcher'; channel='development-preview'; version='2.4.8'; source_commit=$source; executable='VAUMIS-Dev-Launcher.exe'; sha256=$hash; signed=$false }
+    $manifest = [ordered]@{ product='VAUMIS Dev Launcher'; channel='development-preview'; version='2.4.9'; source_commit=$source; executable='VAUMIS-Dev-Launcher.exe'; sha256=$hash; signed=$false }
     $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dist 'BUILD-MANIFEST.json') -Encoding UTF8
     Write-Host "Executable SHA256: $hash"
     & (Join-Path $PSScriptRoot '..\tests\InstallPreview.Tests.ps1') -PackageDirectory $dist
