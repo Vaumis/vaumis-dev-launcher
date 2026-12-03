@@ -495,11 +495,23 @@ namespace VaumisDevLauncher
             return new ProcessStartInfo(winget,"install --id Anthropic.ClaudeCode --exact --source winget --scope user --silent --disable-interactivity --accept-package-agreements --accept-source-agreements")
                 {UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         }
+        internal static string ClaudeInstallerStage(string snapshot)
+        {
+            // Fixed English markers only; never export raw console lines, URLs, paths or credentials.
+            if(String.IsNullOrEmpty(snapshot)||snapshot.Length>24001)return null;
+            if(snapshot.IndexOf("Successfully installed",StringComparison.OrdinalIgnoreCase)>=0)return "Installer reported completion; verifying exit status.";
+            if(snapshot.IndexOf("Starting package install",StringComparison.OrdinalIgnoreCase)>=0)return "Installing verified Claude Code package.";
+            if(snapshot.IndexOf("Successfully verified installer hash",StringComparison.OrdinalIgnoreCase)>=0)return "Installer integrity verification reported.";
+            if(snapshot.IndexOf("Downloading ",StringComparison.OrdinalIgnoreCase)>=0)return "Downloading official Claude Code package.";
+            if(snapshot.IndexOf("Found Claude Code",StringComparison.OrdinalIgnoreCase)>=0)return "Official Claude Code package located.";
+            return null;
+        }
         internal static string ClaudeInstallFailure(ProbeResult result)
         {
             if(result==null)return "Installer result unavailable.";
             if(result.TimedOut)return "Installer timed out. Check Windows App Installer and its local logs before retrying.";
             if(!result.OutputComplete)return "Installer output incomplete. Recheck installed client before retrying.";
+            if(result.ExitCode!=0&&unchecked((uint)result.ExitCode)==0x80190193u)return "Installer request denied (HTTP 403). No alternate download attempted.";
             switch(unchecked((uint)result.ExitCode))
             {
                 case 0x8A150007u: return "Windows App Installer is too old for the manifest. Update App Installer.";
@@ -534,7 +546,9 @@ namespace VaumisDevLauncher
             {
                 string alias=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps","winget.exe");
                 WriteActivity("Running official Windows package manager: Anthropic.ClaudeCode; user scope; one attempt; existing Windows route.");
-                ProbeResult result=await Task.Run(delegate{return DiagnosticRunner.Run(ClaudeInstallCommand(alias),300000,own.Token);},own.Token);
+                string lastStage=null;
+                var reporter=new Progress<string>(delegate(string stage){if(!closing&&active==own&&!own.IsCancellationRequested&&installingClaude)SetActivityStep(stage);});
+                ProbeResult result=await Task.Run(delegate{return DiagnosticRunner.Run(ClaudeInstallCommand(alias),300000,own.Token,delegate(string snapshot){string stage=ClaudeInstallerStage(snapshot);if(stage!=null&&stage!=lastStage){lastStage=stage;((IProgress<string>)reporter).Report(stage);}});},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 WriteActivity("Windows package manager result: "+(result.TimedOut?"timeout":!result.OutputComplete?"incomplete output":"exit "+result.ExitCode+" (0x"+unchecked((uint)result.ExitCode).ToString("X8")+")"));
                 if(result.TimedOut||!result.OutputComplete||result.ExitCode!=0)
@@ -1605,6 +1619,10 @@ namespace VaumisDevLauncher
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150008u)}).Contains("download failed"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150011u)}).Contains("Do not bypass"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150014u)}).Contains("not found"))return false;
+                if(ClaudeInstallerStage("Downloading https://example.invalid/private?token=secret")!="Downloading official Claude Code package.")return false;
+                if(ClaudeInstallerStage("Downloading test\nSuccessfully verified installer hash\nStarting package install")!="Installing verified Claude Code package.")return false;
+                if(ClaudeInstallerStage("token=secret")!=null)return false;
+                if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x80190193u)}).Contains("403"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{TimedOut=true}).Contains("timed out"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=false}).Contains("incomplete"))return false;
                 var install=ClaudeInstallCommand(fake);
