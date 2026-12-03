@@ -16,13 +16,14 @@ namespace VaumisDevLauncher
         private readonly ComboBox tool = new ComboBox(), mode = new ComboBox(), theme = new ComboBox();
         private readonly TextBox proxy = new TextBox(), folder = new TextBox(), log = new TextBox();
         private readonly Label status = new Label(), heading = new Label();
-        private readonly Button scan = new Button(), launch = new Button(), cancel = new Button(), browse = new Button(), desktop = new Button();
+        private readonly Button scan = new Button(), launch = new Button(), cancel = new Button(), browse = new Button(), desktop = new Button(), daily = new Button(), save = new Button(), forget = new Button();
         private readonly RouteSessionGuard guard = new RouteSessionGuard(120000);
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         private CancellationTokenSource active;
         private RouteProfile verifiedRoute;
         private string verifiedExe, verifiedFolder, verifiedDesktopId, verifiedMode;
         private volatile bool closing;
+        private bool verifiedAuth, verifiedDoctor;
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline)
         {
@@ -30,10 +31,10 @@ namespace VaumisDevLauncher
             Size = new Size(920, 680); MinimumSize = new Size(660, 540);
             StartPosition = FormStartPosition.CenterScreen; Font = new Font("Segoe UI", 10F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 2, RowCount = 9 };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 2, RowCount = 10 };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 154));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            for (int i = 0; i < 8; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            for (int i = 0; i < 9; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             Controls.Add(grid);
             heading.Text = "VAUMIS  /  DEV LAUNCHER"; heading.Font = new Font("Segoe UI Semibold", 18F); heading.AutoSize = true;
@@ -50,16 +51,20 @@ namespace VaumisDevLauncher
             AddRow(grid, 1, "Tool", tool); AddRow(grid, 2, "Network route", mode); AddRow(grid, 3, "HTTP proxy", proxy);
             AddRow(grid, 4, "Project", project); AddRow(grid, 5, "Appearance", theme);
             var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-            scan.Text = "Check connection"; launch.Text = "Launch CLI"; cancel.Text = "Cancel"; desktop.Text = "Open Codex Desktop";
-            foreach (Button b in new[] { scan, launch, desktop, cancel }) { b.AutoSize = true; b.Padding = new Padding(10,4,10,4); actions.Controls.Add(b); }
+            scan.Text = "Check connection"; launch.Text = "Open CLI"; cancel.Text = "Cancel"; desktop.Text = "Open Codex Desktop"; daily.Text = "Check & launch CLI"; save.Text = "Save preferences"; forget.Text = "Forget preferences";
+            foreach (Button b in new[] { daily, scan, launch, desktop, cancel }) { b.AutoSize = true; b.Padding = new Padding(10,4,10,4); actions.Controls.Add(b); }
             grid.Controls.Add(actions, 0, 6); grid.SetColumnSpan(actions, 2);
             status.Text = "Choose an authorized route and check connection."; status.AutoSize = true; status.MaximumSize = new Size(760, 0);
-            grid.Controls.Add(status, 0, 7); grid.SetColumnSpan(status, 2);
+            var prefs = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
+            foreach (Button b in new[] { save, forget }) { b.AutoSize = true; prefs.Controls.Add(b); }
+            grid.Controls.Add(prefs, 0, 7); grid.SetColumnSpan(prefs, 2);
+            grid.Controls.Add(status, 0, 8); grid.SetColumnSpan(status, 2);
             log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Dock = DockStyle.Fill;
             log.Font = new Font("Consolas", 10F); log.AccessibleName = "Diagnostic activity";
-            grid.Controls.Add(log, 0, 8); grid.SetColumnSpan(log, 2);
+            grid.Controls.Add(log, 0, 9); grid.SetColumnSpan(log, 2);
             launch.Enabled = desktop.Enabled = cancel.Enabled = false;
-            scan.Click += delegate { BeginScan(); }; cancel.Click += delegate { Invalidate("Cancelled."); };
+            scan.Click += delegate { BeginScan(false); }; daily.Click += delegate { BeginScan(true); };
+            save.Click += delegate { SavePreferences(); }; forget.Click += delegate { ForgetPreferences(); }; cancel.Click += delegate { Invalidate("Cancelled."); };
             launch.Click += delegate { Launch(); };
             desktop.Click += delegate { OpenDesktop(); };
             browse.Click += delegate { using (var d = new FolderBrowserDialog()) { if (d.ShowDialog(this) == DialogResult.OK) folder.Text = d.SelectedPath; } };
@@ -72,6 +77,7 @@ namespace VaumisDevLauncher
             timer.Tick += delegate { if (verifiedRoute != null && !guard.IsFresh()) Invalidate("Check expired. Verify again."); };
             if (!offline)
             {
+                RestorePreferences();
                 timer.Start();
                 NetworkChange.NetworkAddressChanged += NetworkChanged;
                 SystemEvents.PowerModeChanged += PowerChanged;
@@ -82,6 +88,31 @@ namespace VaumisDevLauncher
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
                 timer.Dispose();
             };
+        }
+        private void SavePreferences()
+        {
+            try
+            {
+                new LauncherPreferences(tool.Text, mode.Text, proxy.Text, folder.Text, theme.Text).Save(LauncherPreferences.DefaultPath());
+                Write("Preferences saved locally; no account or verification state saved.");
+            }
+            catch (Exception) { Write("Preferences could not be saved. Check route input and local storage permissions."); }
+        }
+        private void RestorePreferences()
+        {
+            try
+            {
+                LauncherPreferences p = LauncherPreferences.Load(LauncherPreferences.DefaultPath());
+                if (p == null) return;
+                tool.SelectedItem = p.Tool; mode.SelectedItem = p.Mode; proxy.Text = p.Proxy; folder.Text = p.Project; theme.SelectedItem = p.Theme;
+                Invalidate("Preferences restored. Check the current connection before launching.");
+            }
+            catch (Exception) { Invalidate("Saved preferences unreadable. Review current settings; no automatic launch."); }
+        }
+        private void ForgetPreferences()
+        {
+            try { LauncherPreferences.Forget(LauncherPreferences.DefaultPath()); Write("Saved preferences deleted; current form remains unchanged."); }
+            catch (Exception) { Write("Could not delete saved preferences."); }
         }
         private static void AddRow(TableLayoutPanel grid, int row, string label, Control control)
         {
@@ -107,18 +138,18 @@ namespace VaumisDevLauncher
         private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); }
         private void Invalidate(string reason)
         {
-            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedMode = null; launch.Enabled = desktop.Enabled = false;
+            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedMode = null; verifiedAuth = verifiedDoctor = false; launch.Enabled = desktop.Enabled = false;
             if (active != null) active.Cancel();
             status.Text = reason;
         }
-        private async void BeginScan()
+        private async void BeginScan(bool launchAfterCheck)
         {
             if (active != null) return;
             Invalidate("Checking configured route..."); log.Clear();
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
             var own = new CancellationTokenSource();
-            active = own; scan.Enabled = false; cancel.Enabled = true;
+            active = own; scan.Enabled = daily.Enabled = false; cancel.Enabled = true;
             long generation = guard.Begin();
             try
             {
@@ -150,7 +181,7 @@ namespace VaumisDevLauncher
                 profile.Apply(authInfo);
                 ProbeResult auth = await Task.Run(delegate { return DiagnosticRunner.Run(authInfo, 15000, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                bool authOk = !auth.TimedOut && auth.ExitCode == 0;
+                bool authOk = !auth.TimedOut && auth.OutputComplete && auth.ExitCode == 0;
                 Write(authOk ? "Official CLI reports local authentication configured." : "Local authentication not confirmed; sign in using the official client if needed.");
                 bool doctorOk = false;
                 if (selectedTool == "codex")
@@ -179,19 +210,24 @@ namespace VaumisDevLauncher
                 else if (selectedTool == "codex") Write("Desktop disabled for manual proxy: Windows activation cannot promise scoped environment inheritance.");
                 own.Token.ThrowIfCancellationRequested();
                 if (!guard.TryComplete(generation)) throw new OperationCanceledException();
-                verifiedRoute = profile; verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedMode = selectedMode;
+                verifiedRoute = profile; verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedMode = selectedMode; verifiedAuth = authOk; verifiedDoctor = doctorOk;
                 launch.Enabled = guard.IsFresh();
                 desktop.Enabled = DesktopActivation.CanRequest(selectedTool, selectedMode, appId, guard.IsFresh());
                 status.Text = (selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
                     (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
-                Write("Launch available for 120 seconds. No credentials were read.");
+                Write("Connection check expires in 120 seconds. No raw authentication output was logged.");
+                if (launchAfterCheck && !closing)
+                {
+                    if (DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool, guard.IsFresh(), authOk, doctorOk)) LaunchVerified();
+                    else Write("Automatic launch withheld: required checks not confirmed. Review the results.");
+                }
             }
             catch (OperationCanceledException) { if (!closing) status.Text = "Check cancelled or invalidated. Verify again."; }
             catch (Exception ex) { if (!closing) { status.Text = "Check failed. Verify the selected route and tool."; Write(ex is InvalidOperationException || ex is ArgumentException ? ex.Message : "Diagnostic error: " + ex.GetType().Name); } }
             finally
             {
                 active = null; own.Dispose();
-                if (!closing) { scan.Enabled = true; cancel.Enabled = false; }
+                if (!closing) { scan.Enabled = daily.Enabled = true; cancel.Enabled = false; }
             }
         }
         internal static bool OfflineSmokeTest()
@@ -228,6 +264,16 @@ namespace VaumisDevLauncher
             catch (Exception) { Write("Windows rejected Desktop activation."); status.Text = "Desktop activation failed. Use the official Start menu."; }
         }
         private void Launch()
+        {
+            string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
+            if (!DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool, guard.IsFresh(), verifiedAuth, verifiedDoctor))
+            {
+                if (!guard.IsFresh()) { Invalidate("Check expired. Verify again."); return; }
+                if (MessageBox.Show(this, "Required checks are not confirmed. Open the official CLI for manual troubleshooting only?", "Unconfirmed readiness", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+            }
+            LaunchVerified();
+        }
+        private void LaunchVerified()
         {
             if (verifiedRoute == null || !guard.IsFresh()) { Invalidate("Check expired. Verify again."); return; }
             try
