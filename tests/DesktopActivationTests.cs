@@ -89,6 +89,13 @@ internal static class DesktopActivationTests
         doctor.ExitCode=93;Check(DesktopActivation.BundledDoctorSummary(doctor).Contains("skipped"),"unverified runtime not executed");
         string nativeScript=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(DesktopActivation.BundledDoctor().Arguments.Split(' ')[4]));
         Check(nativeScript.Contains("Get-AuthenticodeSignature")&&nativeScript.Contains("WindowsApps")&&nativeScript.Contains("doctor --network-only --json")&&!nativeScript.Contains("CODEX_CLI_PATH"),"protected and signed bundled engine only");
+        Check(nativeScript.Contains("VerifyContentIntegrityAsync")&&nativeScript.Contains("SignatureKind -ne 'Store'")&&nativeScript.Contains("IsDevelopmentMode")&&nativeScript.Contains("FindPackageForUser"),"unsigned member requires exact verified Store package");
+        Check(nativeScript.IndexOf("Status -eq 'NotSigned'",StringComparison.Ordinal)<nativeScript.IndexOf("VerifyContentIntegrityAsync",StringComparison.Ordinal)&&nativeScript.Contains("elseif ($sig.Status -ne 'Valid')"),"no integrity fallback for invalid individual signature");
+        foreach(string reason in new[]{"IDENTITY","API","TIMEOUT","INTEGRITY"})
+        {
+            var refusal=Report("VDL_SKIP_STORE_"+reason);refusal.ExitCode=93;
+            Check(DesktopActivation.BundledDoctorSummary(refusal).Contains("skipped"),"Store validation failures remain closed");
+        }
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
