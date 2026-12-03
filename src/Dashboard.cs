@@ -510,10 +510,12 @@ namespace VaumisDevLauncher
                 default:return "Installer failed; inspect Windows App Installer local logs. No alternate source attempted.";
             }
         }
-        private void SetClaudeInstallOutcome(string outcome)
+        private void SetClaudeInstallOutcome(string outcome,bool installed)
         {
-            claudeState.Stage="Client discovery failed";claudeState.Status=outcome;claudeState.Progress=0;
-            if(tool.SelectedIndex==1){status.Text=outcome;Stage(0,"Client discovery failed");}
+            string next=installed?"Ready to check":"Client discovery failed";
+            claudeState.Stage=next;claudeState.Status=outcome;claudeState.Progress=0;
+            if(installed)claudeState.RepairEligible=false;
+            if(tool.SelectedIndex==1){status.Text=outcome;Stage(0,next);}
         }
         private async void InstallMissingClaude()
         {
@@ -544,7 +546,7 @@ namespace VaumisDevLauncher
             catch(Exception ex){if(!closing){WriteActivity("Installation unavailable: "+(ex is InvalidOperationException?"Windows App Installer alias unavailable or could not start. Open official setup; check App Installer.":ex.GetType().Name));}}
             finally
             {
-                if(!closing)SetClaudeInstallOutcome(outcome);
+                if(!closing)SetClaudeInstallOutcome(outcome,installed);
                 EndActivity(outcome);installingClaude=false;active=null;own.Dispose();
                 if(!closing){cancel.Enabled=false;RequestInventory();RenderUpdate();}
             }
@@ -655,7 +657,7 @@ namespace VaumisDevLauncher
             bool codexBusy=!idle&&!desktopChecking&&!installingClaude&&codexSelected;
             bool claudeBusy=installingClaude||(!idle&&!desktopChecking&&!codexSelected);
             string cliTone=ToneFor(CurrentCheck,codexSelected,codexSelected?codexBusy:claudeBusy,valid);
-            connectionTone=codexSelected?CombinedTone(cliTone,desktopChecking?"busy":desktopTone):cliTone;
+            connectionTone=installingClaude?"busy":codexSelected?CombinedTone(cliTone,desktopChecking?"busy":desktopTone):cliTone;
             SetStatusButton((WorkspaceButton)daily,ToneFor(codexState,true,codexBusy,valid));
             SetStatusButton(claudeCheck,ToneFor(claudeState,false,claudeBusy,valid));
             SetStatusButton(desktopCheck,desktopChecking?"busy":desktopTone);
@@ -1851,6 +1853,23 @@ namespace VaumisDevLauncher
                 d.EndActivity("Cancelled");if(d.activityRunning||d.activityClock.IsRunning||d.activityStep.Text!="Cancelled"||!d.log.Text.Contains("[claude] Cancelled"))return false;
                 d.BeginActivity("desktop",false,"Checking official Desktop registration");if(d.activityProgress.Visible||d.activityOwner.Text!="Codex Desktop")return false;d.EndActivity("Desktop found; connection not verified.");
                 d.Stage(0,"Client discovery failed");d.RenderUpdate();if(!d.installClaudeDetails.Visible||!d.installClaudeDetails.Enabled)return false;
+                using(var installing=new CancellationTokenSource())
+                {
+                    d.active=installing;d.installingClaude=true;d.BeginActivity("claude",false,"Installing official Claude Code");d.ShowPage("Home");
+                    if(!d.chooseCodex.Enabled||!d.chooseClaude.Enabled||!d.cancelGlobal.Visible||!d.cancelGlobal.Enabled)return false;
+                    d.chooseCodex.PerformClick();if(d.tool.SelectedIndex!=0||d.codexOpen.Enabled||d.claudeCheck.StatusTone!="busy")return false;
+                    string saved=d.codexState.Status;
+                    d.cancelGlobal.PerformClick();if(!installing.IsCancellationRequested||d.cancelGlobal.Enabled||d.codexState.Status!=saved)return false;
+                    d.SetClaudeInstallOutcome("Synthetic installer cancelled",false);
+                    d.EndActivity("Synthetic installer cancelled");d.installingClaude=false;d.active=null;d.RenderUpdate();
+                    if(d.cancelGlobal.Visible||!d.chooseClaude.Enabled||d.codexState.Status!=saved||!d.codexOpen.Enabled)return false;
+                    d.chooseClaude.PerformClick();if(!d.installClaude.Visible||!d.installClaude.Enabled||d.claudeState.Status!="Synthetic installer cancelled")return false;
+                }
+                d.chooseCodex.PerformClick();
+                var broker=new TaskCompletionSource<uint>();d.desktopActivationPending=broker.Task;d.RenderUpdate();
+                if(d.desktopHome.Enabled||!d.desktopCheck.Enabled||!d.codexOpen.Enabled)return false;
+                broker.SetResult(1);d.RenderUpdate();if(!d.desktopHome.Enabled)return false;
+                d.desktopActivationPending=null;d.chooseClaude.PerformClick();d.ShowPage("Connection");
                 d.ShowPage("Home");if(!d.installClaude.Visible)return false;d.mode.SelectedItem="Manual";d.RenderUpdate();if(d.installClaude.Enabled)return false;d.mode.SelectedItem="System";
                 d.ShowPage("Settings");d.ShowSettingsSection("Privacy and diagnostics");
                 if(!d.autoRepair.Visible||!d.autoRepairClaude.Visible||d.autoRepair.Checked||d.autoRepairClaude.Checked)return false;
