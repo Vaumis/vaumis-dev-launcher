@@ -20,12 +20,12 @@ namespace VaumisDevLauncher
         private readonly RichTextBox log = new RichTextBox();
         private Label proxyLabel;
         private Icon smallWindowIcon,largeWindowIcon;
-        private readonly Label status = new Label(), phase = new Label(), navTitle = new Label(), routeHint=new Label();
+        private readonly Label status = new Label(), phase = new Label(), navTitle = new Label(), routeHint=new Label(), sessionStatus=new Label();
         private readonly WorkspaceProgress progress = new WorkspaceProgress();
         private readonly Button scan = new WorkspaceButton(), launch = new WorkspaceButton(), cancel = new WorkspaceButton(), browse = new WorkspaceButton(), desktop = new WorkspaceButton(), daily = new WorkspaceButton(), save = new WorkspaceButton(), forget = new WorkspaceButton();
         private readonly RouteSessionGuard guard = new RouteSessionGuard(120000);
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
-        private CancellationTokenSource active, updateCheck;
+        private CancellationTokenSource active, updateCheck, sessionWatch;
         private RouteProfile verifiedRoute;
         private string verifiedExe, verifiedFolder, verifiedDesktopId, verifiedSearchPath;
         private volatile bool closing;
@@ -128,6 +128,7 @@ namespace VaumisDevLauncher
             ConfigureLabel(status,"Check the selected environment to begin.");AddWide(connection,status);
             phase.AutoSize=true;phase.Margin=new Padding(3,2,3,2);phase.Text="Ready to check";phase.Tag="muted";AddWide(connection,phase);
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=8;progress.Dock=DockStyle.Fill;progress.AccessibleName="Connection check progress";AddWide(connection,progress);
+            ConfigureLabel(sessionStatus,"No session started by this launcher.");AddWide(connection,sessionStatus);
             AddWide(home,connection);
             AddWide(home,Actions(daily,scan,launch,cancel));
             AddWide(home,autoRepair);
@@ -208,7 +209,7 @@ namespace VaumisDevLauncher
             timer.Interval = 1000;
             timer.Tick += delegate
             {
-                if(verifiedRoute!=null&&!guard.IsFresh())Invalidate("Check expired. Verify again.",false);
+                if(verifiedRoute!=null&&!guard.IsFresh())Invalidate("Launch verification expired; existing sessions are unaffected.",false);
                 if(updates.Expire())RenderUpdate();
                 if(previewNotice!=null&&!PreviewFresh()){previewNotice=null;previewSummary="Update status not checked.";RenderUpdate();}
                 if(autoUpdates.Checked&&!closing&&updateCheck==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
@@ -225,7 +226,7 @@ namespace VaumisDevLauncher
                 NetworkChange.NetworkAddressChanged += NetworkChanged;
                 SystemEvents.PowerModeChanged += PowerChanged;
             }
-            FormClosing += delegate { closing = true; guard.Invalidate(); if (active != null) active.Cancel(); if(updateCheck!=null)updateCheck.Cancel(); timer.Stop(); };
+            FormClosing += delegate { closing = true; guard.Invalidate(); if (active != null) active.Cancel(); if(updateCheck!=null)updateCheck.Cancel(); if(sessionWatch!=null)sessionWatch.Cancel(); timer.Stop(); };
             Disposed += delegate
             {
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
@@ -739,12 +740,12 @@ namespace VaumisDevLauncher
         private void SignalChange()
         {
             guard.Invalidate();
-            try { if (!closing && IsHandleCreated) BeginInvoke(new Action(delegate { Invalidate("Network or power state changed. Recheck."); ResetUpdate(); })); } catch (InvalidOperationException) { }
+            try { if (!closing && IsHandleCreated) BeginInvoke(new Action(delegate { Invalidate("Network or power state changed. Recheck."); Write("Windows reported a network or power change. Existing sessions were not stopped."); ResetUpdate(); })); } catch (InvalidOperationException) { }
         }
         private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); log.SelectionStart=log.TextLength;log.ScrollToCaret(); }
         private void Invalidate(string reason,bool cancelOperation=true)
         {
-            launchGeneration++;guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedAuth = verifiedDoctor = verifiedWebsiteWarning = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
+            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedAuth = verifiedDoctor = verifiedWebsiteWarning = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
             if (cancelOperation&&active != null) active.Cancel();
             status.Text = reason;
             routeSummary.Text=mode.Text+" route • Not verified";
@@ -1226,29 +1227,33 @@ namespace VaumisDevLauncher
                 RouteProfile current=RouteProfile.Select(mode.Text,proxy.Text,destinations);
                 if(!verifiedRoute.SameRoute(current)||!guard.IsFresh()){Invalidate("Configured route changed. Verify again.");return;}
                 Task<int?> observation;
-                DiagnosticRunner.StartInteractiveObserved(psi,out observation);
+                var watch=new CancellationTokenSource();
+                try{DiagnosticRunner.StartInteractiveTracked(psi,watch.Token,out observation);}
+                catch{watch.Dispose();throw;}
+                if(sessionWatch!=null)sessionWatch.Cancel();
+                sessionWatch=watch;
                 int request=++launchGeneration;
+                sessionStatus.Text="Latest CLI process is running; model connectivity is not continuously verified.";
                 status.Text = "CLI process started. Actual account and model status are shown by the official client.";
                 Write("CLI start requested; existing sessions not modified. The new console may have its own Windows taskbar icon.");
-                ObserveLaunch(observation,request);
+                ObserveLaunch(observation,request,watch);
             }
             catch { Invalidate("CLI could not be started. Verify again."); }
         }
-        private async void ObserveLaunch(Task<int?> observation,int request)
+        private async void ObserveLaunch(Task<int?> observation,int request,CancellationTokenSource watch)
         {
             try
             {
                 int? exit=await observation;
-                if(closing||IsDisposed||request!=launchGeneration)return;
+                if(closing||IsDisposed||request!=launchGeneration||watch.IsCancellationRequested)return;
                 if(exit.HasValue)
                 {
-                    Invalidate("CLI exited shortly after launch. Review the official client.",false);
-                    Write("New console exited within the startup observation window; exit code "+exit.Value+". No automatic restart.");
-                    RenderUpdate();
+                    sessionStatus.Text=exit.Value==0?"Latest CLI process ended.":"Latest CLI process ended with an error. Review diagnostics.";
+                    Write("Latest CLI process exited; exit code "+exit.Value+". No automatic restart; other sessions unaffected.");
                 }
-                else Write("New console remained open during the startup observation window. Model response is not verified.");
             }
-            catch(Exception){if(!closing&&!IsDisposed&&request==launchGeneration)Write("Console startup observation unavailable.");}
+            catch(Exception){if(!closing&&!IsDisposed&&request==launchGeneration){sessionStatus.Text="Session observation unavailable.";Write("Console process observation unavailable.");}}
+            finally{if(sessionWatch==watch)sessionWatch=null;watch.Dispose();}
         }
     }
     internal static class Program
