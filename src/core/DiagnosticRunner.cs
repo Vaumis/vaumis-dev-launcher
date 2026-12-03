@@ -15,6 +15,7 @@ namespace VaumisDevLauncher
     {
         internal int ExitCode = -1;
         internal string Output = "";
+        internal string StandardOutput; // null only for older synthetic fixtures or no captured stream
         internal bool TimedOut;
         internal bool OutputComplete;
     }
@@ -127,6 +128,7 @@ namespace VaumisDevLauncher
                 lock (gate)
                 {
                     return new ProbeResult { ExitCode = exit,
+                        StandardOutput = stdout.ToString(),
                         Output = stdout.ToString() + (stdout.Length + stderr.Length < 24000 ? "\n" : "") + stderr.ToString(),
                         OutputComplete = complete && !truncated };
                 }
