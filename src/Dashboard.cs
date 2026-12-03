@@ -886,6 +886,38 @@ namespace VaumisDevLauncher
                 return UserActionSmokeTest();
             }
         }
+        // Explicit offline render command for CI review, using fixtures only (no user preferences).
+        internal static void RenderWorkspacePreview(string output)
+        {
+            Directory.CreateDirectory(output);
+            using(var d=new Dashboard(true))
+            {
+                d.folder.Text=Environment.SystemDirectory;
+                d.selectedClient.Text="Installation not checked.";
+                d.status.Text="Check the selected environment to begin.";
+                d.StartPosition=FormStartPosition.Manual;
+                d.Location=new Point(10,10);
+                d.Show();
+                foreach(var code in new[]{"en","fa"})
+                {
+                    d.language.SelectedIndex=UiLanguage.Index(code);
+                    foreach(var palette in new[]{"Dark","Light"})
+                    {
+                        d.theme.SelectedItem=palette;
+                        foreach(var page in new[]{"Home","Connection","Clients","Settings"})
+                        {
+                            d.ShowPage(page);d.PerformLayout();Application.DoEvents();
+                            using(var image=new Bitmap(d.Width,d.Height))
+                            {
+                                d.DrawToBitmap(image,new Rectangle(0,0,image.Width,image.Height));
+                                image.Save(Path.Combine(output,code+"-"+palette+"-"+page+".png"),System.Drawing.Imaging.ImageFormat.Png);
+                            }
+                        }
+                    }
+                }
+                d.Close();
+            }
+        }
         private static bool UserActionSmokeTest()
         {
             int check=0,checkAndLaunch=0,open=0;
@@ -978,6 +1010,10 @@ namespace VaumisDevLauncher
             {
                 if (!RouteProfile.IsReachableStatus(401) || RouteProfile.IsReachableStatus(403)) return 1;
                 return Dashboard.OfflineSmokeTest() ? 0 : 2;
+            }
+            if(args.Length==2&&args[0]=="--ui-preview")
+            {
+                Dashboard.RenderWorkspacePreview(args[1]);return 0;
             }
             Application.Run(new Dashboard());
             return 0;
