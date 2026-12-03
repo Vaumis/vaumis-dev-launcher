@@ -27,6 +27,7 @@ namespace VaumisDevLauncher
         private string desktopRegistration,desktopTone="neutral";
         private WorkspaceCard openAiActions,anthropicActions;
         private readonly Label desktopStateText=new Label(),codexStateText=new Label(),claudeStateText=new Label();
+        private readonly WorkspaceButton missingClientSetup=new WorkspaceButton{Text="Official setup"};
         private bool desktopChecking;
         private readonly Label desktopHint=new Label();
         private readonly bool offlineMode;
@@ -186,6 +187,7 @@ namespace VaumisDevLauncher
             AddToolRow(anthropicActions,0,"Claude Code",claudeCheck,claudeOpen);
             AddToolState(anthropicActions,1,claudeStateText);
             AddWide(home,anthropicActions);
+            missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;AddWide(home,Actions(missingClientSetup));
             desktopCheck.Click+=delegate{CheckDesktop();};
             claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan();};
             codexOpen.Click+=delegate{if(!codexOpen.Enabled)return;tool.SelectedIndex=0;if(launch.Enabled){if(launchOverride!=null)launchOverride();else Launch();}};
@@ -526,7 +528,10 @@ namespace VaumisDevLauncher
             bool codexSelected=tool.Text=="Codex CLI";
             if(openAiActions!=null)openAiActions.Visible=codexSelected;
             if(anthropicActions!=null)anthropicActions.Visible=!codexSelected;
-            desktopHint.Visible=codexSelected;
+            desktopHint.Visible=codexSelected&&mode.Text=="Manual";
+            status.Visible=!idle&&!desktopChecking;
+            readinessSummary.Visible=false;
+            missingClientSetup.Visible=idle&&CurrentCheck.Stage=="Client discovery failed";
             desktopHome.Enabled=DesktopAvailable();desktopCheck.Enabled=DesktopAvailable();
             claudeCheck.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             codexOpen.Enabled=idle&&codexState.Exe!=null&&codexState.Guard.IsFresh();claudeOpen.Enabled=idle&&claudeState.Exe!=null&&claudeState.Guard.IsFresh();
@@ -1013,8 +1018,9 @@ namespace VaumisDevLauncher
         // No alternate route, policy-denial retry or TLS exception is permitted.
         private static bool IsAdvisoryWebsiteFailure(string tool,string route,Uri endpoint,HttpsProbe result)
         {
-            return tool=="codex"&&route=="Direct"&&endpoint.AbsoluteUri=="https://chatgpt.com/"&&
-                result!=null&&result.Status==0&&result.ConnectStatus==0&&result.ExitCode==7;
+            return tool=="codex"&&endpoint.AbsoluteUri=="https://chatgpt.com/"&&result!=null&&result.Status==0&&
+                ((route=="Direct"&&result.ConnectStatus==0&&result.ExitCode==7)||
+                 ((route=="Direct"||route=="System"||route=="Manual")&&result.ExitCode==28&&(result.ConnectStatus==0||result.ConnectStatus==200)));
         }
         // Only the existing official npm package, exact stable version, standard user prefix.
         // Isolated recovery copy, no lifecycle scripts, no shell, no elevation or global PATH changes.
@@ -1195,7 +1201,7 @@ namespace VaumisDevLauncher
                     HttpsProbe result = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     Write(endpoint.Host + ": " + result.Detail);
-                    if(result.TransientTransportFailure)
+                    if(result.TransientTransportFailure&&!IsAdvisoryWebsiteFailure(selectedTool,profile.IsDirect?"Direct":selectedMode,endpoint,result))
                     {
                         Write("Temporary transport interruption. One bounded recheck on the same selected route.");
                         await Task.Delay(1500,own.Token);
@@ -1211,7 +1217,7 @@ namespace VaumisDevLauncher
                         if(IsAdvisoryWebsiteFailure(selectedTool,profile.IsDirect?"Direct":selectedMode,endpoint,result))
                         {
                             websiteWarning=true;
-                            Write("Public website TCP check failed. Collecting official Codex diagnostics on the same selected route; no alternate route.");
+                            Write("[codex] Public website transport check incomplete. Collecting official diagnostics on the unchanged route; this is not a successful connection.");
                             continue;
                         }
                         status.Text = endpoint.Host + ": " + result.Detail;
@@ -1291,7 +1297,7 @@ namespace VaumisDevLauncher
                 routeSummary.Text=selectedMode+" route • Checks completed";
                 RefreshClients();
                 desktop.Enabled=DesktopAvailable();
-                status.Text = (websiteWarning?"Public website TCP check failed; official Codex diagnostics passed on the selected route. ":selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
+                status.Text = (websiteWarning?"Public website transport check incomplete; official Codex diagnostics passed on the selected route. ":selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
                     (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
                 Stage(6, "6 / 6   Checks finished - review status");
                 Write("Connection check expires in 120 seconds. No raw authentication output was logged.");
@@ -1339,8 +1345,15 @@ namespace VaumisDevLauncher
                 IsAdvisoryWebsiteFailure("codex","Direct",new Uri("https://auth.openai.com/"),tcpFailure))return false;
             foreach(int status in new[]{403,407,429,451,503})
                 if(IsAdvisoryWebsiteFailure("codex","Direct",publicSite,new HttpsProbe(status,0,0,"fixture")))return false;
-            foreach(int exit in new[]{28,35,60})
+            foreach(int exit in new[]{35,60})
                 if(IsAdvisoryWebsiteFailure("codex","Direct",publicSite,new HttpsProbe(0,0,exit,"fixture")))return false;
+            foreach(string route in new[]{"Direct","System","Manual"})
+            {
+                if(!IsAdvisoryWebsiteFailure("codex",route,publicSite,new HttpsProbe(0,0,28,"fixture")))return false;
+                if(IsAdvisoryWebsiteFailure("codex",route,publicSite,new HttpsProbe(0,407,28,"fixture"))||
+                   IsAdvisoryWebsiteFailure("codex",route,publicSite,new HttpsProbe(403,200,28,"fixture"))||
+                   IsAdvisoryWebsiteFailure("codex",route,new Uri("https://auth.openai.com/"),new HttpsProbe(0,0,28,"fixture")))return false;
+            }
             TraceTest("Recovery fixtures");
             if(!RecoveryFixtureTest())return false;
             TraceTest("Independent wide/compact layout fixture");
