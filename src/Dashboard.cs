@@ -212,7 +212,7 @@ namespace VaumisDevLauncher
                 if(verifiedRoute!=null&&!guard.IsFresh())Invalidate("Launch verification expired; existing sessions are unaffected.",false);
                 if(updates.Expire())RenderUpdate();
                 if(previewNotice!=null&&!PreviewFresh()){previewNotice=null;previewSummary="Update status not checked.";RenderUpdate();}
-                if(autoUpdates.Checked&&!closing&&updateCheck==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
+                if(autoUpdates.Checked&&!closing&&active==null&&updateCheck==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
                 { nextAutomaticCheck=DateTime.MaxValue; CheckUpdates(); }
             };
             if (!offline)
@@ -798,12 +798,21 @@ namespace VaumisDevLauncher
         {return result!=null&&!result.TimedOut&&result.ExitCode!=0&&result.OutputComplete&&(result.Output??"").IndexOf("Missing optional dependency @openai/codex-",StringComparison.Ordinal)>=0;}
         private static string ReadRepairVersion(string package)
         {
-            if(!File.Exists(package)||new FileInfo(package).Length>16384)return null;
-            return RepairVersion(File.ReadAllText(package));
+            RecoveryStorage.RejectRedirectedPath(package);
+            if(!File.Exists(package))return null;
+            using(var stream=new FileStream(package,FileMode.Open,FileAccess.Read,FileShare.Read))
+            {
+                if(stream.Length>16384)return null;
+                byte[] data=new byte[16385];int total=0,n;
+                while(total<data.Length&&(n=stream.Read(data,total,data.Length-total))>0)total+=n;
+                if(total>16384)return null;
+                return RepairVersion(System.Text.Encoding.UTF8.GetString(data,0,total).TrimStart('\uFEFF'));
+            }
         }
         private static async Task<bool> CheckRecoveredCli(string executable,string searchPath,string version,CancellationToken token)
         {
             if(executable==null)return false;
+            RecoveryStorage.RejectRedirectedPath(executable);
             var psi=CliPathGuard.Create(executable,"--version",false,Environment.SystemDirectory,searchPath);
             new RouteProfile(null).Apply(psi);
             var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,15000,token);},token);
@@ -818,8 +827,12 @@ namespace VaumisDevLauncher
             string package=Path.Combine(prefix,@"node_modules\@openai\codex\package.json");
             string version=ReadRepairVersion(package);if(version==null)return null;
             string root=Path.Combine(Path.GetDirectoryName(LauncherPreferences.DefaultPath()),"recovery","codex");
-            Directory.CreateDirectory(root);
+            using(var lease=RecoveryStorage.TryAcquire(root))
+            {
+            if(lease==null){Write("Recovery storage is busy or unavailable. No concurrent repair attempted.");return null;}
+            token.ThrowIfCancellationRequested();
             string recovered=Path.Combine(root,version);
+            RecoveryStorage.RejectRedirectedPath(recovered);
             string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if(Directory.Exists(recovered))
             {
@@ -854,6 +867,7 @@ namespace VaumisDevLauncher
             {
                 // Only the unique folder created for this operation; never the original install.
                 try{if(Directory.Exists(stage))Directory.Delete(stage,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+            }
             }
         }
         private async void BeginScan(bool launchAfterCheck)
