@@ -1905,7 +1905,7 @@ namespace VaumisDevLauncher
                 {
                     // The Windows broker might still complete an already-issued request.
                     // Observe a later fault; never restart the app or kill an existing session.
-                    activation.ContinueWith(t=>{var ignored=t.Exception;},TaskContinuationOptions.OnlyOnFaulted);
+                    GC.KeepAlive(activation.ContinueWith(t=>GC.KeepAlive(t.Exception),TaskContinuationOptions.OnlyOnFaulted));
                     own.Token.ThrowIfCancellationRequested();
                     desktopTone="warning";desktopEvidence="Desktop activation response timed out; app may still open.";
                     WriteActivity("[desktop] Activation broker did not respond within 20 seconds. Check the official app; no duplicate activation attempted.");return;
