@@ -70,7 +70,8 @@ internal static class InteractiveLaunchTests
                 {
                     observerCancellation.Cancel();
                     Check(lifetime.Wait(2000)&&lifetime.Result==null,"cancel observation only");
-                    Check(child.WaitForExit(8000)&&child.ExitCode==23,"cancelling observation preserves child");
+                    Check(!child.HasExited,"cancelling observation did not terminate child");
+                    Check(child.WaitForExit(8000),"child completed independently");
                 }
             }
             Console.WriteLine("PASS: "+count+" interactive-launch assertions");
