@@ -127,7 +127,7 @@ namespace VaumisDevLauncher
             if(SelectedClient&&Enabled){bg=hc?SystemColors.Highlight:Dark?Color.FromArgb(37,54,57):Color.FromArgb(222,239,235);border=accent;}
             if(hc){fg=SelectedClient&&Enabled?SystemColors.HighlightText:SystemColors.ControlText;bg=SelectedClient&&Enabled?SystemColors.Highlight:SystemColors.Control;}
             e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),(int)Math.Round(10*scale)))
+            using(var path=Rounded(new Rectangle(1,1,Width-2,Height-2),(int)Math.Round(10*scale)))
             {
                 using(var brush=new SolidBrush(bg))e.Graphics.FillPath(brush,path);
                 using(var pen=new Pen(border,SelectedClient?2f:1f))e.Graphics.DrawPath(pen,path);
@@ -136,7 +136,16 @@ namespace VaumisDevLauncher
             using(var secondary=new Font("Segoe UI",9F))
             {
                 Rectangle[] layout=ClientLayout(ClientSize,scale,Font.Height+2*unit,secondary.Height+2*unit,rtl);
-                DrawGlyph(e.Graphics,layout[0],glyph);
+                // GDI+ geometry uses pixel centers (0..Width-1), unlike integer rectangle extents.
+                // Match the actual painted card border axis, including its half-pixel inset.
+                GraphicsState glyphState=e.Graphics.Save();
+                try
+                {
+                    float dx=(Width-1)/2f-(layout[0].Left+layout[0].Width/2f);
+                    e.Graphics.TranslateTransform(dx,0);
+                    DrawGlyph(e.Graphics,layout[0],glyph);
+                }
+                finally{e.Graphics.Restore(glyphState);}
                 Rectangle marker=layout[3];
                 using(var p=new Pen(hc?fg:SelectedClient?accent:border,1.5f))e.Graphics.DrawEllipse(p,marker);
                 if(SelectedClient)using(var b=new SolidBrush(hc?fg:accent))e.Graphics.FillEllipse(b,Rectangle.Inflate(marker,-3*unit,-3*unit));
@@ -378,7 +387,7 @@ namespace VaumisDevLauncher
         }
         protected override void OnLayout(LayoutEventArgs e)
         {
-            base.OnLayout(e);int inset=Math.Max(8,Font.Height/2);
+            base.OnLayout(e);if(edit==null)return;int inset=Math.Max(8,Font.Height/2);
             edit.SetBounds(inset,Math.Max(1,(ClientSize.Height-edit.PreferredHeight)/2),Math.Max(1,ClientSize.Width-inset*2),edit.PreferredHeight);
         }
         protected override void OnPaint(PaintEventArgs e)
@@ -418,7 +427,7 @@ namespace VaumisDevLauncher
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            // The drop-down remains the native accessible list; paint only its closed arrow.
+            // The drop-down remains the native accessible list; only the closed surface is themed.
             if(m.Msg!=0x000F||SystemInformation.HighContrast||!IsHandleCreated||Width<24||Height<10)return;
             if(StyledRoute){using(Graphics g=Graphics.FromHwnd(Handle))PaintRouteSurface(g);return;}
             if(!Dark)return;
