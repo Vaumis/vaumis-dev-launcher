@@ -1200,7 +1200,7 @@ namespace VaumisDevLauncher
                 {
                     HttpsProbe result = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
                     own.Token.ThrowIfCancellationRequested();
-                    Write(endpoint.Host + ": " + result.Detail);
+                    Write("["+selectedTool+"] "+endpoint.Host + ": " + result.Detail+"; origin status="+result.Status+"; proxy CONNECT="+result.ConnectStatus);
                     if(result.TransientTransportFailure&&!IsAdvisoryWebsiteFailure(selectedTool,profile.IsDirect?"Direct":selectedMode,endpoint,result))
                     {
                         Write("Temporary transport interruption. One bounded recheck on the same selected route.");
@@ -1210,7 +1210,7 @@ namespace VaumisDevLauncher
                         if(!profile.SameRoute(retryRoute))throw new InvalidOperationException("Configured route changed. Verify again.");
                         result=await Task.Run(delegate{return profile.Probe(endpoint,own.Token);},own.Token);
                         own.Token.ThrowIfCancellationRequested();
-                        Write(endpoint.Host+" recheck: "+result.Detail);
+                        Write("["+selectedTool+"] "+endpoint.Host+" recheck: "+result.Detail+"; origin status="+result.Status+"; proxy CONNECT="+result.ConnectStatus);
                     }
                     if (!result.Reachable)
                     {
@@ -1220,7 +1220,7 @@ namespace VaumisDevLauncher
                             Write("[codex] Public website transport check incomplete. Collecting official diagnostics on the unchanged route; this is not a successful connection.");
                             continue;
                         }
-                        status.Text = endpoint.Host + ": " + result.Detail;
+                        status.Text = result.ExitCode==28?"Network request timed out. Review diagnostic details.":endpoint.Host + ": " + result.Detail;
                         Stage(0, "Endpoint check stopped");
                         Write("No alternate route or automatic retry will be attempted. Consult the provider's official support and access policies if access was denied.");
                         return;
