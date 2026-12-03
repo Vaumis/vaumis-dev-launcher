@@ -288,8 +288,15 @@ namespace VaumisDevLauncher
                 var endpoints = selectedTool == "codex" ? new[] { new Uri("https://chatgpt.com/"), new Uri("https://auth.openai.com/") } : new[] { new Uri("https://api.anthropic.com/"), new Uri("https://claude.ai/") };
                 if (!Directory.Exists(project)) throw new InvalidOperationException("Choose an existing project directory.");
                 string full = Path.GetFullPath(project);
-                string exe = CliPathGuard.Resolve(selectedTool, Environment.GetEnvironmentVariable("PATH"), full);
-                if (exe == null) throw new InvalidOperationException("Official CLI not found in configured PATH.");
+                string exe = CliPathGuard.ResolveInstalled(selectedTool, full, Environment.GetEnvironmentVariable("PATH"),
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                if (exe == null)
+                {
+                    status.Text = "Client installation not found; no network check was performed.";
+                    Stage(0, "Client discovery failed");
+                    Write(selectedTool=="claude" ? "Claude CLI not found in current PATH or the documented native user bin. Consult official Claude Code setup in a supported region." : "Codex CLI not found in current PATH. Consult official client setup.");
+                    return;
+                }
                 Write("Installed CLI path selected (publisher not verified).");
                 RouteProfile profile = await Task.Run(delegate { return RouteProfile.Select(selectedMode, manual, endpoints); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
@@ -303,7 +310,13 @@ namespace VaumisDevLauncher
                     HttpsProbe result = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     Write(endpoint.Host + ": " + result.Detail);
-                    if (!result.Reachable) throw new InvalidOperationException("Endpoint check failed; no alternate route will be attempted.");
+                    if (!result.Reachable)
+                    {
+                        status.Text = result.Detail;
+                        Stage(0, "Endpoint check stopped");
+                        Write("No alternate route or automatic retry will be attempted. Consult the provider's official support and access policies if access was denied.");
+                        return;
+                    }
                 }
                 Stage(3, "3 / 6   Verify client startup");
                 // Probe outside the project. Never send a model prompt or log raw client output.
@@ -320,7 +333,11 @@ namespace VaumisDevLauncher
                 ProbeResult auth = await Task.Run(delegate { return DiagnosticRunner.Run(authInfo, 15000, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 bool authOk = !auth.TimedOut && auth.OutputComplete && auth.ExitCode == 0;
-                Write(authOk ? "Official CLI reports local authentication configured." : "Local authentication not confirmed; sign in using the official client if needed.");
+                if(selectedTool=="claude")
+                    Write(authOk ? "Claude reports local authentication configured; subscription, access eligibility and model readiness are not verified." :
+                        !auth.TimedOut && auth.OutputComplete && auth.ExitCode==1 ? "Claude reports not signed in; consult the official login instructions if eligible." :
+                        "Claude authentication status unavailable.");
+                else Write(authOk ? "Official CLI reports local authentication configured." : "Local authentication not confirmed; consult official support if needed.");
                 Stage(5, "5 / 6   Provider diagnostics and route recheck");
                 bool doctorOk = false;
                 if (selectedTool == "codex")

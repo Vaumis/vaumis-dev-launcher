@@ -28,6 +28,17 @@ namespace VaumisDevLauncher
             return null;
         }
 
+        // Local installation discovery only. No installation, proxy changes or provider access.
+        internal static string ResolveInstalled(string tool, string project, string path, string home)
+        {
+            string found=Resolve(tool,path,project);
+            if(found!=null)return found;
+            if(tool!="claude")return null;
+            string root=NormalizeDirectory(home);
+            if(root==null||root.IndexOf(';')>=0)return null;
+            return Resolve(tool,Path.Combine(root,@".local\bin"),project);
+        }
+
         private static string NormalizeDirectory(string raw)
         {
             if (String.IsNullOrWhiteSpace(raw)) return null;

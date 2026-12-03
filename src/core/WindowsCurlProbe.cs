@@ -54,7 +54,7 @@ namespace VaumisDevLauncher
             int connect=m.Success?Int32.Parse(m.Groups[2].Value):0;
             string detail;
             if(result.ExitCode==0 && m.Success && status>=100 && status<=599 && (proxied?connect==200:connect==0))
-                return new HttpsProbe(status,connect,0,"HTTP "+status+"; curl exit 0");
+                return new HttpsProbe(status,connect,0,DescribeStatus(status));
             if(result.ExitCode==0) return new HttpsProbe(0,connect,-1,"Unexpected response or proxy tunnel status");
             if(connect==407) detail="Proxy authentication required";
             else if(connect>=400) detail="Proxy CONNECT rejected (HTTP "+connect+")";
@@ -70,6 +70,21 @@ namespace VaumisDevLauncher
                 default: detail="HTTPS transport failed"; break;
             }
             return new HttpsProbe(0,connect,result.ExitCode,detail+"; curl exit "+result.ExitCode);
+        }
+        internal static string DescribeStatus(int status)
+        {
+            string suffix="; HTTP "+status+"; curl exit 0";
+            switch(status)
+            {
+                case 401: return "Endpoint requires authentication; account access not verified"+suffix;
+                case 403: return "Endpoint denied access; cause unknown (not proof of a geographic restriction)"+suffix;
+                case 407: return "Proxy requires authentication"+suffix;
+                case 429: return "Endpoint rate limit; do not retry automatically"+suffix;
+                case 451: return "Endpoint unavailable for legal reasons; respect access restrictions"+suffix;
+                default:
+                    if(status>=500)return "Endpoint service error"+suffix;
+                    return "HTTP "+status+"; curl exit 0";
+            }
         }
         internal static HttpsProbe Run(Uri endpoint, Uri proxy, CancellationToken token)
         {

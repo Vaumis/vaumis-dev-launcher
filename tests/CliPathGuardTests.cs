@@ -64,6 +64,16 @@ internal static class CliPathGuardTests
             rejected = false;
             try { CliPathGuard.Create(shim, "--version", true, project); } catch (ArgumentException) { rejected = true; }
             Check(rejected, "interactive arguments rejected");
+            string home=Path.Combine(root,"home"), native=Path.Combine(home,@".local\bin");
+            Directory.CreateDirectory(native);
+            string claude=Path.Combine(native,"claude.exe");
+            File.WriteAllText(claude,"synthetic");
+            Check(CliPathGuard.ResolveInstalled("claude",project,null,home)==claude,"documented native install outside PATH");
+            Check(CliPathGuard.ResolveInstalled("claude",project,native,home)==claude,"native install on PATH");
+            Check(CliPathGuard.ResolveInstalled("claude",home,null,home)==null,"native fallback cannot resolve within excluded project");
+            Check(CliPathGuard.ResolveInstalled("codex",project,null,home)==null,"no cross-tool substitution");
+            File.Delete(claude);
+            Check(CliPathGuard.ResolveInstalled("claude",project,null,home)==null,"missing native install");
             Console.WriteLine("PASS: " + assertions + " CLI-path assertions");
             return 0;
         }

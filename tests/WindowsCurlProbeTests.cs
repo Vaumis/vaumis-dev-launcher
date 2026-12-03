@@ -58,6 +58,11 @@ internal static class WindowsCurlProbeTests
             Check(!result.Reachable && result.ConnectStatus==407,"actual curl CONNECT rejection not origin success");
         }finally{listener.Stop();server.Join(6000);}
         Check(serverError==null&&!server.IsAlive,"synthetic server completed");
+        foreach(int status in new[]{403,429,451,503})
+            Check(!WindowsCurlProbe.Interpret(Report(0,"VAUMIS_HTTP:"+status+":200"),true).Reachable,"denial, rate limit or service error cannot pass");
+        Check(WindowsCurlProbe.DescribeStatus(403).Contains("cause unknown"),"no geographic inference");
+        Check(WindowsCurlProbe.DescribeStatus(429).Contains("do not retry"),"rate limit respected");
+        Check(WindowsCurlProbe.DescribeStatus(451).Contains("respect access restrictions"),"legal restrictions respected");
         Console.WriteLine("PASS: "+count+" Windows-curl assertions");
         return 0;
     }
