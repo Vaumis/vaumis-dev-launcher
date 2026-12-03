@@ -363,14 +363,65 @@ namespace VaumisDevLauncher
                 e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
         }
     }
+    // Native edit control inside a single themed field; no extra nested border.
+    internal sealed class WorkspacePathField : Panel
+    {
+        private readonly TextBox edit;
+        internal bool Dark=true;
+        internal WorkspacePathField(TextBox value)
+        {
+            edit=value;SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+            TabStop=false;Height=36;MinimumSize=new Size(0,36);
+            edit.BorderStyle=BorderStyle.None;edit.AutoSize=true;edit.Margin=new Padding(0);
+            Controls.Add(edit);
+            edit.GotFocus+=delegate{Invalidate();};edit.LostFocus+=delegate{Invalidate();};
+        }
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);int inset=Math.Max(8,Font.Height/2);
+            edit.SetBounds(inset,Math.Max(1,(ClientSize.Height-edit.PreferredHeight)/2),Math.Max(1,ClientSize.Width-inset*2),edit.PreferredHeight);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Color border=SystemInformation.HighContrast?SystemColors.WindowText:edit.Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):Color.FromArgb(175,170,162);
+            if(Width>2&&Height>2)using(var pen=new Pen(border))e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
+        }
+    }
     internal sealed class WorkspaceCombo : ComboBox
     {
         internal bool Dark=true;
+        internal bool StyledRoute;
+        internal bool DisplayRtl;
+        internal Func<string> DisplayText;
+        internal static Rectangle RouteArrowBounds(Size size,int fontHeight)
+        {
+            int w=Math.Min(size.Width,Math.Max(26,fontHeight+10));
+            return new Rectangle(size.Width-w,0,w,size.Height);
+        }
+        private void PaintRouteSurface(Graphics g)
+        {
+            Rectangle area=ClientRectangle;if(area.Width<24||area.Height<10)return;
+            Color bg=BackColor,fg=Enabled?ForeColor:Dark?Color.FromArgb(150,160,169):Color.FromArgb(110,116,122);
+            Color border=Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):Color.FromArgb(175,170,162);
+            Rectangle arrow=RouteArrowBounds(area.Size,Font.Height);
+            using(var brush=new SolidBrush(bg))g.FillRectangle(brush,area);
+            using(var p=new Pen(border)){g.DrawRectangle(p,0,0,area.Width-1,area.Height-1);g.DrawLine(p,arrow.Left,6,arrow.Left,area.Height-7);}
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            int x=arrow.Left+arrow.Width/2,y=area.Height/2;
+            using(var p=new Pen(fg,1.5f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round})
+                g.DrawLines(p,new[]{new Point(x-4,y-2),new Point(x,y+2),new Point(x+4,y-2)});
+            Rectangle text=new Rectangle(9,1,Math.Max(1,arrow.Left-18),Math.Max(1,area.Height-2));
+            TextRenderer.DrawText(g,DisplayText==null?Text:DisplayText(),Font,text,fg,TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|(DisplayRtl?TextFormatFlags.Right|TextFormatFlags.RightToLeft:TextFormatFlags.Left));
+            if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(text,-2,-3),fg,bg);
+        }
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
             // The drop-down remains the native accessible list; paint only its closed arrow.
-            if(m.Msg!=0x000F||!Dark||SystemInformation.HighContrast||!IsHandleCreated||Width<24||Height<10)return;
+            if(m.Msg!=0x000F||SystemInformation.HighContrast||!IsHandleCreated||Width<24||Height<10)return;
+            if(StyledRoute){using(Graphics g=Graphics.FromHwnd(Handle))PaintRouteSurface(g);return;}
+            if(!Dark)return;
             using(Graphics g=Graphics.FromHwnd(Handle))
             {
                 int w=SystemInformation.VerticalScrollBarWidth;
