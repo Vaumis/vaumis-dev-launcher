@@ -11,16 +11,23 @@ namespace VaumisDevLauncher
         // fields or confuse local credentials with a successful model request.
         internal static ClaudeAuthState ClaudeAuth(ProbeResult result)
         {
+            string output=result==null?null:result.StandardOutput??result.Output;
             if(result==null||result.TimedOut||!result.OutputComplete||
-                String.IsNullOrWhiteSpace(result.Output)||result.Output.Length>24000)
+                String.IsNullOrWhiteSpace(output)||output.Length>24000)
                 return ClaudeAuthState.Unknown;
             try
             {
                 var json=new JavaScriptSerializer { MaxJsonLength=24000, RecursionLimit=16 };
-                var fields=json.DeserializeObject(result.Output.Trim()) as Dictionary<string,object>;
+                var fields=json.DeserializeObject(output.Trim()) as Dictionary<string,object>;
                 object method;
                 if(fields==null||!fields.TryGetValue("authMethod",out method)||!(method is string))
                     return ClaudeAuthState.Unknown;
+                object loggedIn;
+                if(fields.TryGetValue("loggedIn",out loggedIn))
+                {
+                    if(!(loggedIn is bool))return ClaudeAuthState.Unknown;
+                    if(!(bool)loggedIn)return result.ExitCode==0||result.ExitCode==1?ClaudeAuthState.SignedOut:ClaudeAuthState.Unknown;
+                }
                 string m=(string)method;
                 if(m=="none"&&result.ExitCode==1)return ClaudeAuthState.SignedOut;
                 if(result.ExitCode!=0)return ClaudeAuthState.Unknown;
@@ -42,7 +49,7 @@ namespace VaumisDevLauncher
             if(result==null)return "no result";
             if(result.TimedOut)return "timeout";
             if(!result.OutputComplete)return "incomplete output";
-            string text=(result.Output??"").Trim();
+            string text=(result.StandardOutput??result.Output??"").Trim();
             if(text.Length==0||text.Length>24000)return "empty or oversized output";
             try
             {
