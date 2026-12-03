@@ -33,6 +33,8 @@ namespace VaumisDevLauncher
         private readonly WorkspaceButton desktopHome=new WorkspaceButton{Text="Open Codex Desktop",Glyph="Launch"},desktopCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},codexOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"},claudeCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},claudeOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"};
         private string desktopRegistration,desktopTone="neutral";
         private string desktopEvidence="Desktop found; connection not verified.";
+        private bool desktopRepairSuggested;
+        private readonly WorkspaceButton desktopRepair=new WorkspaceButton{Text="Windows app repair"};
         private readonly WorkspaceButton desktopDetailsCheck=new WorkspaceButton{Text="Check Codex Desktop",Glyph="Check"},desktopDetailsOpen=new WorkspaceButton{Text="Open Codex Desktop",Glyph="Launch"};
         private WorkspaceCard openAiActions,anthropicActions;
         private readonly Label desktopStateText=new Label(),codexStateText=new Label(),claudeStateText=new Label();
@@ -220,7 +222,8 @@ namespace VaumisDevLauncher
             cancelDetails.Click+=delegate{CancelCurrentCheck();};cancelDetails.Visible=false;
             repairDetails.Click+=delegate{RequestRepair();};repairDetails.Visible=false;
             desktopDetailsCheck.Click+=delegate{CheckDesktop();};desktopDetailsOpen.Click+=delegate{if(desktopOverride!=null)desktopOverride();else OpenDesktop(true);};
-            AddWide(live,Actions(desktopDetailsCheck,desktopDetailsOpen));
+            desktopRepair.Visible=false;desktopRepair.Click+=delegate{OpenDesktopRepair();};
+            AddWide(live,Actions(desktopDetailsCheck,desktopDetailsOpen,desktopRepair));
             installClaudeDetails.Visible=false;installClaudeDetails.Click+=delegate{InstallMissingClaude();};
             AddWide(live,Actions(scan,launch,repairDetails,installClaudeDetails,cancelDetails));AddWide(routes,live);
             var details=Card();AddTitle(details,"Diagnostic details");
@@ -597,6 +600,7 @@ namespace VaumisDevLauncher
             repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=desktopDetailsOpen.Enabled=DesktopAvailable();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopAvailable();
             desktopDetailsCheck.Visible=desktopDetailsOpen.Visible=codexSelected;
+            desktopRepair.Visible=codexSelected&&idle&&desktopRepairSuggested;desktopRepair.Enabled=idle;
             string scanTitle=codexSelected?"Check Codex CLI":"Check Claude Code",openTitle=codexSelected?"Open Codex CLI":"Open Claude Code";
             string oldTitle;if(!sourceText.TryGetValue(scan,out oldTitle)||oldTitle!=scanTitle)scan.Text=scanTitle;
             if(!sourceText.TryGetValue(launch,out oldTitle)||oldTitle!=openTitle)launch.Text=openTitle;
@@ -1120,7 +1124,7 @@ namespace VaumisDevLauncher
         }
         private void Invalidate(string reason,bool cancelOperation=true)
         {
-            if(reason=="Route changed."||reason=="Proxy changed."||reason=="Network or power state changed. Recheck."){desktopRegistration=null;desktopTone="neutral";desktopEvidence="Desktop found; connection not verified.";}
+            if(reason=="Route changed."||reason=="Proxy changed."||reason=="Network or power state changed. Recheck."){desktopRegistration=null;desktopTone="neutral";desktopRepairSuggested=false;desktopEvidence="Desktop found; connection not verified.";}
             codexState.Reset();claudeState.Reset(); launch.Enabled = false;desktop.Enabled=DesktopAvailable();
             if (cancelOperation&&active != null) active.Cancel();
             status.Text = reason;
@@ -1758,10 +1762,16 @@ namespace VaumisDevLauncher
         }
         private bool DesktopAvailable()
         {return !closing&&active==null&&!updating&&!launchPending&&(mode.Text=="System"||mode.Text=="Direct");}
+        private void OpenDesktopRepair()
+        {
+            if(closing||active!=null||updating||launchPending||tool.SelectedIndex!=0||!desktopRepairSuggested)return;
+            try{Process.Start(new ProcessStartInfo("ms-settings:appsfeatures"){UseShellExecute=true});Write("[desktop] Windows installed apps opened. Select Codex > Advanced options > Repair, if offered. Do not select Reset. Recheck afterward; no repair success assumed.");}
+            catch(Exception){Write("[desktop] Could not open Windows settings. Use Installed apps > Codex > Advanced options > Repair, if available.");}
+        }
         private async void CheckDesktop()
         {
             if(!DesktopAvailable())return;
-            var own=new CancellationTokenSource();active=own;desktopChecking=true;desktopRegistration=null;cancel.Enabled=true;BeginActivity("desktop",false,"Checking official Desktop registration");RenderUpdate();
+            var own=new CancellationTokenSource();active=own;desktopChecking=true;desktopRegistration=null;desktopRepairSuggested=false;cancel.Enabled=true;BeginActivity("desktop",false,"Checking official Desktop registration");RenderUpdate();
             try
             {
                 var result=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.Discovery(),15000,own.Token);},own.Token);
@@ -1770,8 +1780,18 @@ namespace VaumisDevLauncher
                 desktopRegistration=DesktopActivation.SelectId(result);
                 desktopTone=desktopRegistration==null?"error":"warning";
                 desktopEvidence=desktopRegistration==null?"Desktop verification expired or unavailable.":"Desktop found; connection not verified.";
-                if(desktopRegistration==null){WriteActivity("Official Desktop registration unavailable.");return;}
-                WriteActivity("Official Desktop registration found. No app opened.");
+                WriteActivity(desktopRegistration==null?"Official Desktop registration unavailable.":"Official Desktop registration found. No app opened.");
+                SetActivityStep("Checking Windows package health");
+                var package=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.HealthCheck(),15000,own.Token);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                string health=DesktopActivation.PackageHealth(package);
+                WriteActivity("Windows package health: "+health+"; read-only query.");
+                if(health=="unhealthy"||health=="missing"||desktopRegistration==null)
+                {
+                    desktopTone="error";desktopRepairSuggested=true;desktopEvidence="Desktop package or registration needs attention.";
+                    WriteActivity("Use Windows app repair if available; no reset, removal or account change performed.");return;
+                }
+                if(health=="unknown")WriteActivity("Package health inconclusive; continuing network diagnosis without assuming package is healthy.");
                 SetActivityStep("Checking Windows network access");
                 // The Desktop broker does not inherit launcher CLI settings. Inspect the OS-configured route only; this cannot establish Desktop session authentication.
                 var endpoints=new[]{new Uri("https://chatgpt.com/"),new Uri("https://auth.openai.com/")};
@@ -1801,6 +1821,8 @@ namespace VaumisDevLauncher
                     if(!probe.Reachable){desktopTone="error";desktopEvidence=probe.ExitCode==28?"Network request timed out. Review diagnostic details.":"Windows network check failed; Desktop session not verified.";return;}
                 }
                 desktopEvidence="Windows HTTPS verified; Desktop session not verified.";
+                desktopRepairSuggested=true;
+                WriteActivity("No confirmed network or package fault to repair automatically. If Desktop still fails, inspect its own error or use Windows Repair (not Reset).");
             }
             catch(OperationCanceledException){desktopTone="neutral";}
             catch(Exception){desktopTone="error";desktopEvidence=desktopRegistration==null?"Desktop verification expired or unavailable.":"Windows network check failed; Desktop session not verified.";if(!closing)WriteActivity("Desktop diagnostic failed; no alternate route attempted.");}
