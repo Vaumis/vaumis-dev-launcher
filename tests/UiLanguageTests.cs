@@ -31,7 +31,7 @@ internal static class UiLanguageTests
         foreach(string code in codes)foreach(string key in catalog)
         {
             string localized=UiLanguage.Translate(code,key);
-            if(String.IsNullOrWhiteSpace(localized)||code!="en"&&localized==key){Console.WriteLine("Missing translation: "+code+" / "+key);return 24;}
+            if(String.IsNullOrWhiteSpace(localized)||!UiLanguage.HasTranslation(code,key)){Console.WriteLine("Missing translation: "+code+" / "+key);return 24;}
             count++;
         }
         if(UiLanguage.Translate("fa","System route • Not verified")!="مسیر شبکه سیستم • تأیید نشده")return 19;count++;
