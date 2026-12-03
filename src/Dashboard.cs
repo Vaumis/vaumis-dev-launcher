@@ -7,6 +7,7 @@ using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace VaumisDevLauncher
@@ -31,6 +32,7 @@ namespace VaumisDevLauncher
         private Dashboard(bool offline)
         {
             Text = "VAUMIS Dev Launcher | 2.4.0 Preview";
+            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Size = new Size(1100, 740); MinimumSize = new Size(820, 600);
             StartPosition = FormStartPosition.CenterScreen; Font = new Font("Segoe UI", 10F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -101,7 +103,7 @@ namespace VaumisDevLauncher
             tool.SelectedIndexChanged += delegate { Invalidate("Tool changed."); };
             mode.SelectedIndexChanged += delegate { proxy.Enabled = mode.Text == "Manual"; Invalidate("Route changed."); };
             proxy.TextChanged += delegate { Invalidate("Proxy changed."); }; folder.TextChanged += delegate { Invalidate("Project changed."); };
-            theme.SelectedIndexChanged += delegate { ApplyTheme(this, theme.Text == "Dark"); };
+            theme.SelectedIndexChanged += delegate { ApplyTheme(this, theme.Text == "Dark"); ApplyTitleBar(); };
             ApplyTheme(this, true);
             timer.Interval = 1000;
             timer.Tick += delegate { if (verifiedRoute != null && !guard.IsFresh()) Invalidate("Check expired. Verify again."); };
@@ -118,6 +120,24 @@ namespace VaumisDevLauncher
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
                 timer.Dispose();
             };
+        }
+        [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ApplyTitleBar();
+        }
+        private void ApplyTitleBar()
+        {
+            if(!IsHandleCreated || SystemInformation.HighContrast) return;
+            try
+            {
+                int dark=theme.Text=="Dark"?1:0;
+                if(DwmSetWindowAttribute(Handle,20,ref dark,sizeof(int))!=0)
+                    DwmSetWindowAttribute(Handle,19,ref dark,sizeof(int));
+            }
+            catch(DllNotFoundException) {}
+            catch(EntryPointNotFoundException) {}
         }
         private async void CheckUpdates()
         {

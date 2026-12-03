@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>VAUMIS Dev Launcher provisional application icon</title>
+  <desc>Original launcher V glyph and dot, adapted from the earlier provisional icon. Not the approved VA master brand mark.</desc>
+  <defs>
+    <linearGradient id="mark" gradientUnits="userSpaceOnUse" x1="52" y1="48" x2="208" y2="205">
+      <stop offset="0" stop-color="#6ce2dc"/>
+      <stop offset="0.55" stop-color="#589bdc"/>
+      <stop offset="1" stop-color="#8874db"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="50" fill="#435c70"/>
+  <rect x="15" y="15" width="226" height="226" rx="47" fill="#1b222a"/>
+  <polygon points="55,60 95,60 128,149 161,60 201,60 143,197 114,197" fill="url(#mark)"/>
+  <circle cx="188" cy="50" r="10.5" fill="#80dfdf"/>
+</svg>
