@@ -18,7 +18,7 @@ namespace VaumisDevLauncher
         private readonly ComboBox tool = new WorkspaceCombo(), mode = new WorkspaceCombo(), theme = new WorkspaceCombo(), language = new WorkspaceCombo();
         private readonly TextBox proxy = new TextBox(), folder = new TextBox();
         private readonly RichTextBox log = new RichTextBox();
-        private readonly Label status = new Label(), phase = new Label(), navTitle = new Label();
+        private readonly Label status = new Label(), phase = new Label(), navTitle = new Label(), routeHint=new Label();
         private readonly WorkspaceProgress progress = new WorkspaceProgress();
         private readonly Button scan = new WorkspaceButton(), launch = new WorkspaceButton(), cancel = new WorkspaceButton(), browse = new WorkspaceButton(), desktop = new WorkspaceButton(), daily = new WorkspaceButton(), save = new WorkspaceButton(), forget = new WorkspaceButton();
         private readonly RouteSessionGuard guard = new RouteSessionGuard(120000);
@@ -104,17 +104,18 @@ namespace VaumisDevLauncher
             desktop.Text="Open Codex Desktop";cancel.Text="Cancel";
             scan.Tag="secondary";launch.Tag="secondary";daily.Tag="primary";
             save.Text="Save preferences";forget.Text="Forget preferences";
-            browse.Text="Browse";browse.AutoSize=true;
+            browse.Text="Browse";browse.AutoSize=true;browse.MinimumSize=new Size(122,0);browse.Padding=new Padding(8,2,8,2);
             var home=NewPage("Home","Your development workspace","Choose your client and check readiness before opening a session.");
             var select=Card();AddTitle(select,"Active client");AddRow(select,1,"Client",tool);
             ConfigureLabel(selectedClient,"Installation not checked.");AddWide(select,selectedClient);
             AddWide(home,select);
             var routeCard=Card();AddTitle(routeCard,"Network route");AddRow(routeCard,1,"Route",mode);
             AddRow(routeCard,2,"HTTP proxy",proxy);
+            routeHint.AutoSize=true;routeHint.Tag="muted";routeHint.MaximumSize=new Size(560,0);routeHint.Margin=new Padding(3,2,3,4);AddWide(routeCard,routeHint);
             var project=new TableLayoutPanel{ColumnCount=2,RowCount=1,AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0)};
             project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             folder.Dock=DockStyle.Fill;project.Controls.Add(folder,0,0);project.Controls.Add(browse,1,0);
-            AddRow(routeCard,3,"Project",project);
+            AddRow(routeCard,4,"Project",project);
             var connection=Card();AddTitle(connection,"Connection");
             ConfigureLabel(routeSummary,"System route");AddWide(connection,routeSummary);
             ConfigureLabel(status,"Check the selected environment to begin.");AddWide(connection,status);
@@ -272,7 +273,7 @@ namespace VaumisDevLauncher
         }
         private static TableLayoutPanel Card()
         {
-            var c=new TableLayoutPanel{ColumnCount=2,RowCount=0,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,Padding=new Padding(12),Margin=new Padding(0,0,0,10),Tag="card"};
+            var c=new TableLayoutPanel{ColumnCount=2,RowCount=0,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,Padding=new Padding(10),Margin=new Padding(0,0,0,8),Tag="card"};
             c.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));c.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             return c;
         }
@@ -290,11 +291,11 @@ namespace VaumisDevLauncher
         }
         private TableLayoutPanel NewPage(string name,string title,string description)
         {
-            var panel=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(20,18,20,10)};
+            var panel=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(18,14,18,8)};
             var grid=new TableLayoutPanel{ColumnCount=2,RowCount=0,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             var titleLabel=new Label{Text=title,AutoSize=true,Font=new Font("Segoe UI Semibold",21F),Margin=new Padding(0,0,0,6)};
-            var sub=new Label{Tag="muted"};ConfigureLabel(sub,description);sub.Margin=new Padding(0,0,0,20);
+            var sub=new Label{Tag="muted"};ConfigureLabel(sub,description);sub.Margin=new Padding(0,0,0,12);
             AddWide(grid,titleLabel);if(!String.IsNullOrEmpty(description))AddWide(grid,sub);panel.Controls.Add(grid);pageHost.Controls.Add(panel);panel.Visible=false;pages.Add(name,panel);return grid;
         }
         private void ShowSettingsSection(string section)
@@ -348,8 +349,23 @@ namespace VaumisDevLauncher
             try{Process.Start(new ProcessStartInfo("ms-windows-store://downloadsandupdates"){UseShellExecute=true});}
             catch(Exception){updateStatus.Text="Open Microsoft Store Library to manage package updates.";}
         }
+        private static bool ValidRouteInput(string route,string address)
+        {
+            if(route=="Direct"||route=="System")return true;
+            if(route!="Manual")return false;
+            try{RouteProfile.ParseProxy(address);return true;}catch(ArgumentException){return false;}
+        }
+        private void RenderRouteInput()
+        {
+            bool valid=ValidRouteInput(mode.Text,proxy.Text);
+            string guidance=mode.Text=="Manual"?(valid?"Manual HTTP proxy selected.":"Enter a valid HTTP proxy address (host and port), or choose another authorized route."):mode.Text=="Direct"?"Direct: uses the existing OS-managed connection.":"System: requires a configured system HTTP proxy.";
+            if(active==null&&!updating){scan.Enabled=daily.Enabled=valid;}
+            routeHint.Text=guidance;
+            if(!valid&&active==null&&!updating)status.Text=guidance;
+        }
         private void RenderUpdate()
         {
+            RenderRouteInput();
             bool standalone=packageChannel==PackageChannel.Standalone;
             updateButton.Visible=standalone&&ReleaseUpdate.TrustConfigured;
             checkUpdate.Visible=standalone;
@@ -499,6 +515,7 @@ namespace VaumisDevLauncher
         private async void CheckUpdates()
         {
             if(closing||updateCheck!=null||updating||packageChannel!=PackageChannel.Standalone)return;
+            if(!ValidRouteInput(mode.Text,proxy.Text)){updateFailure="Configure the selected route before checking updates.";RenderUpdate();return;}
             updates.Checking();previewNotice=null;updateFailure="";previewSummary="Checking the official release channel...";nextAutomaticCheck=DateTime.MaxValue;
             int generation=++updateGeneration;
             var own=new CancellationTokenSource();updateCheck=own;RenderUpdate();
@@ -821,6 +838,7 @@ namespace VaumisDevLauncher
         private async void BeginScan(bool launchAfterCheck)
         {
             if (active != null || updating) return;
+            if(!ValidRouteInput(mode.Text,proxy.Text)){RenderRouteInput();return;}
             Invalidate("Checking configured route..."); log.Clear();
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
@@ -990,6 +1008,7 @@ namespace VaumisDevLauncher
             if(RepairVersion("{\"name\":\"@openai/codex\",\"version\":\"0.173.0\",\"bin\":{\"codex\":\"bin/codex.js\"}}")!="0.173.0")return false;
             foreach(string invalid in new[]{"{}","{\"name\":\"@openai/codex\",\"version\":\"latest\"}","{\"name\":\"@openai/codex\",\"version\":\"1.2.3 & x\",\"bin\":{\"codex\":\"bin/codex.js\"}}"})if(RepairVersion(invalid)!=null)return false;
             if(!MissingCodexDependency(new ProbeResult{ExitCode=1,OutputComplete=true,Output="Missing optional dependency @openai/codex-win32-x64"})||MissingCodexDependency(new ProbeResult{ExitCode=1,OutputComplete=false,Output="Missing optional dependency @openai/codex-win32-x64"}))return false;
+            if(ValidRouteInput("Manual","")||ValidRouteInput("Manual","https://example.org:443")||ValidRouteInput("Manual","http://user:pass@example.org:8080")||!ValidRouteInput("Manual","http://127.0.0.1:8080")||!ValidRouteInput("Direct","")||!ValidRouteInput("System",""))return false;
             var now=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
             if(NextUpdateCheck(now,false,true,true)!=DateTime.MaxValue||NextUpdateCheck(now,true,false,true)!=now.AddMinutes(15)||NextUpdateCheck(now,true,true,false)!=now.AddMinutes(25)||NextUpdateCheck(now,true,false,false)!=now.AddHours(12))return false;
             var publicSite=new Uri("https://chatgpt.com/");
@@ -1055,7 +1074,10 @@ namespace VaumisDevLauncher
                 }
                 if (d.launch.Enabled || !d.desktop.Enabled || d.cancel.Enabled || d.proxy.Enabled) return false;
                 d.mode.SelectedIndex = 1;
-                if (!d.proxy.Enabled || d.launch.Enabled || d.desktop.Enabled) return false;
+                if (!d.proxy.Enabled || d.launch.Enabled || d.desktop.Enabled||d.daily.Enabled||d.scan.Enabled) return false;
+                d.proxy.Text="http://127.0.0.1:8080";
+                if(!d.daily.Enabled||!d.scan.Enabled)return false;
+                d.proxy.Text="";if(d.daily.Enabled||d.scan.Enabled)return false;
                 d.mode.SelectedIndex = 2;
                 if (d.proxy.Enabled || d.launch.Enabled) return false;
                 d.theme.SelectedIndex = 1;
