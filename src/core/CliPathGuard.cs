@@ -125,7 +125,8 @@ namespace VaumisDevLauncher
             {
                 if (!SafeBatchPath(executable)) throw new ArgumentException("Unsafe batch path");
                 psi.FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe");
-                psi.Arguments = "/d /v:off /s " + (interactive ? "/k " : "/c ") +
+                // /c makes the console process lifetime follow the official shim, instead of leaving a misleading idle shell.
+                psi.Arguments = "/d /v:off /s /c " +
                     "\"\"" + executable + "\"" + (command.Length == 0 ? "" : " " + command) + "\"";
             }
             else
