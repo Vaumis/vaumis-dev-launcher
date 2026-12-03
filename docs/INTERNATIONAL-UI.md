@@ -5,3 +5,5 @@
 Tests check all 16 codes, directions, version placeholders, technical text fallback, trust-required message and preferences round-trip. Offline UI smoke switches every language. Release signing and live service tests remain outstanding.
 
 The initial build passed locale unit tests and failed the 15-second all-language GUI smoke timeout. Follow-up batches layout changes across the control tree, avoids re-running local inventory on language change, preserves canonical English client status strings, and bounds the larger offline smoke matrix at 60 seconds in build, installed self-test and readiness script. Actual single-switch timing on a real device remains to be measured.
+
+The second run failed in synthetic interactive-child working-directory cleanup before reaching the GUI matrix. The test now waits for the synthetic process to exit and retries only temporary test-directory cleanup for a bounded eight seconds. No live session is stopped. This is test harness stabilization, not evidence of production runtime acceptance.

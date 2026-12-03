@@ -45,9 +45,26 @@ internal static class InteractiveLaunchTests
             bool denied=false;
             try { DiagnosticRunner.StartInteractive(psi); } catch(ArgumentException) { denied=true; }
             Check(denied,"interactive redirected handles rejected");
+            // The child can write its result before Windows releases its working directory.
+            // Wait only for this synthetic process; it is never a real development session.
+            try
+            {
+                using(var child=Process.GetProcessById(pid))
+                    Check(child.WaitForExit(8000),"synthetic child exited");
+            }
+            catch(ArgumentException){Check(true,"synthetic child already exited");}
             Console.WriteLine("PASS: "+count+" interactive-launch assertions");
             return 0;
         }
-        finally { Directory.Delete(dir,true); }
+        finally
+        {
+            Stopwatch cleanup=Stopwatch.StartNew();
+            while(true)
+            {
+                try{Directory.Delete(dir,true);break;}
+                catch(IOException){if(cleanup.ElapsedMilliseconds>=8000)throw;Thread.Sleep(100);}
+                catch(UnauthorizedAccessException){if(cleanup.ElapsedMilliseconds>=8000)throw;Thread.Sleep(100);}
+            }
+        }
     }
 }
