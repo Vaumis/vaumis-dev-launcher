@@ -61,6 +61,22 @@ namespace VaumisDevLauncher
             const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'OpenAI.Codex' | Where-Object { $_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' }); if ($p.Count -ne 1) { 'PACKAGE_UNKNOWN'; exit 0 }; if ([string]$p[0].Status -ne 'Ok') { 'PACKAGE_UNKNOWN'; exit 0 }; $v=[string]$p[0].Version; if ($v -match '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$') { 'VERSION='+$v }; $exe=Join-Path $p[0].InstallLocation 'app\\resources\\codex.exe'; if (Test-Path -LiteralPath $exe -PathType Leaf) { 'BUNDLED_PRESENT' } else { 'BUNDLED_NOT_FOUND' }; foreach ($scope in @('Process','User','Machine')) { if (-not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('CODEX_CLI_PATH',$scope))) { 'OVERRIDE_'+$scope.ToUpperInvariant() } }; 'AUDIT_COMPLETE'";
             return EncodedPowerShell(script);
         }
+        // Probe only the registered, individually signed OpenAI bundled runtime.
+        // Never run an external override, change the package, or reuse its output as a GUI session result.
+        internal static ProcessStartInfo BundledDoctor()
+        {
+            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'OpenAI.Codex' | Where-Object { $_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' }); if ($p.Count -ne 1 -or [string]$p[0].Status -ne 'Ok') { exit 91 }; $root=[IO.Path]::GetFullPath($p[0].InstallLocation); $protected=[IO.Path]::GetFullPath((Join-Path $env:ProgramFiles 'WindowsApps'))+[IO.Path]::DirectorySeparatorChar; if (-not $root.StartsWith($protected,[StringComparison]::OrdinalIgnoreCase)) { exit 91 }; $exe=Join-Path $root 'app\\resources\\codex.exe'; if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { exit 92 }; foreach ($item in @($exe,(Split-Path -LiteralPath $exe),(Join-Path $root 'app'),$root)) { if ((Get-Item -LiteralPath $item -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 93 } }; $sig=Get-AuthenticodeSignature -LiteralPath $exe; if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(?i)(^|,\\s*)(CN|O)=OpenAI(,|\\s|$)') { exit 93 }; & $exe doctor --network-only --json; exit $LASTEXITCODE";
+            return EncodedPowerShell(script);
+        }
+        internal static string BundledDoctorSummary(ProbeResult result)
+        {
+            if(result==null)return "Bundled Desktop diagnostic unavailable.";
+            if(result.TimedOut)return "Bundled Desktop diagnostic timed out.";
+            if(result.ExitCode==91||result.ExitCode==92||result.ExitCode==93)return "Bundled Desktop diagnostic skipped: package path, binary or signature could not be verified.";
+            bool confirmed;
+            string summary=ProviderDiagnostics.CodexJsonSummary(result,out confirmed);
+            return "Bundled Desktop engine, explicit configured Windows route: "+summary+". Separate probe, not the running GUI session."+(confirmed?"":" "+ProviderDiagnostics.CodexFailureEvidence(result));
+        }
         private static ProcessStartInfo EncodedPowerShell(string script)
         {
             string powershell=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
