@@ -148,6 +148,7 @@ namespace VaumisDevLauncher
                 case "--version":
                 case "login status":
                 case "auth status":
+                case "doctor --network-only --json":
                 case "doctor --network-only --summary --no-color":
                 case "doctor --summary":
                 case "doctor":
