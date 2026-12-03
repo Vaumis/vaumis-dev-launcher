@@ -57,6 +57,14 @@ internal static class DiagnosticRunnerTests
         report.ExitCode = 1; Check(!ProviderDiagnostics.CodexNetworkConfirmed(report), "failed exit");
         report.ExitCode = 0; report.OutputComplete = false; Check(!ProviderDiagnostics.CodexNetworkConfirmed(report), "incomplete output");
         report.OutputComplete = true; report.Output = "websocket failed\nreachability active provider endpoints are reachable over HTTP"; Check(!ProviderDiagnostics.CodexNetworkConfirmed(report), "missing handshake");
+        report.Output="  ✓ websocket    connected (HTTP 101 Switching Protocols) · 15s timeout\n  ✓ reachability active provider endpoints are reachable over HTTP\n4 ok · 0 warn · 0 fail ok";
+        Check(ProviderDiagnostics.CodexNetworkConfirmed(report),"actual summary format");
+        report.Output="not websocket connected (HTTP 101)\nreachability active provider endpoints are reachable over HTTP";
+        Check(!ProviderDiagnostics.CodexNetworkConfirmed(report),"negative wording cannot masquerade as success");
+        report.Output="websocket connected (HTTP 101)\nwebsocket failed\nreachability active provider endpoints are reachable over HTTP";
+        Check(!ProviderDiagnostics.CodexNetworkConfirmed(report),"conflicting component rejected");
+        report.Output="websocket connected (HTTP 101)\nreachability active provider endpoints are reachable over HTTP\n3 ok · 1 fail";
+        Check(!ProviderDiagnostics.CodexNetworkConfirmed(report),"failed summary rejected");
         var ca=new ProbeResult { ExitCode=0, OutputComplete=true, Output="{\"authMethod\":\"claude.ai\",\"email\":\"synthetic@example.invalid\"}" };
         Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Configured,"Claude structured local auth");
         foreach(string method in new[]{"oauth_token","api_key","api_key_helper","third_party"})
