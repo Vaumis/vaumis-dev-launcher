@@ -21,7 +21,8 @@ namespace VaumisDevLauncher
         private Label proxyLabel;
         private readonly WorkspaceButton chooseCodex=new WorkspaceButton{Text="Codex",Provider="OpenAI",Glyph="Clients"},chooseClaude=new WorkspaceButton{Text="Claude Code",Provider="Anthropic",Glyph="Claude"};
         private readonly WorkspaceButton cancelDetails=new WorkspaceButton{Text="Cancel"},quickTheme=new WorkspaceButton{Text="Switch theme",Glyph="Theme"};
-        private readonly Label readinessSummary=new Label();
+        private readonly Label readinessSummary=new Label(),homeSession=new Label(),diagnosticStatus=new Label();
+        private string checkStage="Ready to check";
         private Icon smallWindowIcon,largeWindowIcon;
         private readonly Label status = new Label(), phase = new Label(), navTitle = new Label(), routeHint=new Label(), sessionStatus=new Label();
         private readonly WorkspaceProgress progress = new WorkspaceProgress();
@@ -140,6 +141,7 @@ namespace VaumisDevLauncher
             ConfigureLabel(routeSummary,"System route");
             ConfigureLabel(status,"Check the selected environment to begin.");status.Font=new Font("Segoe UI Semibold",10F);AddWide(home,status);
             ConfigureLabel(readinessSummary,"Ready to check");readinessSummary.Tag="muted";AddWide(home,readinessSummary);
+            ConfigureLabel(homeSession,"");homeSession.Tag="muted";homeSession.Visible=false;AddWide(home,homeSession);
             phase.AutoSize=true;phase.Margin=new Padding(3,2,3,2);phase.Text="Ready to check";phase.Tag="muted";
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=6;progress.MinimumSize=new Size(0,6);progress.Dock=DockStyle.Top;progress.AccessibleName="Connection check progress";AddWide(home,progress);
             ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";
@@ -151,6 +153,7 @@ namespace VaumisDevLauncher
             AddWide(home,Actions(connectionLink,advancedLink,quickTheme));
             var routes=NewPage("Connection","Connection","");
             var summaryCard=Card();AddTitle(summaryCard,"Connection summary");AddWide(summaryCard,selectedClient);AddWide(summaryCard,routeSummary);AddWide(summaryCard,phase);AddWide(summaryCard,sessionStatus);
+            ConfigureLabel(diagnosticStatus,"Check the selected environment to begin.");AddWide(summaryCard,diagnosticStatus);
             cancelDetails.Click+=delegate{Invalidate("Cancelled.");};cancelDetails.Visible=false;
             AddWide(summaryCard,Actions(scan,launch,cancelDetails));AddWide(routes,summaryCard);
             var details=Card();AddTitle(details,"Diagnostic details");
@@ -207,7 +210,10 @@ namespace VaumisDevLauncher
             var saveAppearance=new WorkspaceButton{Text="Save appearance"};saveAppearance.Click+=delegate{try{SaveAppearance();MessageBox.Show(this,L("Preferences saved."),L("Settings"));}catch(Exception){MessageBox.Show(this,L("Could not save preferences."),L("Settings"));}};
             AddWide(preferences,Actions(saveAppearance,save,forget));AddWide(settings,preferences);
             settingsSections.Add("Appearance",new Control[]{appearance,preferences});settingsSections.Add("Software updates",new Control[]{releaseCard});settingsSections.Add("Privacy and diagnostics",new Control[]{ready});settingsSections.Add("Install preview",new Control[]{install});
-            RegisterText(this);ShowSettingsSection("Appearance");
+            RegisterText(this);
+            status.TextChanged+=delegate{if(!translating){string value;if(sourceText.TryGetValue(status,out value))diagnosticStatus.Text=value;}};
+            sessionStatus.TextChanged+=delegate{if(!translating)RenderWorkspaceState();};
+            ShowSettingsSection("Appearance");
             language.SelectedIndexChanged+=delegate{SetLanguage(UiLanguage.CodeAt(language.SelectedIndex));};
             autoUpdates.CheckedChanged+=delegate{nextAutomaticCheck=autoUpdates.Checked?DateTime.UtcNow.AddSeconds(3):DateTime.MaxValue;};
             ShowPage("Home");RenderUpdate();
@@ -447,9 +453,13 @@ namespace VaumisDevLauncher
             chooseCodex.Invalidate();chooseClaude.Invalidate();
             cancel.Visible=cancelDetails.Visible=!idle;cancelDetails.Enabled=cancel.Enabled;
             progress.Visible=!idle&&progress.Value>0;
-            string summary=!idle?"Checking environment":!ValidRouteInput(mode.Text,proxy.Text)?"Network settings need attention":verifiedRoute!=null&&guard.IsFresh()&&verifiedAuth&&(tool.Text!="Codex CLI"||verifiedDoctor)&&!verifiedWebsiteWarning?"Readiness checks passed":"Ready to check";
+            bool ready=verifiedRoute!=null&&guard.IsFresh()&&verifiedAuth&&(tool.Text!="Codex CLI"||verifiedDoctor)&&!verifiedWebsiteWarning;
+            bool review=checkStage=="Check failed"||checkStage=="Endpoint check stopped"||checkStage=="Client discovery failed"||checkStage=="Cancelled"||(progress.Value==6&&!ready);
+            string summary=!idle?(progress.Value>0&&!updating?"Checking environment":"Operation in progress"):!ValidRouteInput(mode.Text,proxy.Text)?"Network settings need attention":ready?"Readiness checks passed":review?"Review check results":"Ready to check";
             string prior;if(!sourceText.TryGetValue(readinessSummary,out prior)||prior!=summary)readinessSummary.Text=summary;
-            readinessSummary.Tag=summary=="Readiness checks passed"?"success-text":summary=="Network settings need attention"?"warning-text":"muted";ApplyTheme(readinessSummary,theme.Text!="Light");
+            readinessSummary.Tag=summary=="Readiness checks passed"?"success-text":(summary=="Network settings need attention"||summary=="Review check results")?"warning-text":"muted";ApplyTheme(readinessSummary,theme.Text!="Light");
+            string session;if(sourceText.TryGetValue(sessionStatus,out session))
+            {homeSession.Visible=session!="No session started by this launcher.";string old;if(!sourceText.TryGetValue(homeSession,out old)||old!=session)homeSession.Text=session;}
         }
         private void ResetUpdate()
         {
@@ -655,7 +665,7 @@ namespace VaumisDevLauncher
         private void Stage(int value, string description)
         {
             progress.Value = value;progress.Invalidate();
-            phase.Text = description;
+            checkStage=description;phase.Text = description;
             RenderWorkspaceState();
         }
         private void SaveAppearance()
@@ -1312,7 +1322,12 @@ namespace VaumisDevLauncher
                 if(!d.chooseCodex.Visible||!d.chooseClaude.Visible||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
                 d.chooseClaude.PerformClick();if(d.tool.Text!="Claude Code"||d.chooseCodex.SelectedClient||!d.chooseClaude.SelectedClient)return false;
                 d.chooseCodex.PerformClick();if(d.tool.Text!="Codex CLI"||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
+                d.quickTheme.PerformClick();if(d.theme.Text!="Light")return false;d.quickTheme.PerformClick();if(d.theme.Text!="Dark")return false;
+                d.mode.SelectedItem="Manual";if(d.daily.Enabled)return false;d.proxy.Text="http://127.0.0.1:8080";if(!d.daily.Enabled)return false;d.mode.SelectedItem="System";
+                d.Stage(0,"Check failed");if(d.readinessSummary.Text!="Review check results")return false;d.Invalidate("Synthetic invalidation");
                 d.daily.PerformClick();d.ShowPage("Connection");if(!d.scan.Visible||!d.scan.Enabled)return false;d.scan.PerformClick();
+                d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
+                d.sessionStatus.Text="Latest CLI process ended.";d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
                 if(checkAndLaunch!=1||check!=1||d.launch.Enabled)return false;
                 long generation=d.guard.Begin();
                 if(!d.guard.TryComplete(generation))return false;
