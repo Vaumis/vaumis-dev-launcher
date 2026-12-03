@@ -2,7 +2,7 @@
 
 Current status: buildable integration preview, unsigned, on a draft PR. [Build evidence](BUILD-EVIDENCE.md).
 
-Completed at preview scope: Windows CI compilation, 182 offline assertions plus 12 isolated installation assertions and application control-state smoke test. Not a comprehensive security audit.
+Completed at preview scope: Windows CI compilation, 187 offline assertions plus 12 isolated installation assertions and application control-state smoke test. Not a comprehensive security audit.
 
 Required before stable:
 - Full scope and license/provenance review and secret scan; reconcile previous offline prototype with current implementation.
@@ -13,3 +13,5 @@ Required before stable:
 - Production installer review, independently authenticated release integrity, signing, safe update design and maintainer approval. Hash-verified preview installation is implemented and CI-tested. In-app release discovery and gated signed download/staging code are implemented; production publisher enrollment, real signed-update activation tests and certificate rotation remain incomplete. Independent vector Launch Mark replaces the earlier provisional V-and-dot; owner approval recorded; final visual verification remains pending.
 
 Public CI must never use real user credentials. Do not promise account-ban prevention or bypass provider controls.
+
+MSIX packaging proof and sanitized device-readiness report are CI-verified. Actual Store product identity, account verification, package certification/signing and packaged-runtime/Store-update tests remain outstanding. Standalone publisher enrollment and signed updates remain separate blockers. See [Store and device acceptance](STORE-AND-DEVICE-ACCEPTANCE.md).

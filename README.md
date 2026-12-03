@@ -48,3 +48,6 @@ The owner accepted the independent launcher mark. Persistent shortcut activation
 
 ## 2.4.2 preview
 Native Claude Code discovery and conservative local authentication classification, official setup links and explicit access-denial diagnostics. [Verified Windows CI](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47132125152). Real Claude account access, actual signed update and production signing remain release blockers.
+
+## 2.4.3 preview
+[Verified Windows build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47133044316): 199 offline/installation assertions, local readiness report, and unsigned MSIX packaging proof. See [Store packaging and device acceptance](docs/STORE-AND-DEVICE-ACCEPTANCE.md). Synthetic-identity MSIX is not installable production distribution. Store registration and certification, signed standalone updates, and live device acceptance remain pending.
