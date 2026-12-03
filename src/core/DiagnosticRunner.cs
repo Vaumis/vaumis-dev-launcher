@@ -152,6 +152,14 @@ namespace VaumisDevLauncher
 
         // Independent interactive console: no diagnostic job and no inherited pipe handles.
         // Closing the launcher must not end the user's development session.
+        internal static bool IsConsoleControlExit(int exit)
+        {return unchecked((uint)exit)==0xC000013AU;}
+        internal static string DescribeInteractiveExit(int exit)
+        {
+            if(exit==0)return "normal exit";
+            if(IsConsoleControlExit(exit))return "Windows console control exit (0xC000013A); initiator unknown";
+            return "nonzero exit";
+        }
         internal static int StartInteractive(ProcessStartInfo psi)
         {
             Task<int?> unused;
