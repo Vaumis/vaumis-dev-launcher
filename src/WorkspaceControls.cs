@@ -9,7 +9,7 @@ namespace VaumisDevLauncher
     internal sealed class WorkspaceButton : Button
     {
         internal bool Dark=true;
-        internal string Glyph="",Provider="";
+        internal string Glyph="",Provider="",StatusTone="";
         internal bool SelectedClient;
         private bool hover,pressed;
         private static GraphicsPath Rounded(Rectangle r,int radius)
@@ -75,6 +75,12 @@ namespace VaumisDevLauncher
                 using(var mark=new SolidBrush(Dark?Color.FromArgb(86,198,199):Color.FromArgb(17,109,117)))e.Graphics.FillRectangle(mark,rtl?Width-4:1,7,3,Math.Max(1,Height-14));
             }
             Rectangle text=Rectangle.Inflate(ClientRectangle,-12,-2);
+            if(!String.IsNullOrEmpty(StatusTone))
+            {
+                Color dot=StatusTone=="success"?(Dark?Color.FromArgb(137,207,166):Color.FromArgb(31,113,67)):StatusTone=="warning"?(Dark?Color.FromArgb(242,192,115):Color.FromArgb(133,79,16)):StatusTone=="busy"?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):(Dark?Color.FromArgb(134,143,153):Color.FromArgb(110,116,122));
+                using(var brush=new SolidBrush(dot))e.Graphics.FillEllipse(brush,rtl?11:Width-20,(Height-8)/2,8,8);
+                if(rtl)text.X+=16;text.Width=Math.Max(0,text.Width-16);
+            }
             if(!String.IsNullOrEmpty(Glyph))
             {
                 DrawGlyph(e.Graphics,new Rectangle(rtl?Width-30:12,(Height-18)/2,18,18),fg);
