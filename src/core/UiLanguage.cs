@@ -291,6 +291,8 @@ namespace VaumisDevLauncher
             {"Official setup",new[]{"راهنمای نصب رسمی","Offizielle Installation"}},
             {"Windows app repair",new[]{"تعمیر برنامه در ویندوز","Windows-App-Reparatur"}},
             {"Desktop troubleshooting",new[]{"عیب‌یابی دسکتاپ","Desktop-Fehlerbehebung"}},
+            {"Inspecting Desktop runtime",new[]{"بررسی موتور داخلی دسکتاپ","Desktop-Laufzeit prüfen"}},
+            {"Checking bundled Desktop engine",new[]{"بررسی اتصال موتور داخلی دسکتاپ","Netzwerk des Desktop-Moduls prüfen"}},
             {"Inspecting recent Desktop diagnostics",new[]{"بررسی گزارش‌های اخیر دسکتاپ","Aktuelle Desktop-Diagnosen prüfen"}},
             {"Official Claude Code package located.",new[]{"بسته رسمی Claude Code پیدا شد.","Offizielles Claude-Code-Paket gefunden."}},
             {"Downloading official Claude Code package.",new[]{"در حال دریافت بسته رسمی Claude Code.","Offizielles Claude-Code-Paket wird geladen."}},
