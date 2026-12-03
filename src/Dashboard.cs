@@ -1228,8 +1228,8 @@ namespace VaumisDevLauncher
             if(follow){log.SelectionStart=log.TextLength;log.ScrollToCaret();}
             else
             {
-                int start=Math.Max(0,previousStart-removed),end=Math.Max(start,previousStart+previousLength-removed);
-                log.Select(Math.Min(log.TextLength,start),Math.Min(log.TextLength-start,end-start));
+                int start=Math.Min(log.TextLength,Math.Max(0,previousStart-removed)),end=Math.Max(start,previousStart+previousLength-removed);
+                log.Select(start,Math.Min(log.TextLength-start,end-start));
                 log.SetScrollOffset(removed>0?0:previousOffset);
             }
             SyncLogRail();
@@ -1972,6 +1972,14 @@ namespace VaumisDevLauncher
                 d.ShowSettingsSection("Software updates");
                 if(!d.checkUpdate.Visible||!d.checkUpdate.Enabled)return false;
                 d.Invalidate("Synthetic invalidation");if(d.launch.Enabled)return false;
+                TraceTest("Diagnostic log scroll and selection fixture");
+                d.ShowPage("Connection");d.log.Text=String.Join(Environment.NewLine,System.Linq.Enumerable.Repeat("Synthetic scroll fixture",100));
+                d.PerformLayout();Application.DoEvents();d.SyncLogRail();
+                if(d.log.ScrollBars!=RichTextBoxScrollBars.None||d.log.ScrollRange<=0||!d.logRail.Enabled)return false;
+                d.log.Select(0,9);d.log.SetScrollOffset(0);d.Write("Synthetic append while reading");
+                if(d.log.SelectionStart!=0||d.log.SelectionLength!=9||d.log.ScrollOffset>2*d.log.Font.Height)return false;
+                d.log.Select(d.log.TextLength,0);d.log.SetScrollOffset(d.log.ScrollRange);Application.DoEvents();
+                if(d.log.ScrollOffset<=0)return false;
                 TraceTest("Close shown window");
                 d.Close();TraceTest("Shown-window test complete");return true;
             }
