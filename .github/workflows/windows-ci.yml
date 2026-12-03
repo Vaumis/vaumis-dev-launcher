@@ -6,6 +6,7 @@ on:
       - 'scripts/**'
       - 'tests/**'
       - 'Build-Once.cmd'
+      - '.github/workflows/windows-ci.yml'
   pull_request:
   workflow_dispatch:
 permissions:
@@ -20,7 +21,7 @@ jobs:
           persist-credentials: false
       - name: Static validation
         run: python tests/static_validation.py
-      - name: Compile and run executable parser tests
+      - name: Compile, run offline tests and verify preview installation
         shell: powershell
         run: ./scripts/build.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
