@@ -48,7 +48,7 @@ namespace VaumisDevLauncher
         private string currentPage="Home";
         private bool automaticChecked;
         private DateTime nextAutomaticCheck=DateTime.MaxValue;
-        private int updateGeneration;
+        private int updateGeneration,launchGeneration;
         private PreviewNotice previewNotice;
         private DateTime previewCheckedUtc;
         private string previewSummary="";
@@ -744,7 +744,7 @@ namespace VaumisDevLauncher
         private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); log.SelectionStart=log.TextLength;log.ScrollToCaret(); }
         private void Invalidate(string reason,bool cancelOperation=true)
         {
-            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedAuth = verifiedDoctor = verifiedWebsiteWarning = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
+            launchGeneration++;guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedAuth = verifiedDoctor = verifiedWebsiteWarning = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
             if (cancelOperation&&active != null) active.Cancel();
             status.Text = reason;
             routeSummary.Text=mode.Text+" route • Not verified";
@@ -1225,11 +1225,30 @@ namespace VaumisDevLauncher
                 var destinations=tool.Text=="Codex CLI"?new[]{new Uri("https://chatgpt.com/"),new Uri("https://auth.openai.com/")}:new[]{new Uri("https://api.anthropic.com/"),new Uri("https://claude.ai/")};
                 RouteProfile current=RouteProfile.Select(mode.Text,proxy.Text,destinations);
                 if(!verifiedRoute.SameRoute(current)||!guard.IsFresh()){Invalidate("Configured route changed. Verify again.");return;}
-                DiagnosticRunner.StartInteractive(psi);
+                Task<int?> observation;
+                DiagnosticRunner.StartInteractiveObserved(psi,out observation);
+                int request=++launchGeneration;
                 status.Text = "CLI process started. Actual account and model status are shown by the official client.";
                 Write("CLI start requested; existing sessions not modified. The new console may have its own Windows taskbar icon.");
+                ObserveLaunch(observation,request);
             }
             catch { Invalidate("CLI could not be started. Verify again."); }
+        }
+        private async void ObserveLaunch(Task<int?> observation,int request)
+        {
+            try
+            {
+                int? exit=await observation;
+                if(closing||IsDisposed||request!=launchGeneration)return;
+                if(exit.HasValue)
+                {
+                    Invalidate("CLI exited shortly after launch. Review the official client.",false);
+                    Write("New console exited within the startup observation window; exit code "+exit.Value+". No automatic restart.");
+                    RenderUpdate();
+                }
+                else Write("New console remained open during the startup observation window. Model response is not verified.");
+            }
+            catch(Exception){if(!closing&&!IsDisposed&&request==launchGeneration)Write("Console startup observation unavailable.");}
         }
     }
     internal static class Program
