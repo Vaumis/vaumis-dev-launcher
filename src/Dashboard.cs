@@ -1521,6 +1521,11 @@ namespace VaumisDevLauncher
             try
             {
                 string fake=Path.Combine(fixture,"winget.exe");File.WriteAllText(fake,"fixture");
+                if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150008u)}).Contains("download failed"))return false;
+                if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150011u)}).Contains("Do not bypass"))return false;
+                if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150014u)}).Contains("not found"))return false;
+                if(!ClaudeInstallFailure(new ProbeResult{TimedOut=true}).Contains("timed out"))return false;
+                if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=false}).Contains("incomplete"))return false;
                 var install=ClaudeInstallCommand(fake);
                 if(install.FileName!=fake||install.UseShellExecute||!install.Arguments.Contains("--id Anthropic.ClaudeCode --exact --source winget --scope user")||install.Arguments.Contains("--force")||install.Arguments.Contains("--ignore-security-hash"))return false;
                 bool rejected=false;try{ClaudeInstallCommand(Path.Combine(fixture,"other.exe"));}catch(InvalidOperationException){rejected=true;}if(!rejected)return false;
