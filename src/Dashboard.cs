@@ -904,6 +904,17 @@ namespace VaumisDevLauncher
                     HttpsProbe result = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     Write(endpoint.Host + ": " + result.Detail);
+                    if(result.TransientTransportFailure)
+                    {
+                        Write("Temporary transport interruption. One bounded recheck on the same selected route.");
+                        await Task.Delay(1500,own.Token);
+                        RouteProfile retryRoute=await Task.Run(delegate{return RouteProfile.Select(selectedMode,manual,endpoints);},own.Token);
+                        own.Token.ThrowIfCancellationRequested();
+                        if(!profile.SameRoute(retryRoute))throw new InvalidOperationException("Configured route changed. Verify again.");
+                        result=await Task.Run(delegate{return profile.Probe(endpoint,own.Token);},own.Token);
+                        own.Token.ThrowIfCancellationRequested();
+                        Write(endpoint.Host+" recheck: "+result.Detail);
+                    }
                     if (!result.Reachable)
                     {
                         if(IsAdvisoryWebsiteFailure(selectedTool,selectedMode,endpoint,result))
