@@ -25,7 +25,7 @@ namespace VaumisDevLauncher
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         private CancellationTokenSource active;
         private RouteProfile verifiedRoute;
-        private string verifiedExe, verifiedFolder, verifiedDesktopId, verifiedMode, verifiedSearchPath;
+        private string verifiedExe, verifiedFolder, verifiedDesktopId, verifiedSearchPath;
         private volatile bool closing;
         private bool verifiedAuth, verifiedDoctor;
         private bool updating;
@@ -620,7 +620,7 @@ namespace VaumisDevLauncher
         private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); }
         private void Invalidate(string reason)
         {
-            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedMode = null; verifiedAuth = verifiedDoctor = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
+            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedAuth = verifiedDoctor = false;verifiedSearchPath=null; launch.Enabled = false;desktop.Enabled=DesktopAvailable();
             if (active != null) active.Cancel();
             status.Text = reason;
             routeSummary.Text=mode.Text+" route • Not verified";
@@ -728,7 +728,7 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if (!profile.SameRoute(current)) throw new InvalidOperationException("Configured route changed during diagnostics. Recheck before launch.");
                 if (!guard.TryComplete(generation)) throw new OperationCanceledException();
-                verifiedRoute = profile; verifiedSearchPath=searchPath;verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedMode = selectedMode; verifiedAuth = authOk; verifiedDoctor = doctorOk;
+                verifiedRoute = profile; verifiedSearchPath=searchPath;verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedAuth = authOk; verifiedDoctor = doctorOk;
                 launch.Enabled = DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool,guard.IsFresh(),authOk,doctorOk);
                 routeSummary.Text=selectedMode+" route • Checks completed";
                 RefreshClients();
