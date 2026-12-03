@@ -91,6 +91,73 @@ namespace VaumisDevLauncher
             catch(System.ComponentModel.Win32Exception){return "unknown";}
             catch(System.Security.SecurityException){return "unknown";}
         }
+        // Local read-only, bounded evidence. Do not copy raw Desktop logs or
+        // interpret old log lines as a current authenticated model session.
+        internal static string ClassifyDesktopLog(string text)
+        {
+            if(String.IsNullOrEmpty(text)||text.Length>65536)return "No classified recent Desktop error.";
+            var categories=new List<string>();
+            if(Regex.IsMatch(text,@"(?i)\bERR_(PROXY_CONNECTION_FAILED|TUNNEL_CONNECTION_FAILED|PROXY_AUTH_REQUESTED)\b"))categories.Add("proxy/tunnel");
+            if(Regex.IsMatch(text,@"(?i)\bERR_CERT_[A-Z_]+\b|certificate verify failed|certificate validation failed"))categories.Add("TLS certificate");
+            if(Regex.IsMatch(text,@"(?i)\bERR_NAME_NOT_RESOLVED\b|failed to resolve host"))categories.Add("DNS");
+            if(Regex.IsMatch(text,@"(?im)\bwebsocket\b[^\r\n]{0,200}\b(?:timed out|timeout|connection reset|handshake failed)\b"))categories.Add("WebSocket transport");
+            if(Regex.IsMatch(text,@"(?im)\bapp[- ]server\b[^\r\n]{0,200}\b(?:handshake timed out|handshake timeout|failed to connect|stale or unreachable)\b"))categories.Add("app-server handshake");
+            if(Regex.IsMatch(text,@"(?i)\b(?:HTTP(?:/[0-9.]+)?|unexpected status(?: code)?)\s*[:=]?\s*401\b"))categories.Add("authentication rejection");
+            if(Regex.IsMatch(text,@"(?i)\b(?:HTTP(?:/[0-9.]+)?|unexpected status(?: code)?)\s*[:=]?\s*403\b"))categories.Add("access denial");
+            if(Regex.IsMatch(text,@"(?i)\b(?:HTTP(?:/[0-9.]+)?|unexpected status(?: code)?)\s*[:=]?\s*429\b"))categories.Add("rate limit");
+            return categories.Count==0?"No classified recent Desktop error.":"Possible recent Desktop error categories: "+String.Join("; ",categories.ToArray())+". Review in the official client; not proof of current failure.";
+        }
+        private static bool NoRedirectedAncestors(string path)
+        {
+            for(string current=Path.GetFullPath(path);!String.IsNullOrEmpty(current);current=Path.GetDirectoryName(current))
+            {
+                if((File.GetAttributes(current)&FileAttributes.ReparsePoint)!=0)return false;
+            }
+            return true;
+        }
+        internal static string RecentLogEvidence(string localAppData,DateTime utcNow,System.Threading.CancellationToken token)
+        {
+            if(String.IsNullOrWhiteSpace(localAppData)||!Path.IsPathRooted(localAppData))return "Desktop log location unavailable.";
+            try
+            {
+                string latest=null;DateTime written=DateTime.MinValue;
+                string[] roots={Path.Combine(localAppData,@"Codex\Logs"),Path.Combine(localAppData,@"Packages\OpenAI.Codex_2p2nqsd0c76g0\LocalCache\Local\Codex\Logs")};
+                foreach(string root in roots)
+                foreach(DateTime day in new[]{utcNow.Date,utcNow.Date.AddDays(-1)})
+                {
+                    token.ThrowIfCancellationRequested();
+                    string directory=Path.Combine(root,day.ToString("yyyy",System.Globalization.CultureInfo.InvariantCulture),day.ToString("MM",System.Globalization.CultureInfo.InvariantCulture),day.ToString("dd",System.Globalization.CultureInfo.InvariantCulture));
+                    if(!Directory.Exists(directory)||!NoRedirectedAncestors(directory))continue;
+                    int count=0;
+                    foreach(string file in Directory.EnumerateFiles(directory,"codex-desktop-*.log",SearchOption.TopDirectoryOnly))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if(++count>128)return "Desktop log scan limit reached; no cause inferred.";
+                        if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)continue;
+                        DateTime stamp=File.GetLastWriteTimeUtc(file);
+                        if(stamp>=utcNow.AddMinutes(-15)&&stamp<=utcNow.AddMinutes(1)&&stamp>written){latest=file;written=stamp;}
+                    }
+                }
+                if(latest==null)return "No recent Desktop application log found in supported locations.";
+                if(!NoRedirectedAncestors(latest))return "Desktop log location redirected; no log read.";
+                using(var stream=new FileStream(latest,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+                {
+                    int length=(int)Math.Min(65536,stream.Length);
+                    stream.Seek(-length,SeekOrigin.End);
+                    byte[] data=new byte[length];int offset=0;
+                    while(offset<length)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        int n=stream.Read(data,offset,length-offset);if(n==0)break;offset+=n;
+                    }
+                    return ClassifyDesktopLog(System.Text.Encoding.UTF8.GetString(data,0,offset));
+                }
+            }
+            catch(IOException){return "Desktop log unavailable; no cause inferred.";}
+            catch(UnauthorizedAccessException){return "Desktop log access unavailable; no cause inferred.";}
+            catch(System.Security.SecurityException){return "Desktop log access unavailable; no cause inferred.";}
+            catch(ArgumentException){return "Desktop log location unavailable.";}
+        }
         internal static uint Request(string id)
         {
             if (!IsSupportedId(id)) throw new ArgumentException("Unsupported package identity.");
