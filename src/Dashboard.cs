@@ -55,6 +55,7 @@ namespace VaumisDevLauncher
         private string uiLanguage="en";
         private bool translating;
         private readonly Dictionary<Control,string> sourceText=new Dictionary<Control,string>();
+        private readonly CheckBox autoRepair=new CheckBox{Text="Repair existing Codex installation automatically (local npm cache only)",AutoSize=true,Checked=false};
         private readonly CheckBox autoUpdates=new CheckBox{Text="Automatic release checks",AutoSize=true,Checked=true};
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline,Action<bool> scanOverride=null,Action launchOverride=null)
@@ -120,6 +121,7 @@ namespace VaumisDevLauncher
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=8;progress.Dock=DockStyle.Fill;progress.AccessibleName="Connection check progress";AddWide(connection,progress);
             AddWide(home,connection);
             AddWide(home,Actions(daily,scan,launch,cancel));
+            AddWide(home,autoRepair);
             AddWide(home,routeCard);
             var connectionLink=new WorkspaceButton{Text="Diagnostic details"};connectionLink.Click+=delegate{ShowPage("Connection");};
             var toolsLink=new WorkspaceButton{Text="Clients"};toolsLink.Click+=delegate{ShowPage("Clients");};
@@ -371,6 +373,7 @@ namespace VaumisDevLauncher
             previewDetails.Text=previewNotice!=null&&PreviewFresh()?"SHA-256: "+previewNotice.Digest:"Unsigned preview: manual download only. Automatic installation is disabled.";
             desktop.Enabled=DesktopAvailable();
             autoUpdates.Enabled=standalone;
+            autoRepair.Enabled=active==null&&!updating;
             installPreview.Enabled=standalone&&active==null&&!updating;
         }
         private void ResetUpdate()
@@ -701,12 +704,59 @@ namespace VaumisDevLauncher
             return tool=="codex"&&route=="Direct"&&endpoint.AbsoluteUri=="https://chatgpt.com/"&&
                 result!=null&&result.Status==0&&result.ConnectStatus==0&&result.ExitCode==7;
         }
+        // Only the existing official npm package, exact stable version, standard user prefix.
+        // Offline cache only, no lifecycle scripts, no shell, no elevation or global PATH changes.
+        private static string RepairVersion(string json)
+        {
+            try
+            {
+                if(String.IsNullOrEmpty(json)||json.Length>16384)return null;
+                var p=new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=16384,RecursionLimit=8}.DeserializeObject(json) as Dictionary<string,object>;
+                object name,version,bin,entry;
+                if(p==null||!p.TryGetValue("name",out name)||!Object.Equals(name,"@openai/codex")||!p.TryGetValue("version",out version)||!(version is string)||!p.TryGetValue("bin",out bin))return null;
+                var map=bin as Dictionary<string,object>;
+                if(map==null||!map.TryGetValue("codex",out entry)||!Object.Equals(entry,"bin/codex.js"))return null;
+                return System.Text.RegularExpressions.Regex.IsMatch((string)version,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z")?(string)version:null;
+            }
+            catch(ArgumentException){return null;}catch(InvalidOperationException){return null;}
+        }
+        private static ProcessStartInfo CreateOfflineRepair(string prefix,string nodeRoot,string version)
+        {
+            if(String.IsNullOrEmpty(version)||!System.Text.RegularExpressions.Regex.IsMatch(version,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z"))throw new ArgumentException("Invalid repair version.");
+            if(!Path.IsPathRooted(prefix)||prefix.IndexOfAny(new[]{'"','\r','\n'})>=0)throw new ArgumentException("Invalid repair prefix.");
+            string node=Path.Combine(nodeRoot,"node.exe"),npm=Path.Combine(nodeRoot,@"node_modules\npm\bin\npm-cli.js");
+            if(!File.Exists(node)||!File.Exists(npm))throw new InvalidOperationException("Standard Node.js / npm installation not found; automatic repair unavailable.");
+            var psi=new ProcessStartInfo(node,"\""+npm+"\" install --global @openai/codex@"+version+" --prefix \""+prefix+"\" --offline --include=optional --bin-links=true --ignore-scripts --no-audit --no-fund --fetch-retries=0 --loglevel=error"){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+            foreach(string key in new[]{"NODE_OPTIONS","NODE_PATH","NPM_CONFIG_NODE_OPTIONS"})psi.EnvironmentVariables.Remove(key);
+            psi.EnvironmentVariables["NoDefaultCurrentDirectoryInExePath"]="1";
+            return psi;
+        }
+        private static bool MissingCodexDependency(ProbeResult result)
+        {return result!=null&&!result.TimedOut&&result.ExitCode!=0&&result.OutputComplete&&(result.Output??"").IndexOf("Missing optional dependency @openai/codex-",StringComparison.Ordinal)>=0;}
+        private async Task<bool> RepairCodexFromCache(string expectedExe,CancellationToken token)
+        {
+            string prefix=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm");
+            string shim=Path.Combine(prefix,"codex.cmd");
+            if(expectedExe!=null&&!String.Equals(shim,expectedExe,StringComparison.OrdinalIgnoreCase))return false;
+            string package=Path.Combine(prefix,@"node_modules\@openai\codex\package.json");
+            if(!File.Exists(package)||new FileInfo(package).Length>16384)return false;
+            string version=RepairVersion(File.ReadAllText(package));if(version==null)return false;
+            string nodeRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs");
+            var psi=CreateOfflineRepair(prefix,nodeRoot,version);
+            Write("Attempting one offline repair of the existing Codex version "+version+". No account or network changes.");
+            status.Text="Repairing Codex from local npm cache...";
+            var result=await Task.Run(delegate{return DiagnosticRunner.Run(psi,180000,token);},token);
+            token.ThrowIfCancellationRequested();
+            if(result.TimedOut||result.ExitCode!=0||!result.OutputComplete){Write("Offline repair did not complete successfully. No automatic download or retry.");return false;}
+            Write("Repair command completed. Verifying installation again.");return true;
+        }
         private async void BeginScan(bool launchAfterCheck)
         {
             if (active != null || updating) return;
             Invalidate("Checking configured route..."); log.Clear();
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
+            bool allowRepair=autoRepair.Checked&&selectedTool=="codex",repairAttempted=false;
             var own = new CancellationTokenSource();
             active = own; scan.Enabled = daily.Enabled = readinessButton.Enabled = false; cancel.Enabled = true; RenderUpdate();
             long generation = guard.Begin();
@@ -719,6 +769,12 @@ namespace VaumisDevLauncher
                 string searchPath=CliPathGuard.CurrentSearchPath(Environment.GetEnvironmentVariable("PATH"),full);
                 string exe = CliPathGuard.ResolveInstalled(selectedTool, full, searchPath,
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                if(exe==null&&allowRepair)
+                {
+                    repairAttempted=true;
+                    if(await RepairCodexFromCache(null,own.Token))exe=CliPathGuard.ResolveInstalled(selectedTool,full,searchPath,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                    own.Token.ThrowIfCancellationRequested();
+                }
                 if (exe == null)
                 {
                     bool npmPackagePresent=selectedTool=="codex"&&File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"npm\node_modules\@openai\codex\package.json"));
@@ -761,7 +817,19 @@ namespace VaumisDevLauncher
                 profile.Apply(psi);
                 ProbeResult version = await Task.Run(delegate { return DiagnosticRunner.Run(psi, 10000, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                if(version.TimedOut||version.ExitCode!=0)
+                if(allowRepair&&!repairAttempted&&MissingCodexDependency(version))
+                {
+                    repairAttempted=true;
+                    if(await RepairCodexFromCache(exe,own.Token))
+                    {
+                        exe=CliPathGuard.ResolveInstalled(selectedTool,full,searchPath,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                        if(exe==null)throw new InvalidOperationException("Codex still not discoverable after repair.");
+                        psi=CliPathGuard.Create(exe,"--version",false,Environment.SystemDirectory,searchPath);profile.Apply(psi);
+                        version=await Task.Run(delegate{return DiagnosticRunner.Run(psi,10000,own.Token);},own.Token);
+                        own.Token.ThrowIfCancellationRequested();
+                    }
+                }
+                if(version.TimedOut||version.ExitCode!=0||!version.OutputComplete)
                 {
                     string detail=version.TimedOut?"CLI version check timed out.":"CLI version check failed; exit code "+version.ExitCode+".";
                     if(selectedTool=="codex"&&version.OutputComplete&&(version.Output??"").IndexOf("Missing optional dependency @openai/codex-",StringComparison.Ordinal)>=0)
@@ -851,6 +919,9 @@ namespace VaumisDevLauncher
         }
         internal static bool OfflineSmokeTest()
         {
+            if(RepairVersion("{\"name\":\"@openai/codex\",\"version\":\"0.173.0\",\"bin\":{\"codex\":\"bin/codex.js\"}}")!="0.173.0")return false;
+            foreach(string invalid in new[]{"{}","{\"name\":\"@openai/codex\",\"version\":\"latest\"}","{\"name\":\"@openai/codex\",\"version\":\"1.2.3 & x\",\"bin\":{\"codex\":\"bin/codex.js\"}}"})if(RepairVersion(invalid)!=null)return false;
+            if(!MissingCodexDependency(new ProbeResult{ExitCode=1,OutputComplete=true,Output="Missing optional dependency @openai/codex-win32-x64"})||MissingCodexDependency(new ProbeResult{ExitCode=1,OutputComplete=false,Output="Missing optional dependency @openai/codex-win32-x64"}))return false;
             var publicSite=new Uri("https://chatgpt.com/");
             var tcpFailure=new HttpsProbe(0,0,7,"fixture");
             if(!IsAdvisoryWebsiteFailure("codex","Direct",publicSite,tcpFailure)||
