@@ -1490,10 +1490,18 @@ namespace VaumisDevLauncher
                     foreach(var palette in new[]{"Dark","Light"})
                     {
                         d.theme.SelectedItem=palette;
-                        foreach(var page in new[]{"Home","Connection","Clients","Settings"})
+                        foreach(var page in new[]{"Home","Home-Claude","Connection","Clients","Settings"})
                         {
-                            d.ShowPage(page);d.PerformLayout();Application.DoEvents();
-                            var actual=(WorkspacePage)d.pages[page];
+                            d.tool.SelectedIndex=page=="Home-Claude"?1:0;
+                            string actualPage=page=="Home-Claude"?"Home":page;
+                            d.ShowPage(actualPage);d.PerformLayout();Application.DoEvents();
+                            if(actualPage=="Home")
+                            {
+                                bool claude=page=="Home-Claude";
+                                if(d.openAiActions.Visible==claude||d.anthropicActions.Visible!=claude||d.desktopHome.Visible==claude||d.claudeOpen.Visible!=claude)
+                                    throw new InvalidOperationException("Provider workspace visibility is inconsistent.");
+                            }
+                            var actual=(WorkspacePage)d.pages[actualPage];
                             if(actual.ContentWidth<=0||actual.ContentWidth>actual.ClientSize.Width||actual.ContentWidth>900)throw new InvalidOperationException("Workspace width outside render bounds.");
                             using(var image=new Bitmap(d.Width,d.Height))
                             {
