@@ -1687,6 +1687,20 @@ namespace VaumisDevLauncher
         }
         internal static bool OfflineSmokeTest()
         {
+            TraceTest("Provider card symmetric layout");
+            foreach(float scale in new[]{1f,1.25f,1.5f,2f})
+            foreach(int width in new[]{180,320,420})
+            {
+                Size size=new Size((int)(width*scale),(int)(112*scale));
+                Rectangle[] ltr=WorkspaceButton.ClientLayout(size,scale,(int)(24*scale),(int)(18*scale),false);
+                Rectangle[] rtl=WorkspaceButton.ClientLayout(size,scale,(int)(24*scale),(int)(18*scale),true);
+                for(int i=0;i<3;i++)
+                {
+                    if(ltr[i]!=rtl[i]||Math.Abs(ltr[i].Left+ltr[i].Right-size.Width)>1||ltr[i].Top<0||ltr[i].Bottom>size.Height)return false;
+                    if(i>0&&ltr[i-1].Bottom>ltr[i].Top)return false;
+                }
+                if(Math.Abs(ltr[0].Top+ltr[2].Bottom-size.Height)>1||ltr[3].Left+rtl[3].Right!=size.Width||ltr[3].IntersectsWith(ltr[0])||rtl[3].IntersectsWith(rtl[0]))return false;
+            }
             TraceTest("Vector mark rendering");
             foreach(int size in new[]{16,34,48,68,128})
             using(var bitmap=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppArgb))
