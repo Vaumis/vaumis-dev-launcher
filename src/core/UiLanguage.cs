@@ -201,6 +201,7 @@ namespace VaumisDevLauncher
             {"Local preferences",new[]{"تنظیمات محلی","Lokale Einstellungen"}},
             {"Privacy and diagnostics",new[]{"حریم خصوصی و عیب‌یابی","Datenschutz und Diagnose"}},
             {"Automatic release checks",new[]{"بررسی خودکار نسخه جدید","Automatisch nach Updates suchen"}},
+            {"Automatic Codex repair (official npm; may download)",new[]{"تعمیر خودکار کدکس (npm رسمی؛ با امکان دانلود)","Automatische Codex-Reparatur (offizielles npm; Download möglich)"}},
             {"Checks release metadata only. No automatic installation.",new[]{"فقط اطلاعات انتشار بررسی می‌شود؛ نصب خودکار انجام نمی‌شود.","Prüft nur Veröffentlichungsdaten. Keine automatische Installation."}},
             {"Dark",new[]{"تیره","Dunkel"}},
             {"Light",new[]{"روشن","Hell"}},
