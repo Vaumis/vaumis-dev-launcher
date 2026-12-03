@@ -24,7 +24,7 @@ internal static class CliPathGuardTests
             foreach (string p in new string[] { project, nested, installed, special }) Directory.CreateDirectory(p);
             File.WriteAllText(Path.Combine(project, "codex.exe"), "");
             File.WriteAllText(Path.Combine(nested, "codex.exe"), "");
-            File.WriteAllText(Path.Combine(installed, "codex.cmd"), "");
+            File.WriteAllText(Path.Combine(installed, "codex.cmd"), "@echo off\r\necho VAUMIS_TEST_SHIM %1\r\nexit /b 0\r\n");
             File.WriteAllText(Path.Combine(special, "codex.cmd"), "");
             Environment.CurrentDirectory = project;
             string shim = Path.Combine(installed, "codex.cmd");
@@ -40,6 +40,20 @@ internal static class CliPathGuardTests
             Check(p.EnvironmentVariables["NoDefaultCurrentDirectoryInExePath"] == "1", "CWD lookup disabled");
             Check(!p.UseShellExecute && p.WorkingDirectory == project, "scope to child and working dir");
             Check(CliPathGuard.Create(shim, "", true, project).Arguments.Contains(" /k "), "interactive batch");
+            p.RedirectStandardOutput = true;
+            p.CreateNoWindow = true;
+            using (Process child = Process.Start(p))
+            {
+                if (!child.WaitForExit(5000))
+                {
+                    child.Kill();
+                    throw new InvalidOperationException("test shim timed out");
+                }
+                Check(child.ExitCode == 0 && child.StandardOutput.ReadToEnd().Trim() == "VAUMIS_TEST_SHIM --version", "real shim invocation succeeds");
+            }
+            Environment.CurrentDirectory = root;
+            Check(CliPathGuard.Resolve("codex", installed, project) == shim, "launcher parent directory does not exclude installed child directory");
+            Environment.CurrentDirectory = project;
             string exe = Path.Combine(installed, "codex.exe");
             File.WriteAllText(exe, "");
             Check(CliPathGuard.Resolve("codex", installed, project) == exe, "native preferred in same directory");

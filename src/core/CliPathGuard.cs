@@ -17,7 +17,7 @@ namespace VaumisDevLauncher
             foreach (string entry in path.Split(';'))
             {
                 string dir = NormalizeDirectory(entry);
-                if (dir == null || Within(dir, excluded) || Within(dir, cwd)) continue;
+                if (dir == null || Within(dir, excluded) || String.Equals(dir, cwd, StringComparison.OrdinalIgnoreCase)) continue;
                 foreach (string ext in new string[] { ".exe", ".cmd" })
                 {
                     string candidate = Path.Combine(dir, tool + ext);
@@ -61,7 +61,7 @@ namespace VaumisDevLauncher
         internal static ProcessStartInfo Create(string executable, string command, bool interactive, string folder)
         {
             if (String.IsNullOrEmpty(executable) || !File.Exists(executable)) throw new FileNotFoundException("CLI not found");
-            if (NormalizeDirectory(Path.GetDirectoryName(executable)) == null)
+            if (NormalizeDirectory(Path.GetDirectoryName(executable)) == null || !Path.GetFullPath(executable).Equals(executable, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Expected a fully qualified local CLI path");
             string filename = Path.GetFileName(executable).ToLowerInvariant();
             if (filename != "codex.exe" && filename != "claude.exe" && filename != "codex.cmd" && filename != "claude.cmd")
