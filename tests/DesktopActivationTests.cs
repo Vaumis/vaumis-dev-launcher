@@ -52,6 +52,9 @@ internal static class DesktopActivationTests
         string evidence=DesktopActivation.ClassifyDesktopLog("ERR_TUNNEL_CONNECTION_FAILED token=private-secret\nWebSocket handshake failed\nunexpected status 403");
         Check(evidence.Contains("proxy/tunnel")&&evidence.Contains("WebSocket transport")&&evidence.Contains("access denial"),"specific local error classes");
         Check(!evidence.Contains("private-secret"),"no raw Desktop log contents exported");
+        Check(DesktopActivation.ClassifyDesktopLog("Codex app-server is not available").Contains("app-server handshake"),"actual app-server unavailable pattern");
+        Check(DesktopActivation.ClassifyDesktopLog("unsupported feature enablement workspace_dependencies").Contains("feature mismatch"),"known Desktop app-server feature mismatch");
+
         Check(DesktopActivation.ClassifyDesktopLog("403 unrelated number")=="No classified recent Desktop error.","unrelated numeric data not an HTTP rejection");
         string root=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"vaumis-desktop-"+Guid.NewGuid().ToString("N"));
         try
@@ -62,6 +65,9 @@ internal static class DesktopActivationTests
             string log=System.IO.Path.Combine(directory,"codex-desktop-fixture.log");
             System.IO.File.WriteAllText(log,"app-server handshake timed out; private-secret");
             System.IO.File.SetLastWriteTimeUtc(log,now);
+            string emptyLog=System.IO.Path.Combine(directory,"codex-desktop-empty.log");
+            System.IO.File.WriteAllText(emptyLog,"");
+            System.IO.File.SetLastWriteTimeUtc(emptyLog,now.AddSeconds(1));
             evidence=DesktopActivation.RecentLogEvidence(root,now,System.Threading.CancellationToken.None);
             Check(evidence.Contains("app-server handshake")&&!evidence.Contains("private-secret"),"packaged Desktop log read only and sanitized");
             System.IO.File.SetLastWriteTimeUtc(log,now.AddHours(-2));
