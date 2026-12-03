@@ -17,7 +17,8 @@ namespace VaumisDevLauncher
     {
         private readonly ComboBox tool = new WorkspaceCombo(), mode = new WorkspaceCombo(), theme = new WorkspaceCombo(), language = new WorkspaceCombo();
         private readonly TextBox proxy = new TextBox(), folder = new TextBox();
-        private readonly RichTextBox log = new RichTextBox();
+        private readonly WorkspaceLog log = new WorkspaceLog();
+        private readonly WorkspaceScrollRail logRail=new WorkspaceScrollRail{AccessibleName="Diagnostic report scroll"};
         private Label proxyLabel;
         private readonly WorkspaceButton chooseCodex=new WorkspaceButton{Text="Codex",Provider="OpenAI",Glyph="Clients"},chooseClaude=new WorkspaceButton{Text="Claude Code",Provider="Anthropic",Glyph="Claude"};
         private readonly WorkspaceButton cancelDetails=new WorkspaceButton{Text="Cancel"},quickTheme=new WorkspaceButton{Text="Switch theme",Glyph="Theme"};
@@ -235,8 +236,13 @@ namespace VaumisDevLauncher
             installClaudeDetails.Visible=false;installClaudeDetails.Click+=delegate{InstallMissingClaude();};
             AddWide(live,Actions(scan,launch,repairDetails,installClaudeDetails,cancelDetails));AddWide(routes,live);
             var details=Card();AddTitle(details,"Diagnostic details");
-            log.Multiline=true;log.ReadOnly=true;log.ScrollBars=RichTextBoxScrollBars.Vertical;log.Height=280;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
-            AddWide(details,log);
+            log.Multiline=true;log.ReadOnly=true;log.Dock=DockStyle.Fill;log.Margin=new Padding(0);log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
+            var logViewport=new TableLayoutPanel{ColumnCount=2,RowCount=1,Height=280,AutoSize=false,Dock=DockStyle.Top,Margin=new Padding(3),RightToLeft=RightToLeft.No,Tag="card"};
+            logViewport.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));logViewport.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,SystemInformation.VerticalScrollBarWidth));
+            logViewport.RowStyles.Add(new RowStyle(SizeType.Percent,100));logRail.Dock=DockStyle.Fill;logRail.Margin=new Padding(0);
+            logViewport.Controls.Add(log,0,0);logViewport.Controls.Add(logRail,1,0);AddWide(details,logViewport);
+            log.ScrollPositionChanged+=SyncLogRail;logRail.ScrollRequested+=log.SetScrollOffset;
+            log.HandleCreated+=delegate{SyncLogRail();};log.VisibleChanged+=delegate{if(log.Visible)SyncLogRail();};
             var homeLink=new WorkspaceButton{Text="Home"};homeLink.Click+=delegate{ShowPage("Home");};
             var copyReport=new WorkspaceButton{Text="Copy diagnostic report"};
             copyReport.Click+=delegate{try{if(log.TextLength>0){Clipboard.SetText(log.Text);copyReport.Text="Report copied";}}catch(System.Runtime.InteropServices.ExternalException){copyReport.Text="Copy unavailable";}};
@@ -1197,21 +1203,36 @@ namespace VaumisDevLauncher
             if(String.IsNullOrEmpty(line))return;
             Write(activityClient!=null&&!line.StartsWith("[",StringComparison.Ordinal)?"["+activityClient+"] "+line:line);
         }
+        private void SyncLogRail()
+        {
+            if(closing||IsDisposed||log.IsDisposed||logRail.IsDisposed)return;
+            logRail.Configure(log.ScrollOffset,log.ScrollRange,log.ClientSize.Height);
+        }
         private void Write(string line)
         {
             // Bounded in-memory diagnostic history; retain recent interruption evidence.
             if(closing||IsDisposed)return;
             if(line==null)return;
             if(line.Length>2048)line=line.Substring(0,2048);
+            int previousOffset=log.ScrollOffset,previousStart=log.SelectionStart,previousLength=log.SelectionLength,removed=0;
+            bool follow=previousLength==0&&previousOffset>=Math.Max(0,log.ScrollRange-2*log.Font.Height);
             if(log.TextLength>48000)
             {
                 string old=log.Text;
                 int cut=old.IndexOf('\n',old.Length-24000);
-                log.Select(0,cut>=0?cut+1:old.Length-24000);
+                removed=cut>=0?cut+1:old.Length-24000;
+                log.Select(0,removed);
                 log.SelectedText="";
             }
             log.AppendText(DateTime.Now.ToString("HH:mm:ss")+"  "+line+Environment.NewLine);
-            log.SelectionStart=log.TextLength;log.ScrollToCaret();
+            if(follow){log.SelectionStart=log.TextLength;log.ScrollToCaret();}
+            else
+            {
+                int start=Math.Max(0,previousStart-removed),end=Math.Max(start,previousStart+previousLength-removed);
+                log.Select(Math.Min(log.TextLength,start),Math.Min(log.TextLength-start,end-start));
+                log.SetScrollOffset(removed>0?0:previousOffset);
+            }
+            SyncLogRail();
         }
         private void CancelCurrentCheck()
         {
