@@ -27,7 +27,7 @@ namespace VaumisDevLauncher
         private readonly Label desktopHint=new Label();
         private readonly bool offlineMode;
         private bool inventoryRunning,inventoryKnown,inventoryCodex,inventoryClaude,launchPending;
-        private int inventoryGeneration;
+        private int inventoryGeneration,networkNotificationPending;
         private DateTime inventoryDue=DateTime.MaxValue;
         private string connectionTone="neutral";
         private string checkStage="Ready to check";
@@ -74,7 +74,7 @@ namespace VaumisDevLauncher
         private bool restoringRepair;
         private readonly CheckBox autoUpdates=new CheckBox{Text="Automatic release checks",AutoSize=true,Checked=true};
         internal Dashboard() : this(false) { }
-        private Dashboard(bool offline,Action<bool> scanOverride=null,Action launchOverride=null)
+        private Dashboard(bool offline,Action<bool> scanOverride=null,Action launchOverride=null,Action desktopOverride=null)
         {
             offlineMode=offline;
             Text = "VAUMIS Dev Launcher | " + ReleaseUpdate.Current.ToString(3) + " Preview";
@@ -156,7 +156,7 @@ namespace VaumisDevLauncher
             ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";
             daily.Text="Check & launch CLI";daily.Font=new Font("Segoe UI Semibold",11F);daily.Height=42;daily.MinimumSize=new Size(0,42);daily.Dock=DockStyle.Top;daily.Margin=new Padding(3,4,3,4);
             desktopHome.Font=new Font("Segoe UI Semibold",12F);desktopHome.Height=48;desktopHome.MinimumSize=new Size(0,48);desktopHome.Dock=DockStyle.Top;desktopHome.Margin=new Padding(3,4,3,4);AddWide(home,desktopHome);
-            desktopHome.Click+=delegate{OpenDesktop(true);};
+            desktopHome.Click+=delegate{if(!DesktopAvailable())return;if(desktopOverride!=null)desktopOverride();else OpenDesktop(true);};
             ConfigureLabel(desktopHint,"Desktop uses its own network settings. CLI checks are separate.");desktopHint.Tag="muted";AddWide(home,desktopHint);
             AddWide(home,daily);
             cancel.Dock=DockStyle.Top;cancel.Visible=false;cancel.Margin=new Padding(3,2,3,4);AddWide(home,cancel);
@@ -860,7 +860,15 @@ namespace VaumisDevLauncher
         private void SignalChange()
         {
             guard.Invalidate();
-            try { if (!closing && IsHandleCreated) BeginInvoke(new Action(delegate { Invalidate("Network or power state changed. Recheck."); Write("Windows reported a network or power change. Existing sessions were not stopped."); ResetUpdate(); })); } catch (InvalidOperationException) { }
+            if(closing||!IsHandleCreated||Interlocked.Exchange(ref networkNotificationPending,1)!=0)return;
+            try{BeginInvoke(new Action(delegate
+            {
+                Interlocked.Exchange(ref networkNotificationPending,0);
+                if(closing||IsDisposed)return;
+                Invalidate("Network or power state changed. Recheck.");
+                Write("Windows reported a network or power change. Existing sessions were not stopped.");ResetUpdate();
+            }));}
+            catch(InvalidOperationException){Interlocked.Exchange(ref networkNotificationPending,0);}
         }
         private void Write(string line)
         {
@@ -1383,8 +1391,8 @@ namespace VaumisDevLauncher
         }
         private static bool UserActionSmokeTest()
         {
-            int check=0,checkAndLaunch=0,open=0;
-            using(var d=new Dashboard(true,delegate(bool run){if(run)checkAndLaunch++;else check++;},delegate{open++;}))
+            int check=0,checkAndLaunch=0,open=0,graphical=0;
+            using(var d=new Dashboard(true,delegate(bool run){if(run)checkAndLaunch++;else check++;},delegate{open++;},delegate{graphical++;}))
             {
                 d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
                 TraceTest("Show window");
@@ -1398,10 +1406,11 @@ namespace VaumisDevLauncher
                 if(SendMessage(d.Handle,0x007F,IntPtr.Zero,IntPtr.Zero)==IntPtr.Zero||SendMessage(d.Handle,0x007F,new IntPtr(1),IntPtr.Zero)==IntPtr.Zero)return false;
                 if(!d.ShowIcon||d.Icon==null||!d.daily.Visible||d.scan.Visible||!d.daily.Enabled||!d.mode.Visible||!d.folder.Visible||d.tool.Visible)return false;
                 if(!d.chooseCodex.Visible||!d.chooseClaude.Visible||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient||!d.desktopHome.Visible||!d.desktopHome.Enabled)return false;
+                d.desktopHome.PerformClick();if(graphical!=1||checkAndLaunch!=0||open!=0)return false;
                 d.chooseClaude.PerformClick();if(d.tool.Text!="Claude Code"||d.chooseCodex.SelectedClient||!d.chooseClaude.SelectedClient||d.desktopHome.Visible)return false;
                 d.chooseCodex.PerformClick();if(d.tool.Text!="Codex CLI"||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
                 d.quickTheme.PerformClick();if(d.theme.Text!="Light")return false;d.quickTheme.PerformClick();if(d.theme.Text!="Dark")return false;
-                d.mode.SelectedItem="Manual";if(d.daily.Enabled||d.desktopHome.Enabled)return false;d.proxy.Text="http://127.0.0.1:8080";if(!d.daily.Enabled)return false;d.mode.SelectedItem="System";
+                d.mode.SelectedItem="Manual";if(d.daily.Enabled||d.desktopHome.Enabled)return false;d.desktopHome.PerformClick();if(graphical!=1)return false;d.proxy.Text="http://127.0.0.1:8080";if(!d.daily.Enabled)return false;d.mode.SelectedItem="System";
                 d.Stage(0,"Check failed");if(d.readinessSummary.Text!="Review check results"||d.connectionTone!="warning")return false;d.Invalidate("Synthetic invalidation");
                 d.daily.PerformClick();d.ShowPage("Connection");if(!d.scan.Visible||!d.scan.Enabled)return false;d.scan.PerformClick();
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
