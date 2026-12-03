@@ -126,7 +126,7 @@ def write_vector_control(path, shapes):
         "using System;", "using System.Drawing;", "using System.Drawing.Drawing2D;",
         "using System.Windows.Forms;", "namespace VaumisDevLauncher {",
         "internal sealed class WorkspaceBrand : Control {",
-        "internal WorkspaceBrand(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.SupportsTransparentBackColor,true);BackColor=Color.Transparent;TabStop=false;AccessibleRole=AccessibleRole.Graphic;AccessibleName=\\\"VAUMIS\\\";}",
+        'internal WorkspaceBrand(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.SupportsTransparentBackColor,true);BackColor=Color.Transparent;TabStop=false;AccessibleRole=AccessibleRole.Graphic;AccessibleName="VAUMIS";}',
         "protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);DrawMark(e.Graphics,ClientRectangle);}",
         "internal static void DrawMark(Graphics g,Rectangle bounds){",
         "if(bounds.Width<=0||bounds.Height<=0)return;",
@@ -154,6 +154,13 @@ def write_vector_control(path, shapes):
             lines.append("using(var b=new SolidBrush("+color(paint)+"))g.FillPath(b,p);")
         else:
             x,y,dx,dy,den,stops=paint
+            # Extend the brush across the full viewport so the SVG pad behavior
+            # is reproduced without gradient tiling beyond its original stops.
+            projections=[((px-x)*dx+(py-y)*dy)/den for px in (0,256) for py in (0,256)]
+            lo=min(0,min(projections))-.01
+            hi=max(1,max(projections))+.01
+            stops=[(0,stops[0][1])]+[((t-lo)/(hi-lo),c) for t,c in stops]+[(1,stops[-1][1])]
+            x,y,dx,dy=x+lo*dx,y+lo*dy,(hi-lo)*dx,(hi-lo)*dy
             lines.append("using(var b=new LinearGradientBrush("+point(x,y)+","+point(x+dx,y+dy)+","+color(stops[0][1])+","+color(stops[-1][1])+")){")
             lines.append("b.InterpolationColors=new ColorBlend{Positions=new[]{"+",".join(num(t) for t,c in stops)+"},Colors=new[]{"+",".join(color(c) for t,c in stops)+"}};")
             lines.append("b.WrapMode=WrapMode.TileFlipXY;g.FillPath(b,p);}")
