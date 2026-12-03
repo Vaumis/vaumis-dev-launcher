@@ -54,3 +54,6 @@ Native Claude Code discovery and conservative local authentication classificatio
 
 ## 2.4.4 preview
 Use **Device readiness** in the sidebar to inspect local tool presence and copy a sanitized report without running a downloaded PowerShell script. [Verified Windows build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47142758067): 211 assertions. Actual Claude/desktop service access and public signing remain unverified.
+
+## 2.4.5 preview
+Six-page workspace, simpler primary actions, independent client inventory, collapsible advanced settings and automatic release metadata checks. Update is enabled only for a fresh candidate with enrolled publisher trust; install requires additional integrity and signature verification. [Verified Windows build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47144875706): 224 assertions. [Workspace and update UX](docs/WORKSPACE-2.4.5.md). No production signature or actual signed update yet.
