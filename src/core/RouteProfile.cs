@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
+using System.Collections.Generic;
 using System.Threading;
 
 namespace VaumisDevLauncher
@@ -38,6 +40,53 @@ namespace VaumisDevLauncher
             }
             if (selected == null) throw new InvalidOperationException("No configured system proxy found.");
             return new RouteProfile(selected);
+        }
+        internal bool SameRoute(RouteProfile other)
+        {
+            return other != null && (proxy == null ? other.proxy == null : proxy.Equals(other.proxy));
+        }
+
+        // Check only the explicitly selected local proxy, never scan ports or alternate routes.
+        // TCP acceptance alone does not establish that the listener is an HTTP proxy.
+        internal bool CheckLocalListener(int timeoutMs, CancellationToken token)
+        {
+            if (timeoutMs <= 0) throw new ArgumentOutOfRangeException("timeoutMs");
+            token.ThrowIfCancellationRequested();
+            if (proxy == null || !proxy.IsLoopback) return true;
+            IPAddress address;
+            var addresses = new List<IPAddress>();
+            if (IPAddress.TryParse(proxy.DnsSafeHost, out address))
+            {
+                if (!IPAddress.IsLoopback(address)) return false;
+                addresses.Add(address);
+            }
+            else if (String.Equals(proxy.DnsSafeHost, "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                addresses.Add(IPAddress.Loopback);
+                if (Socket.OSSupportsIPv6) addresses.Add(IPAddress.IPv6Loopback);
+            }
+            else return false;
+            foreach (IPAddress candidate in addresses)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    using (var client = new TcpClient(candidate.AddressFamily))
+                    {
+                        IAsyncResult pending = client.BeginConnect(candidate, proxy.Port, null, null);
+                        using (WaitHandle ready = pending.AsyncWaitHandle)
+                        {
+                            int result = WaitHandle.WaitAny(new[] { ready, token.WaitHandle }, timeoutMs);
+                            token.ThrowIfCancellationRequested();
+                            if (result != 0) continue;
+                            client.EndConnect(pending);
+                            return true;
+                        }
+                    }
+                }
+                catch (SocketException) { }
+            }
+            return false;
         }
         internal void Apply(ProcessStartInfo psi)
         {

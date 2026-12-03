@@ -162,6 +162,9 @@ namespace VaumisDevLauncher
                 RouteProfile profile = await Task.Run(delegate { return RouteProfile.Select(selectedMode, manual, endpoints); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 Write(profile.Description);
+                bool localReady = await Task.Run(delegate { return profile.CheckLocalListener(1500, own.Token); }, own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if (!localReady) throw new InvalidOperationException("The selected local HTTP proxy is not accepting TCP connections. Start the configured proxy or review its port. No fallback route attempted.");
                 foreach (Uri endpoint in endpoints)
                 {
                     int code = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
@@ -209,6 +212,9 @@ namespace VaumisDevLauncher
                 }
                 else if (selectedTool == "codex") Write("Desktop disabled for manual proxy: Windows activation cannot promise scoped environment inheritance.");
                 own.Token.ThrowIfCancellationRequested();
+                RouteProfile current = await Task.Run(delegate { return RouteProfile.Select(selectedMode, manual, endpoints); }, own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if (!profile.SameRoute(current)) throw new InvalidOperationException("Configured route changed during diagnostics. Recheck before launch.");
                 if (!guard.TryComplete(generation)) throw new OperationCanceledException();
                 verifiedRoute = profile; verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedMode = selectedMode; verifiedAuth = authOk; verifiedDoctor = doctorOk;
                 launch.Enabled = guard.IsFresh();

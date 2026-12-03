@@ -1,5 +1,8 @@
 using System;
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
 using VaumisDevLauncher;
 internal static class RouteProfileTests
 {
@@ -28,6 +31,24 @@ internal static class RouteProfileTests
         Check(!RouteProfile.IsReachableStatus(407), "proxy auth required");
         Check(!RouteProfile.IsReachableStatus(429), "rate limit");
         Check(!RouteProfile.IsReachableStatus(503), "unavailable");
+        var direct = new RouteProfile(null);
+        Check(direct.SameRoute(new RouteProfile(null)), "equal direct routes");
+        Check(!direct.SameRoute(profile), "proxy differs from direct");
+        Check(profile.SameRoute(new RouteProfile(uri)), "equal configured proxies");
+        Check(!profile.SameRoute(new RouteProfile(RouteProfile.ParseProxy("http://127.0.0.1:8081"))), "changed proxy port");
+        Check(direct.CheckLocalListener(100, CancellationToken.None), "direct route skips local check");
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var local = new RouteProfile(RouteProfile.ParseProxy("http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port));
+        try { Check(local.CheckLocalListener(1000, CancellationToken.None), "real loopback listener accepts TCP"); }
+        finally { listener.Stop(); }
+        Check(!local.CheckLocalListener(1000, CancellationToken.None), "closed loopback listener rejected");
+        using (var c = new CancellationTokenSource())
+        {
+            c.Cancel(); bool cancelled = false;
+            try { local.CheckLocalListener(1000, c.Token); } catch (OperationCanceledException) { cancelled = true; }
+            Check(cancelled, "local check respects cancellation");
+        }
         Console.WriteLine("PASS: " + count + " route-profile assertions");
         return 0;
     }
