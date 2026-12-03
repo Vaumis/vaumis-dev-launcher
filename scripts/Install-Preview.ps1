@@ -43,7 +43,12 @@ if ($CreateShortcut) {
         $shortcut.WorkingDirectory = $version
         $shortcut.Description = 'VAUMIS Dev Launcher (unsigned development preview)'
         $shortcut.Save()
-        if (Test-Path -LiteralPath $link) { [IO.File]::Replace($tempLink,$link,$null) }
+        if (Test-Path -LiteralPath $link) {
+            # Windows PowerShell can coerce a null string argument to an empty path.
+            $backup = Join-Path $ShortcutDirectory ('VAUMIS-' + [guid]::NewGuid().ToString('N') + '.backup.lnk')
+            [IO.File]::Replace($tempLink,$link,$backup)
+            Remove-Item -LiteralPath $backup -ErrorAction SilentlyContinue
+        }
         else { [IO.File]::Move($tempLink,$link) }
     } finally {
         Remove-Item -LiteralPath $tempLink -ErrorAction SilentlyContinue
