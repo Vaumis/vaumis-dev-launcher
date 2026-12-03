@@ -1743,6 +1743,8 @@ namespace VaumisDevLauncher
                 d.chooseClaude.PerformClick();d.claudeCheck.PerformClick();if(check!=3||open!=2||!d.codexOpen.Enabled||d.claudeOpen.Enabled||d.codexOpen.Visible)return false;
                 using(var pending=new CancellationTokenSource()){d.active=pending;d.CancelCurrentCheck();if(!pending.IsCancellationRequested||!d.codexState.Guard.IsFresh())return false;d.active=null;d.RenderUpdate();}
                 d.ShowPage("Connection");
+                d.RecordLaunchFailure("CLI could not be started. Verify again.","synthetic Win32 error 5");
+                if(!d.codexState.Guard.IsFresh()||d.claudeState.Stage!="Check failed"||!d.log.Text.Contains("[claude] CLI launch stopped: synthetic Win32 error 5"))return false;
                 if(!d.log.Visible||d.mode.Visible||d.folder.Visible||d.desktopDetailsCheck.Visible||d.desktopDetailsOpen.Visible||d.scan.Text!="Check Claude Code")return false;
                 d.BeginActivity("claude",true,"Checking repair eligibility");d.Stage(2,"2 / 6   Verify client startup");d.SetActivityStep("Validating recovered client");
                 if(!d.activityOwner.Visible||!d.activityStep.Visible||!d.activityProgress.Visible||d.activityProgress.Value!=2||d.activityOwner.Text!="Claude Code"||d.activityStep.Text!="Validating recovered client"||!d.log.Text.Contains("[claude] Validating recovered client"))return false;
@@ -1871,7 +1873,7 @@ namespace VaumisDevLauncher
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             if (!DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool, guard.IsFresh(), verifiedAuth, verifiedDoctor))
             {
-                if (!guard.IsFresh()) { Invalidate("Check expired. Verify again."); return; }
+                if (!guard.IsFresh()) { RecordLaunchFailure("Check expired. Verify again.","verification expired before open"); return; }
                 if (MessageBox.Show(this,L("Required checks are not confirmed. Open the official CLI for manual troubleshooting only?"),L("Unconfirmed readiness"), MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
             }
             if(verifiedWebsiteWarning&&MessageBox.Show(this,L("The public website check failed, but official Codex diagnostics passed on the selected route. Open the official client?"),L("Unconfirmed readiness"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
@@ -1880,21 +1882,22 @@ namespace VaumisDevLauncher
         private async Task LaunchVerified()
         {
             if(launchPending)return;
-            if (verifiedRoute == null || !guard.IsFresh()) { Invalidate("Check expired. Verify again."); return; }
+            if (verifiedRoute == null || !guard.IsFresh()) { RecordLaunchFailure("Check expired. Verify again.","verification unavailable before launch"); return; }
             launchPending=true;RenderUpdate();
             try
             {
                 string executable=verifiedExe,project=verifiedFolder,path=verifiedSearchPath;
                 RouteProfile initial=verifiedRoute;
                 ProcessStartInfo psi=await Task.Run(delegate{var p=CliPathGuard.Create(executable,"",true,project,path);initial.Apply(p);return p;});
-                if(closing||verifiedRoute!=initial||!guard.IsFresh())return;
-                if (!guard.IsFresh()) { Invalidate("Network changed. Verify again."); return; }
+                if(closing)return;
+                if(verifiedRoute!=initial||!guard.IsFresh()){RecordLaunchFailure("Check expired. Verify again.","verification invalidated during launch preparation");return;}
                 var destinations=tool.Text=="Codex CLI"?new[]{new Uri("https://chatgpt.com/"),new Uri("https://auth.openai.com/")}:new[]{new Uri("https://api.anthropic.com/"),new Uri("https://claude.ai/")};
                 string chosenMode=mode.Text,chosenProxy=proxy.Text;
                 RouteProfile expected=verifiedRoute;
                 RouteProfile current=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,destinations);});
-                if(closing||verifiedRoute!=expected||mode.Text!=chosenMode||proxy.Text!=chosenProxy||!guard.IsFresh())return;
-                if(!expected.SameRoute(current)||!guard.IsFresh()){Invalidate("Configured route changed. Verify again.");return;}
+                if(closing)return;
+                if(verifiedRoute!=expected||mode.Text!=chosenMode||proxy.Text!=chosenProxy||!guard.IsFresh()){RecordLaunchFailure("Check expired. Verify again.","verification invalidated during launch route check");return;}
+                if(!expected.SameRoute(current)){Write("["+ (tool.SelectedIndex==1?"claude":"codex")+"] CLI launch stopped: configured route changed.");Invalidate("Configured route changed. Verify again.");return;}
                 Task<int?> observation;
                 var watch=new CancellationTokenSource();
                 try{DiagnosticRunner.StartInteractiveTracked(psi,watch.Token,out observation);}
@@ -1908,8 +1911,25 @@ namespace VaumisDevLauncher
                 Write("CLI start requested; existing sessions not modified. The new console may have its own Windows taskbar icon.");
                 ObserveLaunch(observation,owner,request,watch);
             }
-            catch { if(!closing)Invalidate("CLI could not be started. Verify again."); }
+            catch(Exception ex)
+            {
+                if(!closing)
+                {
+                    var native=ex as System.ComponentModel.Win32Exception;
+                    RecordLaunchFailure("CLI could not be started. Verify again.",ex.GetType().Name+(native==null?"":"; Win32 error "+native.NativeErrorCode));
+                }
+            }
             finally{launchPending=false;if(!closing)RenderUpdate();}
+        }
+        private void RecordLaunchFailure(string message,string detail)
+        {
+            if(closing)return;
+            string client=tool.SelectedIndex==1?"claude":"codex";
+            CurrentCheck.Reset();status.Text=message;
+            routeSummary.Text=mode.Text+" route • Not verified";
+            Stage(0,"Check failed");
+            Write("["+client+"] CLI launch stopped: "+detail+". No other tool or session modified.");
+            RefreshClients();RenderUpdate();
         }
         private async void ObserveLaunch(Task<int?> observation,ClientCheck owner,int request,CancellationTokenSource watch)
         {
