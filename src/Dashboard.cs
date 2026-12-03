@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -29,6 +30,17 @@ namespace VaumisDevLauncher
         private bool updating;
         private readonly PackageChannel packageChannel=PackageIdentity.Detect();
         private readonly Button updateButton = new Button(), setupHelp = new Button(), readinessButton = new Button();
+        private readonly UpdateStatus updates=new UpdateStatus();
+        private readonly Button checkUpdate=new Button(), storeUpdate=new Button(), refreshClients=new Button(), advancedToggle=new Button();
+        private readonly Label updateStatus=new Label(), homeUpdate=new Label(), codexCard=new Label(), claudeCard=new Label(), selectedClient=new Label(), routeSummary=new Label();
+        private readonly Dictionary<string,Control> pages=new Dictionary<string,Control>();
+        private readonly Dictionary<string,Button> navigation=new Dictionary<string,Button>();
+        private readonly Panel pageHost=new Panel();
+        private Control advancedPanel;
+        private string currentPage="Home";
+        private bool automaticChecked;
+        private DateTime nextAutomaticCheck=DateTime.MaxValue;
+        private int updateGeneration;
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline)
         {
@@ -37,75 +49,87 @@ namespace VaumisDevLauncher
             Size = new Size(1100, 740); MinimumSize = new Size(820, 600);
             StartPosition = FormStartPosition.CenterScreen; Font = new Font("Segoe UI", 10F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            var shell = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-            shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 182));
-            shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            var shell=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0)};
+            shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,190));
+            shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             Controls.Add(shell);
-            var nav = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14,24,10,12), Tag = "sidebar" };
-            navTitle.Text = "VAUMIS"; navTitle.Font = new Font("Segoe UI Semibold", 18F); navTitle.AutoSize = true;
+            var nav=new FlowLayoutPanel {Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,Padding=new Padding(14,20,12,12),Tag="sidebar"};
+            var brand=new PictureBox{Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom,Size=new Size(40,40),Margin=new Padding(5,0,0,8)};
+            nav.Controls.Add(brand);
+            navTitle.Text="VAUMIS";navTitle.Font=new Font("Segoe UI Semibold",19F);navTitle.AutoSize=true;
             nav.Controls.Add(navTitle);
-            nav.Controls.Add(new Label { Text = "DEV LAUNCHER", AutoSize = true, Margin = new Padding(3,0,3,28) });
-            nav.Controls.Add(new Label { Text = "Workspace / Connection", AutoSize = true, Margin = new Padding(3,0,3,12) });
-            nav.Controls.Add(new Label { Text = "Development preview", AutoSize = true, Margin = new Padding(3,10,3,12) });
-            var releases = new Button { Text = "Project releases", AutoSize = true, AccessibleName = "Open official project releases in browser" };
-            releases.Click += delegate { OpenProjectPage(); };
-            nav.Controls.Add(releases);
-            updateButton.Text = packageChannel==PackageChannel.Packaged ? "Store updates" : "Check for updates"; updateButton.AutoSize = true;
-            updateButton.AccessibleName = "Check for stable product updates";
-            updateButton.Click += delegate { CheckUpdates(); };
-            nav.Controls.Add(updateButton);
-            setupHelp.Text = "Client setup guide"; setupHelp.AutoSize = true;
-            setupHelp.AccessibleName = "Open official installation documentation for selected client";
-            setupHelp.Click += delegate
+            nav.Controls.Add(new Label{Text="DEV LAUNCHER",AutoSize=true,Margin=new Padding(3,0,3,24),Tag="muted"});
+            foreach(string name in new[]{"Home","Connection","Clients","Readiness","Updates","Settings"})
             {
-                string address=tool.Text=="Claude Code"?"https://code.claude.com/docs/en/setup":"https://developers.openai.com/codex/cli/";
-                try { Process.Start(new ProcessStartInfo(address){UseShellExecute=true}); }
-                catch(Exception) { Write("Could not open official setup documentation."); }
-            };
-            nav.Controls.Add(setupHelp);
-            readinessButton.Text="Device readiness"; readinessButton.AutoSize=true;
-            readinessButton.AccessibleName="Check locally installed clients and copy a sanitized report";
-            readinessButton.Click+=delegate { ShowDeviceReadiness(); };
-            nav.Controls.Add(readinessButton);
-            nav.Controls.Add(new Label { Text = ReleaseUpdate.Current.ToString(3) + " Preview", AutoSize = true, Margin = new Padding(3,16,3,3) });
-            shell.Controls.Add(nav, 0, 0);
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 2, RowCount = 11 };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 154));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            for (int i = 0; i < 10; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            shell.Controls.Add(grid, 1, 0);
-            heading.Text = "Connection workspace"; heading.Font = new Font("Segoe UI Semibold", 18F); heading.AutoSize = true;
-            grid.Controls.Add(heading, 0, 0); grid.SetColumnSpan(heading, 2);
-            tool.DropDownStyle = mode.DropDownStyle = theme.DropDownStyle = ComboBoxStyle.DropDownList;
-            tool.Items.AddRange(new object[] { "Codex CLI", "Claude Code" }); tool.SelectedIndex = 0;
-            mode.Items.AddRange(new object[] { "System", "Manual", "Direct" }); mode.SelectedIndex = 0;
-            theme.Items.AddRange(new object[] { "Dark", "Light" }); theme.SelectedIndex = 0;
-            proxy.Text = ""; proxy.AccessibleName = "HTTP proxy URI"; proxy.Enabled = false;
-            folder.Text = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            var project = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill };
-            project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            folder.Dock = DockStyle.Fill; browse.Text = "Browse"; browse.AutoSize = true; project.Controls.Add(folder, 0, 0); project.Controls.Add(browse, 1, 0);
-            AddRow(grid, 1, "Tool", tool); AddRow(grid, 2, "Network route", mode); AddRow(grid, 3, "HTTP proxy", proxy);
-            AddRow(grid, 4, "Project", project); AddRow(grid, 5, "Appearance", theme);
-            var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-            scan.Text = "Check connection"; launch.Text = "Open CLI"; cancel.Text = "Cancel"; desktop.Text = "Open Codex Desktop"; daily.Text = "Check && launch CLI"; save.Text = "Save preferences"; forget.Text = "Forget preferences";
-            foreach (Button b in new[] { daily, scan, launch, desktop, cancel }) { b.AutoSize = true; b.Padding = new Padding(10,4,10,4); actions.Controls.Add(b); }
-            grid.Controls.Add(actions, 0, 6); grid.SetColumnSpan(actions, 2);
-            status.Text = "Choose an authorized route and check connection."; status.AutoSize = true; status.MaximumSize = new Size(760, 0);
-            var prefs = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-            foreach (Button b in new[] { save, forget }) { b.AutoSize = true; prefs.Controls.Add(b); }
-            grid.Controls.Add(prefs, 0, 7); grid.SetColumnSpan(prefs, 2);
-            grid.Controls.Add(status, 0, 8); grid.SetColumnSpan(status, 2);
-            log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Dock = DockStyle.Fill;
-            log.Font = new Font("Consolas", 10F); log.AccessibleName = "Diagnostic activity";
-            var stage = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2 };
-            phase.AutoSize = true; phase.Text = "Ready to check";
-            progress.Minimum = 0; progress.Maximum = 6; progress.Value = 0; progress.Height = 8; progress.Dock = DockStyle.Fill; progress.AccessibleName = "Connection check progress";
-            stage.Controls.Add(phase, 0, 0); stage.Controls.Add(progress, 0, 1);
-            grid.Controls.Add(stage, 0, 9); grid.SetColumnSpan(stage, 2);
-            grid.Controls.Add(log, 0, 10); grid.SetColumnSpan(log, 2);
+                string pageName=name;
+                var b=new Button{Text=name,Size=new Size(148,40),TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(10,0,0,0),Tag="nav",Margin=new Padding(2,2,2,2)};
+                b.Click+=delegate{ShowPage(pageName);};
+                navigation.Add(name,b);nav.Controls.Add(b);
+            }
+            nav.Controls.Add(new Label{Text=ReleaseUpdate.Current.ToString(3)+"  /  Preview",AutoSize=true,Tag="muted",Margin=new Padding(5,24,0,0)});
+            shell.Controls.Add(nav,0,0);pageHost.Dock=DockStyle.Fill;shell.Controls.Add(pageHost,1,0);
+            tool.DropDownStyle=mode.DropDownStyle=theme.DropDownStyle=ComboBoxStyle.DropDownList;
+            tool.Items.AddRange(new object[]{"Codex CLI","Claude Code"});tool.SelectedIndex=0;
+            mode.Items.AddRange(new object[]{"System","Manual","Direct"});mode.SelectedIndex=0;
+            theme.Items.AddRange(new object[]{"Dark","Light"});theme.SelectedIndex=0;
+            proxy.Enabled=false;proxy.AccessibleName="HTTP proxy URI";
+            folder.Text=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            scan.Text="Check environment";daily.Text="Check & launch";launch.Text="Open selected client";
+            desktop.Text="Open Codex Desktop";cancel.Text="Cancel";
+            scan.Tag="primary";launch.Tag="primary";daily.Tag="secondary";
+            save.Text="Save preferences";forget.Text="Forget preferences";
+            browse.Text="Browse";browse.AutoSize=true;
+            var home=NewPage("Home","Your development workspace","Choose your client and check readiness before opening a session.");
+            var select=Card();AddTitle(select,"Active client");AddRow(select,1,"Client",tool);
+            ConfigureLabel(selectedClient,"Installation not checked.");AddWide(select,selectedClient);
+            AddWide(home,select);
+            var connection=Card();AddTitle(connection,"Connection");
+            ConfigureLabel(routeSummary,"System route");AddWide(connection,routeSummary);
+            ConfigureLabel(status,"Check the selected environment to begin.");AddWide(connection,status);
+            phase.AutoSize=true;phase.Text="Ready to check";phase.Tag="muted";AddWide(connection,phase);
+            progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=8;progress.Dock=DockStyle.Fill;progress.AccessibleName="Connection check progress";AddWide(connection,progress);
+            AddWide(home,connection);
+            AddWide(home,Actions(scan,launch,cancel));
+            var updateCard=Card();AddTitle(updateCard,"Software updates");
+            ConfigureLabel(homeUpdate,"Update status not checked.");AddWide(updateCard,homeUpdate);
+            var goUpdate=new Button{Text="View updates"};goUpdate.Click+=delegate{ShowPage("Updates");};AddWide(updateCard,Actions(goUpdate));
+            AddWide(home,updateCard);
+
+            var routes=NewPage("Connection","Connection","Review the selected route and development directory. Technical details are optional.");
+            var routeCard=Card();AddTitle(routeCard,"Network route");AddRow(routeCard,1,"Route",mode);
+            var details=Card();AddTitle(details,"Advanced settings");AddRow(details,1,"HTTP proxy",proxy);
+            var project=new TableLayoutPanel{ColumnCount=2,AutoSize=true,Dock=DockStyle.Fill};
+            project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));project.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            folder.Dock=DockStyle.Fill;project.Controls.Add(folder,0,0);project.Controls.Add(browse,1,0);
+            AddRow(details,2,"Project",project);AddWide(details,Actions(daily,desktop));
+            log.Multiline=true;log.ReadOnly=true;log.ScrollBars=ScrollBars.Vertical;log.Height=190;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
+            AddTitle(details,"Diagnostic details");AddWide(details,log);advancedPanel=details;
+            advancedToggle.Text="Show advanced settings";advancedToggle.Click+=delegate{advancedPanel.Visible=!advancedPanel.Visible;advancedToggle.Text=advancedPanel.Visible?"Hide advanced settings":"Show advanced settings";};
+            AddWide(routeCard,Actions(advancedToggle));AddWide(routes,routeCard);AddWide(routes,details);details.Visible=false;
+
+            var clients=NewPage("Clients","Development clients","Local installation is separate from sign-in and service access.");
+            var codex=Card();AddTitle(codex,"Codex CLI");ConfigureLabel(codexCard,"Installation not checked.");AddWide(codex,codexCard);
+            var useCodex=new Button{Text="Select Codex"};useCodex.Click+=delegate{tool.SelectedIndex=0;ShowPage("Home");};
+            var codexGuide=new Button{Text="Official setup"};codexGuide.Click+=delegate{OpenSetup("codex");};AddWide(codex,Actions(useCodex,codexGuide));AddWide(clients,codex);
+            var claude=Card();AddTitle(claude,"Claude Code");ConfigureLabel(claudeCard,"Installation not checked.");AddWide(claude,claudeCard);
+            var useClaude=new Button{Text="Select Claude Code"};useClaude.Click+=delegate{tool.SelectedIndex=1;ShowPage("Home");};
+            var claudeGuide=new Button{Text="Official setup"};claudeGuide.Click+=delegate{OpenSetup("claude");};AddWide(claude,Actions(useClaude,claudeGuide));AddWide(clients,claude);
+            refreshClients.Text="Refresh local inventory";refreshClients.Click+=delegate{RefreshClients();};AddWide(clients,Actions(refreshClients));
+            var ready=NewPage("Readiness","Device readiness","Inspect the device locally and copy a report without account information.");
+            readinessButton.Text="Create local report";readinessButton.Tag="primary";readinessButton.Click+=delegate{ShowDeviceReadiness();};AddWide(ready,Actions(readinessButton));
+            var releases=NewPage("Updates","Software updates","Only install a newer release after explicit approval and publisher verification.");
+            var releaseCard=Card();AddTitle(releaseCard,"Installed version "+ReleaseUpdate.Current.ToString(3));
+            ConfigureLabel(updateStatus,"Update status not checked.");AddWide(releaseCard,updateStatus);
+            updateButton.Text="Update";updateButton.Tag="primary";updateButton.Click+=delegate{InstallAvailableUpdate();};
+            checkUpdate.Text="Check now";checkUpdate.Click+=delegate{CheckUpdates();};
+            storeUpdate.Text="Open Store updates";storeUpdate.Click+=delegate{OpenStoreUpdates();};
+            var releasePage=new Button{Text="Release notes"};releasePage.Click+=delegate{OpenProjectPage();};
+            AddWide(releaseCard,Actions(updateButton,checkUpdate,storeUpdate,releasePage));AddWide(releases,releaseCard);
+            var settings=NewPage("Settings","Settings","Personalize the workspace. Preferences are saved only on request.");
+            var appearance=Card();AddTitle(appearance,"Appearance");AddRow(appearance,1,"Theme",theme);AddWide(settings,appearance);
+            var preferences=Card();AddTitle(preferences,"Local preferences");AddWide(preferences,Actions(save,forget));AddWide(settings,preferences);
+            ShowPage("Home");RenderUpdate();
             tool.AccessibleName = "AI development client"; mode.AccessibleName = "Network route";
             folder.AccessibleName = "Project directory"; theme.AccessibleName = "Color theme";
             launch.Enabled = desktop.Enabled = cancel.Enabled = false;
@@ -114,16 +138,24 @@ namespace VaumisDevLauncher
             launch.Click += delegate { Launch(); };
             desktop.Click += delegate { OpenDesktop(); };
             browse.Click += delegate { using (var d = new FolderBrowserDialog()) { if (d.ShowDialog(this) == DialogResult.OK) folder.Text = d.SelectedPath; } };
-            tool.SelectedIndexChanged += delegate { Invalidate("Tool changed."); };
-            mode.SelectedIndexChanged += delegate { proxy.Enabled = mode.Text == "Manual"; Invalidate("Route changed."); };
-            proxy.TextChanged += delegate { Invalidate("Proxy changed."); }; folder.TextChanged += delegate { Invalidate("Project changed."); };
+            tool.SelectedIndexChanged += delegate { Invalidate("Tool changed."); RefreshClients(); };
+            mode.SelectedIndexChanged += delegate { proxy.Enabled = mode.Text == "Manual"; Invalidate("Route changed."); ResetUpdate(); };
+            proxy.TextChanged += delegate { Invalidate("Proxy changed."); ResetUpdate(); }; folder.TextChanged += delegate { Invalidate("Project changed."); RefreshClients(); };
             theme.SelectedIndexChanged += delegate { ApplyTheme(this, theme.Text == "Dark"); ApplyTitleBar(); };
             ApplyTheme(this, true);
             timer.Interval = 1000;
-            timer.Tick += delegate { if (verifiedRoute != null && !guard.IsFresh()) Invalidate("Check expired. Verify again."); };
+            timer.Tick += delegate
+            {
+                if(verifiedRoute!=null&&!guard.IsFresh())Invalidate("Check expired. Verify again.");
+                if(updates.Expire()){RenderUpdate();nextAutomaticCheck=DateTime.UtcNow;}
+                if(!closing&&active==null&&!updating&&packageChannel==PackageChannel.Standalone&&DateTime.UtcNow>=nextAutomaticCheck)
+                { nextAutomaticCheck=DateTime.MaxValue; CheckUpdates(); }
+            };
             if (!offline)
             {
                 RestorePreferences();
+                RefreshClients();
+                Shown+=delegate{if(!automaticChecked){automaticChecked=true;nextAutomaticCheck=DateTime.UtcNow.AddSeconds(3);}};
                 timer.Start();
                 NetworkChange.NetworkAddressChanged += NetworkChanged;
                 SystemEvents.PowerModeChanged += PowerChanged;
@@ -134,6 +166,82 @@ namespace VaumisDevLauncher
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
                 timer.Dispose();
             };
+        }
+        private static TableLayoutPanel Card()
+        {
+            var c=new TableLayoutPanel{ColumnCount=2,RowCount=0,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,Padding=new Padding(16),Margin=new Padding(0,0,0,14),Tag="card"};
+            c.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,122));c.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            return c;
+        }
+        private static void ConfigureLabel(Label label,string value)
+        { label.Text=value;label.AutoSize=true;label.MaximumSize=new Size(490,0);label.Margin=new Padding(3,6,3,9); }
+        private static void AddWide(TableLayoutPanel panel,Control control)
+        { int row=panel.RowCount++;panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.Controls.Add(control,0,row);panel.SetColumnSpan(control,2); }
+        private static void AddTitle(TableLayoutPanel panel,string value)
+        { AddWide(panel,new Label{Text=value,AutoSize=true,Font=new Font("Segoe UI Semibold",12F),Margin=new Padding(3,0,3,8)}); }
+        private static FlowLayoutPanel Actions(params Button[] buttons)
+        {
+            var p=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,WrapContents=true,Margin=new Padding(0,6,0,4)};
+            foreach(var b in buttons){b.AutoSize=true;b.Padding=new Padding(10,5,10,5);b.Margin=new Padding(3,3,7,3);p.Controls.Add(b);}
+            return p;
+        }
+        private TableLayoutPanel NewPage(string name,string title,string description)
+        {
+            var panel=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(24,22,24,12)};
+            var grid=new TableLayoutPanel{ColumnCount=2,RowCount=0,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top};
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            var titleLabel=new Label{Text=title,AutoSize=true,Font=new Font("Segoe UI Semibold",21F),Margin=new Padding(0,0,0,6)};
+            var sub=new Label{Tag="muted"};ConfigureLabel(sub,description);sub.Margin=new Padding(0,0,0,20);
+            AddWide(grid,titleLabel);AddWide(grid,sub);panel.Controls.Add(grid);pageHost.Controls.Add(panel);panel.Visible=false;pages.Add(name,panel);return grid;
+        }
+        private void ShowPage(string name)
+        {
+            currentPage=name;
+            foreach(var p in pages)p.Value.Visible=p.Key==name;
+            pages[name].BringToFront();
+            foreach(var item in navigation)item.Value.Tag=item.Key==currentPage?"nav-active":"nav";
+            ApplyTheme(this,theme.Text!="Light");
+            if(advancedPanel!=null&&name=="Connection"&&mode.Text=="Manual"){advancedPanel.Visible=true;advancedToggle.Text="Hide advanced settings";}
+            RenderUpdate();
+        }
+        private void RefreshClients()
+        {
+            try
+            {
+                string path=Environment.GetEnvironmentVariable("PATH"),home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),project=folder.Text;
+                bool codex=CliPathGuard.ResolveInstalled("codex",project,path,home)!=null,claude=CliPathGuard.ResolveInstalled("claude",project,path,home)!=null;
+                codexCard.Text=codex?"Installed • sign-in and service access not verified":"Not found • review official setup";
+                claudeCard.Text=claude?"Installed • sign-in and service access not verified":"Not found • review official setup";
+                selectedClient.Text=tool.Text=="Codex CLI"?codexCard.Text:claudeCard.Text;
+            }
+            catch(Exception){codexCard.Text=claudeCard.Text=selectedClient.Text="Local inventory unavailable.";}
+        }
+        private void OpenSetup(string name)
+        {
+            string address=name=="claude"?"https://code.claude.com/docs/en/setup":"https://developers.openai.com/codex/cli/";
+            try{Process.Start(new ProcessStartInfo(address){UseShellExecute=true});}
+            catch(Exception){status.Text="Could not open official setup documentation.";}
+        }
+        private void OpenStoreUpdates()
+        {
+            if(packageChannel!=PackageChannel.Packaged)return;
+            try{Process.Start(new ProcessStartInfo("ms-windows-store://downloadsandupdates"){UseShellExecute=true});}
+            catch(Exception){updateStatus.Text="Open Microsoft Store Library to manage package updates.";}
+        }
+        private void RenderUpdate()
+        {
+            bool standalone=packageChannel==PackageChannel.Standalone;
+            updateButton.Visible=checkUpdate.Visible=standalone;
+            storeUpdate.Visible=packageChannel==PackageChannel.Packaged;
+            updateButton.Enabled=standalone&&updates.CanInstall(active!=null||updating,ReleaseUpdate.TrustConfigured);
+            checkUpdate.Enabled=standalone&&active==null&&!updating;
+            storeUpdate.Enabled=active==null&&!updating;
+            string summary=standalone?updates.Summary:packageChannel==PackageChannel.Packaged?"Updates are managed by Microsoft Store.":"Package identity unavailable; updates disabled.";
+            updateStatus.Text=homeUpdate.Text=summary;
+        }
+        private void ResetUpdate()
+        {
+            updateGeneration++;updates.Reset();nextAutomaticCheck=DateTime.MaxValue;RenderUpdate();
         }
         [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
         protected override void OnHandleCreated(EventArgs e)
@@ -160,7 +268,7 @@ namespace VaumisDevLauncher
             Invalidate("Inspecting local client installations...");
             var own=new CancellationTokenSource();
             active=own;
-            scan.Enabled=daily.Enabled=updateButton.Enabled=readinessButton.Enabled=false;
+            scan.Enabled=daily.Enabled=readinessButton.Enabled=false;RenderUpdate();
             cancel.Enabled=true;
             string project=folder.Text, executable=Application.ExecutablePath;
             string path=Environment.GetEnvironmentVariable("PATH");
@@ -195,58 +303,66 @@ namespace VaumisDevLauncher
             finally
             {
                 active=null;own.Dispose();
-                if(!closing){scan.Enabled=daily.Enabled=updateButton.Enabled=readinessButton.Enabled=true;cancel.Enabled=false;}
+                if(!closing){scan.Enabled=daily.Enabled=readinessButton.Enabled=true;cancel.Enabled=false;RenderUpdate();}
             }
         }
         private async void CheckUpdates()
         {
-            if (updating || active != null) return;
-            if(packageChannel==PackageChannel.Packaged)
-            {
-                try { Process.Start(new ProcessStartInfo("ms-windows-store://downloadsandupdates"){UseShellExecute=true}); }
-                catch(Exception){Write("Open Microsoft Store Library to manage package updates.");}
-                return;
-            }
-            if(packageChannel!=PackageChannel.Standalone)
-            {
-                Write("Package identity unavailable; standalone update is disabled.");
-                return;
-            }
-            updating=true; readinessButton.Enabled=updateButton.Enabled=scan.Enabled=daily.Enabled=false;
-            Invalidate("Checking the official project release channel...");
-            var own = new CancellationTokenSource();
-            active=own; cancel.Enabled=true;
-            string selectedMode=mode.Text, manual=proxy.Text;
+            if(closing||active!=null||updating||packageChannel!=PackageChannel.Standalone)return;
+            updating=true;updates.Checking();nextAutomaticCheck=DateTime.MaxValue;
+            int generation=++updateGeneration;
+            var own=new CancellationTokenSource();active=own;
+            scan.Enabled=daily.Enabled=readinessButton.Enabled=false;cancel.Enabled=true;RenderUpdate();
+            string selectedMode=mode.Text,manual=proxy.Text;
             try
             {
-                var destinations=new[]{new Uri(ReleaseUpdate.Api),new Uri("https://github.com/")};
-                RouteProfile route=await Task.Run(delegate { return RouteProfile.Select(selectedMode,manual,destinations); },own.Token);
-                ReleaseCandidate release=await Task.Run(delegate { return ReleaseUpdate.Check(route,own.Token); },own.Token);
+                var endpoints=new[]{new Uri(ReleaseUpdate.Api),new Uri("https://github.com/")};
+                RouteProfile route=await Task.Run(delegate{return RouteProfile.Select(selectedMode,manual,endpoints);},own.Token);
+                ReleaseCandidate candidate=await Task.Run(delegate{return ReleaseUpdate.Check(route,own.Token);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                if(release==null) status.Text="No newer stable release is available.";
-                else if(!ReleaseUpdate.TrustConfigured) status.Text="New version "+release.Version.ToString(3)+" found. Installation blocked: publisher trust not enrolled.";
-                else if(MessageBox.Show(this,"Download and verify the signed update "+release.Version.ToString(3)+"? Your current version will be retained.","VAUMIS update",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK)
-                {
-                    own.Token.ThrowIfCancellationRequested();
-                    status.Text="Downloading and verifying the signed update...";
-                    string path=await Task.Run(delegate { return ReleaseUpdate.DownloadAndStage(release,route,own.Token); },own.Token);
-                    own.Token.ThrowIfCancellationRequested();
-                    status.Text="Signed update verified and staged. Previous version retained.";
-                    if(MessageBox.Show(this,"Activate the verified new version and update the Start menu shortcut? The previous executable is retained and existing development sessions are not stopped.","VAUMIS update",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK)
-                    {
-                        own.Token.ThrowIfCancellationRequested();
-                        UpdateActivation.Activate(release,path,own.Token);
-                        Close();
-                    }
-                }
-                else status.Text="Update deferred.";
+                if(generation!=updateGeneration)return;
+                updates.Result(candidate,ReleaseUpdate.TrustConfigured);
+                nextAutomaticCheck=DateTime.UtcNow.AddHours(12);
             }
-            catch(OperationCanceledException){if(!closing)status.Text="Update check cancelled.";}
-            catch(Exception ex){if(!closing){status.Text="Update check unavailable; current version unchanged.";Write(ex is InvalidOperationException ? ex.Message : "Update error: "+ex.GetType().Name);}}
+            catch(OperationCanceledException){if(generation==updateGeneration)updates.Reset();}
+            catch(Exception){if(generation==updateGeneration)updates.Failure();}
             finally
             {
                 active=null;own.Dispose();updating=false;
-                if(!closing){readinessButton.Enabled=updateButton.Enabled=scan.Enabled=daily.Enabled=true;cancel.Enabled=false;}
+                if(!closing){scan.Enabled=daily.Enabled=readinessButton.Enabled=true;cancel.Enabled=false;RenderUpdate();}
+            }
+        }
+        private async void InstallAvailableUpdate()
+        {
+            if(packageChannel!=PackageChannel.Standalone||!updates.CanInstall(active!=null||updating,ReleaseUpdate.TrustConfigured))return;
+            ReleaseCandidate candidate=updates.Candidate;
+            int generation=updateGeneration;
+            if(MessageBox.Show(this,"Download and verify version "+candidate.Version.ToString(3)+"? The current version will be retained.","VAUMIS update",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
+            if(generation!=updateGeneration||!updates.CanInstall(active!=null||updating,ReleaseUpdate.TrustConfigured)||updates.Candidate!=candidate)return;
+            Invalidate("Preparing an explicitly approved software update...");
+            updating=true;updates.Installing();var own=new CancellationTokenSource();active=own;
+            scan.Enabled=daily.Enabled=readinessButton.Enabled=false;cancel.Enabled=true;RenderUpdate();
+            string selectedMode=mode.Text,manual=proxy.Text;
+            try
+            {
+                var endpoints=new[]{new Uri(ReleaseUpdate.Api),new Uri("https://github.com/")};
+                RouteProfile route=await Task.Run(delegate{return RouteProfile.Select(selectedMode,manual,endpoints);},own.Token);
+                ReleaseCandidate current=await Task.Run(delegate{return ReleaseUpdate.Check(route,own.Token);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(current==null||current.Version!=candidate.Version||current.Digest!=candidate.Digest||current.Size!=candidate.Size||current.Url!=candidate.Url)
+                    throw new InvalidOperationException("Release changed. Check again.");
+                string path=await Task.Run(delegate{return ReleaseUpdate.DownloadAndStage(candidate,route,own.Token);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(MessageBox.Show(this,"Signature and integrity verified. Activate this update? Existing client sessions will not be stopped.","VAUMIS update",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK)
+                { own.Token.ThrowIfCancellationRequested();UpdateActivation.Activate(candidate,path,own.Token);Close(); }
+                else updates.Reset();
+            }
+            catch(OperationCanceledException){updates.Reset();}
+            catch(Exception){updates.Failure();}
+            finally
+            {
+                active=null;own.Dispose();updating=false;
+                if(!closing){scan.Enabled=daily.Enabled=readinessButton.Enabled=true;cancel.Enabled=false;RenderUpdate();}
             }
         }
         private void OpenProjectPage()
@@ -287,6 +403,7 @@ namespace VaumisDevLauncher
         }
         private static void AddRow(TableLayoutPanel grid, int row, string label, Control control)
         {
+            if(grid.RowCount<=row){grid.RowCount=row+1;grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));}
             grid.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left }, 0, row);
             control.Dock = DockStyle.Fill; control.Margin = new Padding(3,5,3,5); grid.Controls.Add(control, 1, row);
         }
@@ -296,9 +413,14 @@ namespace VaumisDevLauncher
             Color surface = dark ? Color.FromArgb(38,40,44) : Color.FromArgb(234,230,222);
             Color fg = dark ? Color.FromArgb(228,230,233) : Color.FromArgb(35,37,40);
             if (SystemInformation.HighContrast) { bg = SystemColors.Window; surface = SystemColors.Control; fg = SystemColors.WindowText; }
-            control.BackColor = control is TextBox || control is ComboBox || control is Button || Object.Equals(control.Tag, "sidebar") ? surface : bg;
+            control.BackColor = control is TextBox || control is ComboBox || control is Button || Object.Equals(control.Tag, "sidebar") || Object.Equals(control.Tag,"card") ? surface : bg;
             control.ForeColor = fg;
-            if(control is Label) control.BackColor = Color.Transparent;
+            if(control is Label)
+            {
+                control.BackColor=Color.Transparent;
+                if(Object.Equals(control.Tag,"muted")&&!SystemInformation.HighContrast)
+                    control.ForeColor=dark?Color.FromArgb(159,170,181):Color.FromArgb(89,99,105);
+            }
             if(control is ComboBox)
             {
                 ComboBox combo=(ComboBox)control;
@@ -313,6 +435,13 @@ namespace VaumisDevLauncher
                 button.FlatStyle = FlatStyle.Flat;
                 button.FlatAppearance.BorderColor = dark && !SystemInformation.HighContrast ? Color.FromArgb(78,82,88) : SystemColors.ControlDark;
                 button.UseVisualStyleBackColor = false;
+                if(!SystemInformation.HighContrast)
+                {
+                    if(Object.Equals(button.Tag,"primary"))
+                    {button.BackColor=dark?Color.FromArgb(27,118,125):Color.FromArgb(17,109,117);button.ForeColor=Color.White;button.FlatAppearance.BorderColor=button.BackColor;}
+                    if(Object.Equals(button.Tag,"nav")||Object.Equals(button.Tag,"nav-active"))
+                    {button.FlatAppearance.BorderSize=0;button.BackColor=Object.Equals(button.Tag,"nav-active")?(dark?Color.FromArgb(48,65,69):Color.FromArgb(207,226,222)):surface;}
+                }
             }
             foreach (Control child in control.Controls) ApplyTheme(child, dark);
         }
@@ -333,7 +462,7 @@ namespace VaumisDevLauncher
         private void SignalChange()
         {
             guard.Invalidate();
-            try { if (!closing && IsHandleCreated) BeginInvoke(new Action(delegate { Invalidate("Network or power state changed. Recheck."); })); } catch (InvalidOperationException) { }
+            try { if (!closing && IsHandleCreated) BeginInvoke(new Action(delegate { Invalidate("Network or power state changed. Recheck."); ResetUpdate(); })); } catch (InvalidOperationException) { }
         }
         private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); }
         private void Invalidate(string reason)
@@ -341,6 +470,7 @@ namespace VaumisDevLauncher
             guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedMode = null; verifiedAuth = verifiedDoctor = false; launch.Enabled = desktop.Enabled = false;
             if (active != null) active.Cancel();
             status.Text = reason;
+            routeSummary.Text=mode.Text+" route • Not verified";
             Stage(0, "Connection not verified");
         }
         private async void BeginScan(bool launchAfterCheck)
@@ -350,7 +480,7 @@ namespace VaumisDevLauncher
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
             var own = new CancellationTokenSource();
-            active = own; scan.Enabled = daily.Enabled = updateButton.Enabled = readinessButton.Enabled = false; cancel.Enabled = true;
+            active = own; scan.Enabled = daily.Enabled = readinessButton.Enabled = false; cancel.Enabled = true; RenderUpdate();
             long generation = guard.Begin();
             Stage(1, "1 / 6   Locate installed tool");
             try
@@ -444,7 +574,8 @@ namespace VaumisDevLauncher
                 if (!profile.SameRoute(current)) throw new InvalidOperationException("Configured route changed during diagnostics. Recheck before launch.");
                 if (!guard.TryComplete(generation)) throw new OperationCanceledException();
                 verifiedRoute = profile; verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedMode = selectedMode; verifiedAuth = authOk; verifiedDoctor = doctorOk;
-                launch.Enabled = guard.IsFresh();
+                launch.Enabled = DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool,guard.IsFresh(),authOk,doctorOk);
+                routeSummary.Text=selectedMode+" route • Checks completed";
                 desktop.Enabled = DesktopActivation.CanRequest(selectedTool, selectedMode, appId, guard.IsFresh());
                 status.Text = (selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
                     (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
@@ -461,7 +592,7 @@ namespace VaumisDevLauncher
             finally
             {
                 active = null; own.Dispose();
-                if (!closing) { scan.Enabled = daily.Enabled = updateButton.Enabled = readinessButton.Enabled = true; cancel.Enabled = false; }
+                if (!closing) { scan.Enabled = daily.Enabled = readinessButton.Enabled = true; cancel.Enabled = false; RenderUpdate(); }
             }
         }
         internal static bool OfflineSmokeTest()
@@ -469,6 +600,9 @@ namespace VaumisDevLauncher
             using (Dashboard d = new Dashboard(true))
             {
                 d.PerformLayout();
+                if(d.updateButton.Enabled||d.pages.Count!=6)return false;
+                foreach(string page in new[]{"Connection","Clients","Readiness","Updates","Settings","Home"})d.ShowPage(page);
+                if(d.currentPage!="Home"||d.updateButton.Enabled)return false;
                 if (d.launch.Enabled || d.desktop.Enabled || d.cancel.Enabled || d.proxy.Enabled) return false;
                 d.mode.SelectedIndex = 1;
                 if (!d.proxy.Enabled || d.launch.Enabled || d.desktop.Enabled) return false;
