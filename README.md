@@ -23,7 +23,7 @@ An HTTP response or local auth status is not proof of subscription, VPN use or m
 
 ## Build and tests
 
-The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/22571d951cbb08592e0a8d1b128a6530ae32c248) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47125051372).
+The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/a0e020008b8f4781a37b91ba60d7766f907f9d9a) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47128197312).
 
 Download the development artifact from that run if you need to inspect it (GitHub login may be required; artifacts expire). This is not a signed release. Do not disable Windows security tools to run it. To compile locally, review the source and run `scripts/build.ps1` from an authorized PowerShell environment with the Microsoft .NET Framework compiler installed. Build output is in `dist/`.
 
@@ -39,3 +39,6 @@ MIT for this repository's original code. Official clients retain their own licen
 
 ## Preview installation
 The CI artifact includes a hash-verified opt-in per-user installation script and build manifest. See [Preview installation](docs/PREVIEW-INSTALL.md). It is unsigned; the checksum is not publisher authentication. The project releases button opens a fixed browser page only; no automatic download or update. Automatic update and signing remain release gates.
+
+## 2.4.0 preview
+Includes a provisional embedded multi-resolution vector-derived icon and in-app stable release discovery. Download/staging is disabled until a trusted publisher identity is enrolled. [Update design](docs/IN-APP-UPDATES.md) · [Brand and signing](docs/BRAND-AND-SIGNING.md). No public Authenticode signature or stable release yet.
