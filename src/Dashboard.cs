@@ -58,10 +58,11 @@ namespace VaumisDevLauncher
             internal RouteProfile Route;
             internal string Exe,Folder,SearchPath,Stage="Ready to check",Status="Check the selected environment to begin.";
             internal bool Auth,Doctor,WebsiteWarning,RepairEligible;
+            internal string InstallerResult;
             internal int Progress,LaunchGeneration;
             internal CancellationTokenSource SessionWatch;
             internal string Session="No session started by this launcher.";
-            internal void Reset(){Guard.Invalidate();Route=null;Exe=Folder=SearchPath=null;Auth=Doctor=WebsiteWarning=RepairEligible=false;Stage="Connection not verified";Progress=0;Status="Check the selected environment to begin.";}
+            internal void Reset(){Guard.Invalidate();Route=null;Exe=Folder=SearchPath=null;Auth=Doctor=WebsiteWarning=RepairEligible=false;InstallerResult=null;Stage="Connection not verified";Progress=0;Status="Check the selected environment to begin.";}
         }
         private readonly ClientCheck codexState=new ClientCheck(),claudeState=new ClientCheck();
         private ClientCheck CurrentCheck {get{return tool.SelectedIndex==1?claudeState:codexState;}}
@@ -549,10 +550,11 @@ namespace VaumisDevLauncher
                 default:return !result.OutputComplete?"Installer output incomplete. Recheck installed client before retrying.":"Installer failed; inspect Windows App Installer local logs. No alternate source attempted.";
             }
         }
-        private void SetClaudeInstallOutcome(string outcome,bool installed)
+        private void SetClaudeInstallOutcome(string outcome,bool installed,bool cancelled=false)
         {
             string next=installed?"Ready to check":"Client discovery failed";
             claudeState.Stage=next;claudeState.Status=outcome;claudeState.Progress=0;
+            claudeState.InstallerResult=installed?null:cancelled?"Cancelled":"Installation failed";
             if(installed)claudeState.RepairEligible=false;
             if(tool.SelectedIndex==1){status.Text=outcome;Stage(0,next);}
         }
@@ -587,7 +589,7 @@ namespace VaumisDevLauncher
             catch(Exception ex){if(!closing){WriteActivity("Installation unavailable: "+(ex is InvalidOperationException?"Windows App Installer alias unavailable or could not start. Open official setup; check App Installer.":ex.GetType().Name));}}
             finally
             {
-                if(!closing)SetClaudeInstallOutcome(outcome,installed);
+                if(!closing)SetClaudeInstallOutcome(outcome,installed,own.IsCancellationRequested);
                 EndActivity(outcome);installingClaude=false;active=null;own.Dispose();
                 if(!closing){cancel.Enabled=false;RequestInventory();RenderUpdate();}
             }
@@ -741,16 +743,18 @@ namespace VaumisDevLauncher
         {
             if(busy)return "busy";
             if(!valid)return "warning";
+            if(state.InstallerResult=="Cancelled"||state.Stage=="Cancelled")return "neutral";
             if(state.Stage=="Check failed"||state.Stage=="Endpoint check stopped"||state.Stage=="Client discovery failed")return "error";
             if(state.Guard.IsFresh()&&state.Route!=null)
                 return codex&&state.Auth&&state.Doctor&&!state.WebsiteWarning?"success":"warning";
-            return state.Stage=="Cancelled"?"warning":"neutral";
+            return "neutral";
         }
         private static string ClientConnectionCaption(ClientCheck state,string tone,bool installing,bool valid)
         {
             if(installing)return "Installing…";
             if(tone=="busy")return "Connecting…";
             if(!valid)return "Check network settings";
+            if(state.InstallerResult!=null)return state.InstallerResult;
             if(state.Stage=="Cancelled")return "Cancelled";
             if(state.Stage=="Client discovery failed")return "Not installed";
             if(tone=="error")return "Connection failed";
@@ -1983,10 +1987,11 @@ namespace VaumisDevLauncher
                     d.chooseCodex.PerformClick();if(d.tool.SelectedIndex!=0||d.codexOpen.Enabled||d.claudeCheck.StatusTone!="busy"||d.claudeCheck.Text!="Installing…"||d.daily.Text=="Connecting…")return false;
                     string saved=d.codexState.Status;
                     d.cancelGlobal.PerformClick();if(!installing.IsCancellationRequested||d.cancelGlobal.Enabled||d.codexState.Status!=saved||d.claudeCheck.Text!="Cancelling…")return false;
-                    d.SetClaudeInstallOutcome("Synthetic installer cancelled",false);
+                    d.SetClaudeInstallOutcome("Synthetic installer cancelled",false,true);
                     d.EndActivity("Synthetic installer cancelled");d.installingClaude=false;d.active=null;d.RenderUpdate();
                     if(d.cancelGlobal.Visible||d.progress.Visible||d.homeActivity.Visible||!d.chooseClaude.Enabled||d.codexState.Status!=saved||!d.codexOpen.Enabled)return false;
-                    d.chooseClaude.PerformClick();if(!d.installClaude.Visible||!d.installClaude.Enabled||d.claudeState.Status!="Synthetic installer cancelled")return false;
+                    d.chooseClaude.PerformClick();if(!d.installClaude.Visible||!d.installClaude.Enabled||d.claudeState.Status!="Synthetic installer cancelled"||d.claudeCheck.Text!="Cancelled"||d.claudeCheck.StatusTone!="neutral")return false;
+                    d.SetClaudeInstallOutcome("Synthetic installer failed",false);d.RenderUpdate();if(d.claudeCheck.Text!="Installation failed"||d.claudeCheck.StatusTone!="error"||!d.installClaude.Enabled)return false;
                 }
                 d.chooseCodex.PerformClick();
                 var broker=new TaskCompletionSource<uint>();d.desktopActivationPending=broker.Task;d.RenderUpdate();
