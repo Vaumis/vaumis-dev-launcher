@@ -202,7 +202,7 @@ namespace VaumisDevLauncher
             launch.Click += delegate { if(launchOverride!=null)launchOverride();else Launch(); };
             desktop.Click += delegate { OpenDesktop(); };
             browse.Click += delegate { using (var d = new FolderBrowserDialog()) { if (d.ShowDialog(this) == DialogResult.OK) folder.Text = d.SelectedPath; } };
-            tool.SelectedIndexChanged += delegate { Invalidate("Tool changed.",!updating); };
+            tool.SelectedIndexChanged += delegate { Invalidate("Tool changed.",!updating); RenderUpdate(); };
             mode.SelectedIndexChanged += delegate { proxy.Enabled = mode.Text == "Manual"; Invalidate("Route changed."); ResetUpdate(); };
             proxy.TextChanged += delegate { Invalidate("Proxy changed."); ResetUpdate(); }; folder.TextChanged += delegate { Invalidate("Project changed.",!updating); };
             theme.SelectedIndexChanged += delegate { ApplyTheme(this, theme.Text == "Dark"); ApplyTitleBar(); };
@@ -331,8 +331,7 @@ namespace VaumisDevLauncher
             foreach(var p in pages)p.Value.Visible=p.Key==name;
             pages[name].BringToFront();
             if(name=="Settings")ShowSettingsSection(settingsSection);
-            foreach(var item in navigation)item.Value.Tag=item.Key==currentPage?"nav-active":"nav";
-            ApplyTheme(this,theme.Text!="Light");
+            foreach(var item in navigation){item.Value.Tag=item.Key==currentPage?"nav-active":"nav";ApplyTheme(item.Value,theme.Text!="Light");}
             RenderUpdate();
         }
         private void RefreshClients()
@@ -341,7 +340,7 @@ namespace VaumisDevLauncher
             {
                 string project=folder.Text,path=CliPathGuard.CurrentSearchPath(Environment.GetEnvironmentVariable("PATH"),project),home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 bool codex=CliPathGuard.ResolveInstalled("codex",project,path,home)!=null,claude=CliPathGuard.ResolveInstalled("claude",project,path,home)!=null;
-                if(verifiedRoute!=null&&guard.IsFresh()&&tool.Text=="Codex CLI"&&verifiedExe!=null&&File.Exists(verifiedExe))codex=true;
+                if(verifiedRoute!=null&&guard.IsFresh()&&verifiedExe!=null&&File.Exists(verifiedExe)){if(tool.Text=="Codex CLI")codex=true;else if(tool.Text=="Claude Code")claude=true;}
                 codexCard.Text=codex?"Installed • sign-in and service access not verified":"Not found • review official setup";
                 claudeCard.Text=claude?"Installed • sign-in and service access not verified":"Not found • review official setup";
                 if(verifiedRoute!=null&&guard.IsFresh())
@@ -873,7 +872,16 @@ namespace VaumisDevLauncher
                 string candidate=CliPathGuard.Resolve(client,recovered,project);
                 if(ReadRepairVersion(Path.Combine(recovered,packageRelative),client)==version&&await CheckRecoveredCli(candidate,searchPath,version,token,client))
                 {Write("Previously recovered client verified; original installation retained.");return candidate;}
-                Write("Existing recovery copy failed validation; no overwrite attempted.");return null;
+                Write("Existing recovery copy failed validation; original recovery directory retained.");
+                recovered=Path.Combine(root,version+"-alternate");
+                RecoveryStorage.RejectRedirectedPath(recovered);
+                if(Directory.Exists(recovered))
+                {
+                    candidate=CliPathGuard.Resolve(client,recovered,project);
+                    if(ReadRepairVersion(Path.Combine(recovered,packageRelative),client)==version&&await CheckRecoveredCli(candidate,searchPath,version,token,client))
+                    {Write("Alternate recovered client verified; original installation retained.");return candidate;}
+                    Write("Both recovery copies failed validation. No overwrite or unlimited retries.");return null;
+                }
             }
             string stage=Path.Combine(root,"stage-"+Guid.NewGuid().ToString("N"));
             string nodeRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs");
@@ -1268,6 +1276,9 @@ namespace VaumisDevLauncher
                 TraceTest("Window shown");
                 if(SendMessage(d.Handle,0x007F,IntPtr.Zero,IntPtr.Zero)==IntPtr.Zero||SendMessage(d.Handle,0x007F,new IntPtr(1),IntPtr.Zero)==IntPtr.Zero)return false;
                 if(!d.ShowIcon||d.Icon==null||!d.daily.Visible||!d.scan.Visible||!d.daily.Enabled||!d.scan.Enabled||!d.mode.Visible||!d.folder.Visible)return false;
+                if(!d.autoRepair.Visible||d.autoRepairClaude.Visible)return false;
+                d.tool.SelectedItem="Claude Code";if(d.autoRepair.Visible||!d.autoRepairClaude.Visible||d.autoRepairClaude.Checked)return false;
+                d.tool.SelectedItem="Codex CLI";if(!d.autoRepair.Visible||d.autoRepairClaude.Visible)return false;
                 d.daily.PerformClick();d.scan.PerformClick();
                 if(checkAndLaunch!=1||check!=1||d.launch.Enabled)return false;
                 long generation=d.guard.Begin();
