@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'src/**'
+      - 'assets/**'
       - 'scripts/**'
       - 'tests/**'
       - 'Build-Once.cmd'

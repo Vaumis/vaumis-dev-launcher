@@ -41,4 +41,4 @@ MIT for this repository's original code. Official clients retain their own licen
 The CI artifact includes a hash-verified opt-in per-user installation script and build manifest. See [Preview installation](docs/PREVIEW-INSTALL.md). It is unsigned; the checksum is not publisher authentication. The project releases button opens a fixed browser page only; no automatic download or update. Automatic update and signing remain release gates.
 
 ## 2.4.0 preview
-Includes a provisional embedded multi-resolution vector-derived icon and in-app stable release discovery. Download/staging is disabled until a trusted publisher identity is enrolled. [Update design](docs/IN-APP-UPDATES.md) · [Brand and signing](docs/BRAND-AND-SIGNING.md). No public Authenticode signature or stable release yet.
+Includes a dedicated proposed Launch Mark vector icon and in-app stable release discovery. Download/staging is disabled until a trusted publisher identity is enrolled. [Update design](docs/IN-APP-UPDATES.md) · [Brand and signing](docs/BRAND-AND-SIGNING.md). No public Authenticode signature or stable release yet.
