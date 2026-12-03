@@ -23,7 +23,7 @@ An HTTP response or local auth status is not proof of subscription, VPN use or m
 
 ## Build and tests
 
-The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/00d5055361c2617193c93ec9dd10917952ceaf41) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47120243018).
+The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/10e57ebec903c13841812836e9c7b497ffec6d0d) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47121259987).
 
 Download the development artifact from that run if you need to inspect it (GitHub login may be required; artifacts expire). This is not a signed release. Do not disable Windows security tools to run it. To compile locally, review the source and run `scripts/build.ps1` from an authorized PowerShell environment with the Microsoft .NET Framework compiler installed. Build output is in `dist/`.
 
@@ -36,3 +36,6 @@ Codex Desktop/MSIX activation with verified network behavior, authenticated live
 ## License
 
 MIT for this repository's original code. Official clients retain their own licenses.
+
+## Preview installation
+The CI artifact includes a hash-verified opt-in per-user installation script and build manifest. See [Preview installation](docs/PREVIEW-INSTALL.md). It is unsigned; the checksum is not publisher authentication. Automatic update and signing remain release gates.

@@ -35,3 +35,10 @@ Source commit: `00d5055361c2617193c93ec9dd10917952ceaf41`. [Windows CI run 47120
 Observed 17 route-session, 17 CLI-path, 24 route-profile, 15 diagnostic-runner, 16 desktop-activation and 19 preferences/daily-launch assertions (108 total). The suite includes real loopback TCP open/closed checks, cancellation, route identity checks, settings round trip, atomic replacement and corruption rejection. Static inventory checks, EXE compilation, offline dashboard self-test and artifact upload succeeded.
 
 Artifact ID 15727692578; archive SHA-256 8e9fc3e5acb4ef78955b23944dbda8468bf856a925a789c0d047ffdd67b68e8e; expiry 2026-12-10T13:52:22Z. Unsigned preview, not a stable release. Local proxy listener tests do not establish end-to-end HTTP proxy behavior. No live account/model, actual Desktop or physical reboot tests were performed. Settings are local plaintext/base64, not encrypted. PAC timing and changes after verification remain limitations.
+
+## 2026-12-03 preview packaging and installation
+
+Source commit `10e57ebec903c13841812836e9c7b497ffec6d0d`, [Windows CI run 47121259987](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47121259987), job 144305589786. Observed all 108 existing offline assertions plus 12 installation assertions (120 total). Compile, executable self-test, isolated install and installed self-test, reinstallation, shortcut replacement, mismatched source rejection, corrupted existing file rejection and synthetic side-by-side upgrade passed. Earlier build-script parse and shortcut replacement failures were corrected before this successful run.
+
+Executable SHA-256: `cafb65aa07418897b6a64ee17012dc7ac2f75db63f7b89d53733cab3b802b426`.
+Artifact 15730456166, archive SHA-256 `8dfe45b11c82cf40245fff551855d225e2ea69371488a85441b7ecee6b927270`, expires 2026-12-10T13:57:59Z. Archive and executable hashes differ. Unsigned preview only. No signed release, real provider tests, physical reboot, actual Desktop connectivity, final visual/DPI matrix or automatic updater verified.
