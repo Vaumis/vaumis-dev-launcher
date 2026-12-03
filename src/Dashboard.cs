@@ -207,16 +207,16 @@ namespace VaumisDevLauncher
             AddWide(home,Actions(connectionLink,advancedLink,quickTheme));
             var routes=NewPage("Connection","Connection","");
             var live=Card();AddTitle(live,"Live diagnostic activity");
-            ConfigureLabel(activityOwner,"Not checked");activityOwner.Font=new Font("Segoe UI Semibold",11F);AddWide(live,activityOwner);
+            ConfigureLabel(activityOwner,"Not checked");activityOwner.Font=new Font("Segoe UI Semibold",11F);
+            ConfigureLabel(activityElapsed,"00:00");activityElapsed.Tag="muted";
+            var activityHeader=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Top,WrapContents=false};activityHeader.Controls.Add(activityOwner);activityHeader.Controls.Add(activityElapsed);AddWide(live,activityHeader);
             ConfigureLabel(activityStep,"Ready to check");AddWide(live,activityStep);
-            ConfigureLabel(activityElapsed,"00:00");activityElapsed.Tag="muted";AddWide(live,activityElapsed);
             activityProgress.Minimum=0;activityProgress.Maximum=6;activityProgress.Height=6;activityProgress.MinimumSize=new Size(0,6);activityProgress.Dock=DockStyle.Top;activityProgress.Visible=false;activityProgress.AccessibleName="Connection check progress";AddWide(live,activityProgress);
-            AddWide(routes,live);
             var summaryCard=Card();AddTitle(summaryCard,"Connection summary");AddWide(summaryCard,selectedClient);AddWide(summaryCard,routeSummary);AddWide(summaryCard,phase);AddWide(summaryCard,sessionStatus);
             ConfigureLabel(diagnosticStatus,"Check the selected environment to begin.");AddWide(summaryCard,diagnosticStatus);
             cancelDetails.Click+=delegate{CancelCurrentCheck();};cancelDetails.Visible=false;
             repairDetails.Click+=delegate{RequestRepair();};repairDetails.Visible=false;
-            AddWide(summaryCard,Actions(scan,launch,repairDetails,cancelDetails));AddWide(routes,summaryCard);
+            AddWide(live,Actions(scan,launch,repairDetails,cancelDetails));AddWide(routes,live);
             var details=Card();AddTitle(details,"Diagnostic details");
             log.Multiline=true;log.ReadOnly=true;log.ScrollBars=RichTextBoxScrollBars.Vertical;log.Height=280;log.Dock=DockStyle.Top;log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
             AddWide(details,log);
@@ -227,7 +227,7 @@ namespace VaumisDevLauncher
             var saveReport=new WorkspaceButton{Text="Save diagnostic report"};saveReport.Enabled=false;
             log.TextChanged+=delegate{saveReport.Enabled=log.TextLength>0;};
             saveReport.Click+=delegate{using(var dialog=new SaveFileDialog{Filter="Text report (*.txt)|*.txt",FileName="VAUMIS-diagnostics.txt",OverwritePrompt=true}){if(dialog.ShowDialog(this)!=DialogResult.OK)return;try{File.WriteAllText(dialog.FileName,log.Text,System.Text.Encoding.UTF8);saveReport.Text="Report saved";}catch(IOException){saveReport.Text="Could not save report";}catch(UnauthorizedAccessException){saveReport.Text="Could not save report";}}};
-            AddWide(details,Actions(copyReport,saveReport,homeLink));AddWide(routes,details);
+            AddWide(details,Actions(copyReport,saveReport,homeLink));AddWide(routes,details);AddWide(routes,summaryCard);
 
             var clients=NewPage("Clients","Development clients","Local installation is separate from sign-in and service access.");
             var codex=Card();AddTitle(codex,"Codex CLI");ConfigureLabel(codexCard,"Installation not checked.");AddWide(codex,codexCard);
@@ -1020,7 +1020,7 @@ namespace VaumisDevLauncher
             activityClock.Stop();activityRunning=false;
             if(closing)return;
             activityStep.Text=result;RenderActivityClock();
-            WriteActivity(result);
+            WriteActivity(result);WriteActivity("Elapsed: "+activityElapsed.Text);
         }
         private void WriteActivity(string line)
         {
