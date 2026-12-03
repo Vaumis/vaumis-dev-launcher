@@ -16,12 +16,12 @@ namespace VaumisDevLauncher
         private readonly ComboBox tool = new ComboBox(), mode = new ComboBox(), theme = new ComboBox();
         private readonly TextBox proxy = new TextBox(), folder = new TextBox(), log = new TextBox();
         private readonly Label status = new Label(), heading = new Label();
-        private readonly Button scan = new Button(), launch = new Button(), cancel = new Button(), browse = new Button();
+        private readonly Button scan = new Button(), launch = new Button(), cancel = new Button(), browse = new Button(), desktop = new Button();
         private readonly RouteSessionGuard guard = new RouteSessionGuard(120000);
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         private CancellationTokenSource active;
         private RouteProfile verifiedRoute;
-        private string verifiedExe, verifiedFolder;
+        private string verifiedExe, verifiedFolder, verifiedDesktopId, verifiedMode;
         private volatile bool closing;
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline)
@@ -50,17 +50,18 @@ namespace VaumisDevLauncher
             AddRow(grid, 1, "Tool", tool); AddRow(grid, 2, "Network route", mode); AddRow(grid, 3, "HTTP proxy", proxy);
             AddRow(grid, 4, "Project", project); AddRow(grid, 5, "Appearance", theme);
             var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-            scan.Text = "Check connection"; launch.Text = "Launch CLI"; cancel.Text = "Cancel";
-            foreach (Button b in new[] { scan, launch, cancel }) { b.AutoSize = true; b.Padding = new Padding(10,4,10,4); actions.Controls.Add(b); }
+            scan.Text = "Check connection"; launch.Text = "Launch CLI"; cancel.Text = "Cancel"; desktop.Text = "Open Codex Desktop";
+            foreach (Button b in new[] { scan, launch, desktop, cancel }) { b.AutoSize = true; b.Padding = new Padding(10,4,10,4); actions.Controls.Add(b); }
             grid.Controls.Add(actions, 0, 6); grid.SetColumnSpan(actions, 2);
             status.Text = "Choose an authorized route and check connection."; status.AutoSize = true; status.MaximumSize = new Size(760, 0);
             grid.Controls.Add(status, 0, 7); grid.SetColumnSpan(status, 2);
             log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Dock = DockStyle.Fill;
             log.Font = new Font("Consolas", 10F); log.AccessibleName = "Diagnostic activity";
             grid.Controls.Add(log, 0, 8); grid.SetColumnSpan(log, 2);
-            launch.Enabled = cancel.Enabled = false;
+            launch.Enabled = desktop.Enabled = cancel.Enabled = false;
             scan.Click += delegate { BeginScan(); }; cancel.Click += delegate { Invalidate("Cancelled."); };
             launch.Click += delegate { Launch(); };
+            desktop.Click += delegate { OpenDesktop(); };
             browse.Click += delegate { using (var d = new FolderBrowserDialog()) { if (d.ShowDialog(this) == DialogResult.OK) folder.Text = d.SelectedPath; } };
             tool.SelectedIndexChanged += delegate { Invalidate("Tool changed."); };
             mode.SelectedIndexChanged += delegate { proxy.Enabled = mode.Text == "Manual"; Invalidate("Route changed."); };
@@ -106,7 +107,7 @@ namespace VaumisDevLauncher
         private void Write(string line) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + line + Environment.NewLine); }
         private void Invalidate(string reason)
         {
-            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; launch.Enabled = false;
+            guard.Invalidate(); verifiedRoute = null; verifiedExe = null; verifiedDesktopId = null; verifiedMode = null; launch.Enabled = desktop.Enabled = false;
             if (active != null) active.Cancel();
             status.Text = reason;
         }
@@ -162,9 +163,25 @@ namespace VaumisDevLauncher
                     doctorOk = ProviderDiagnostics.CodexNetworkConfirmed(doctor);
                     Write(doctorOk ? "Codex Doctor reports HTTP and WebSocket healthy." : "Codex Doctor did not confirm both HTTP and WebSocket. See official client diagnostics.");
                 }
+                string appId = null;
+                if (selectedTool == "codex" && selectedMode != "Manual")
+                {
+                    Write("Discovering registered Codex Desktop package...");
+                    try
+                    {
+                        ProbeResult discovery = await Task.Run(delegate { return DiagnosticRunner.Run(DesktopActivation.Discovery(), 15000, own.Token); }, own.Token);
+                        appId = DesktopActivation.SelectId(discovery);
+                        Write(appId == null ? "Supported Desktop registration not confirmed." : "Supported Desktop registration found; activation does not verify connectivity.");
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception) { Write("Desktop discovery unavailable; CLI is unaffected."); }
+                }
+                else if (selectedTool == "codex") Write("Desktop disabled for manual proxy: Windows activation cannot promise scoped environment inheritance.");
+                own.Token.ThrowIfCancellationRequested();
                 if (!guard.TryComplete(generation)) throw new OperationCanceledException();
-                verifiedRoute = profile; verifiedExe = exe; verifiedFolder = full;
+                verifiedRoute = profile; verifiedExe = exe; verifiedFolder = full; verifiedDesktopId = appId; verifiedMode = selectedMode;
                 launch.Enabled = guard.IsFresh();
+                desktop.Enabled = DesktopActivation.CanRequest(selectedTool, selectedMode, appId, guard.IsFresh());
                 status.Text = (selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
                     (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
                 Write("Launch available for 120 seconds. No credentials were read.");
@@ -182,9 +199,9 @@ namespace VaumisDevLauncher
             using (Dashboard d = new Dashboard(true))
             {
                 d.PerformLayout();
-                if (d.launch.Enabled || d.cancel.Enabled || d.proxy.Enabled) return false;
+                if (d.launch.Enabled || d.desktop.Enabled || d.cancel.Enabled || d.proxy.Enabled) return false;
                 d.mode.SelectedIndex = 1;
-                if (!d.proxy.Enabled || d.launch.Enabled) return false;
+                if (!d.proxy.Enabled || d.launch.Enabled || d.desktop.Enabled) return false;
                 d.mode.SelectedIndex = 2;
                 if (d.proxy.Enabled || d.launch.Enabled) return false;
                 d.theme.SelectedIndex = 1;
@@ -192,8 +209,23 @@ namespace VaumisDevLauncher
                 d.theme.SelectedIndex = 0;
                 if (d.BackColor != Color.FromArgb(25,27,30)) return false;
                 d.Size = new Size(660,540); d.PerformLayout();
-                return !d.launch.Enabled && !d.cancel.Enabled;
+                return !d.launch.Enabled && !d.desktop.Enabled && !d.cancel.Enabled;
             }
+        }
+        private void OpenDesktop()
+        {
+            if (!DesktopActivation.CanRequest("codex", verifiedMode, verifiedDesktopId, guard.IsFresh()))
+            { Invalidate("Desktop verification expired or unavailable."); return; }
+            if (MessageBox.Show(this, "Windows opens the registered Codex app using its own network settings. The launcher cannot verify Desktop proxy inheritance, login or connection. Existing sessions are not restarted. Open the app?", "Open Codex Desktop", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+            if (!DesktopActivation.CanRequest("codex", verifiedMode, verifiedDesktopId, guard.IsFresh()))
+            { Invalidate("Desktop verification expired. Recheck."); return; }
+            try
+            {
+                DesktopActivation.Request(verifiedDesktopId);
+                status.Text = "Windows accepted Desktop activation. Actual Desktop connection remains unverified.";
+                Write("Desktop activation requested; no proxy settings changed.");
+            }
+            catch (Exception) { Write("Windows rejected Desktop activation."); status.Text = "Desktop activation failed. Use the official Start menu."; }
         }
         private void Launch()
         {
