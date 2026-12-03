@@ -22,7 +22,8 @@ namespace VaumisDevLauncher
         private readonly WorkspaceButton chooseCodex=new WorkspaceButton{Text="Codex",Provider="OpenAI",Glyph="Clients"},chooseClaude=new WorkspaceButton{Text="Claude Code",Provider="Anthropic",Glyph="Claude"};
         private readonly WorkspaceButton cancelDetails=new WorkspaceButton{Text="Cancel"},quickTheme=new WorkspaceButton{Text="Switch theme",Glyph="Theme"};
         private readonly Label readinessSummary=new Label(),homeSession=new Label(),diagnosticStatus=new Label();
-        private readonly Label activityOwner=new Label(),activityStep=new Label(),activityElapsed=new Label();
+        private readonly Label activityOwner=new Label(),activityStep=new Label(),activityElapsed=new Label(),homeActivity=new Label();
+        private readonly System.Windows.Forms.Timer activityAnimation=new System.Windows.Forms.Timer{Interval=40};
         private readonly WorkspaceProgress activityProgress=new WorkspaceProgress();
         private readonly WorkspaceButton repairDetails=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"};
         private readonly Stopwatch activityClock=new Stopwatch();
@@ -189,7 +190,8 @@ namespace VaumisDevLauncher
             ConfigureLabel(readinessSummary,"Ready to check");readinessSummary.Tag="muted";AddWide(home,readinessSummary);
             ConfigureLabel(homeSession,"");homeSession.Tag="muted";homeSession.Visible=false;AddWide(home,homeSession);
             phase.AutoSize=true;phase.Margin=new Padding(3,2,3,2);phase.Text="Ready to check";phase.Tag="muted";
-            progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=6;progress.MinimumSize=new Size(0,6);progress.Dock=DockStyle.Top;progress.AccessibleName="Connection check progress";AddWide(home,progress);
+            ConfigureLabel(homeActivity,"");homeActivity.Tag="muted";homeActivity.Visible=false;AddWide(home,homeActivity);
+            progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=12;progress.MinimumSize=new Size(0,12);progress.Dock=DockStyle.Top;progress.AccessibleName="Connection check progress";AddWide(home,progress);
             ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";
             daily.Text="Check environment";((WorkspaceButton)daily).Glyph="Check";daily.Tag="secondary";
             openAiActions=ToolGroup(4);
@@ -220,7 +222,7 @@ namespace VaumisDevLauncher
             ConfigureLabel(activityElapsed,"00:00");activityElapsed.Tag="muted";
             var activityHeader=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Top,WrapContents=false};activityHeader.Controls.Add(activityOwner);activityHeader.Controls.Add(activityElapsed);AddWide(live,activityHeader);
             ConfigureLabel(activityStep,"Ready to check");AddWide(live,activityStep);
-            activityProgress.Minimum=0;activityProgress.Maximum=6;activityProgress.Height=6;activityProgress.MinimumSize=new Size(0,6);activityProgress.Dock=DockStyle.Top;activityProgress.Visible=false;activityProgress.AccessibleName="Connection check progress";AddWide(live,activityProgress);
+            activityProgress.Minimum=0;activityProgress.Maximum=6;activityProgress.Height=12;activityProgress.MinimumSize=new Size(0,12);activityProgress.Dock=DockStyle.Top;activityProgress.Visible=false;activityProgress.AccessibleName="Connection check progress";AddWide(live,activityProgress);
             var summaryCard=Card();AddTitle(summaryCard,"Connection summary");AddWide(summaryCard,selectedClient);AddWide(summaryCard,routeSummary);AddWide(summaryCard,phase);AddWide(summaryCard,sessionStatus);
             ConfigureLabel(diagnosticStatus,"Check the selected environment to begin.");AddWide(summaryCard,diagnosticStatus);
             cancelDetails.Click+=delegate{CancelCurrentCheck();};cancelDetails.Visible=false;
@@ -308,6 +310,7 @@ namespace VaumisDevLauncher
             proxy.TextChanged += delegate { Invalidate("Proxy changed."); ResetUpdate(); }; folder.TextChanged += delegate { Invalidate("Project changed.",!updating);RequestInventory(); };
             theme.SelectedIndexChanged += delegate { ApplyTheme(this, theme.Text == "Dark"); ApplyTitleBar(); };
             ApplyTheme(this, true);
+            activityAnimation.Tick+=delegate{if(activityRunning&&!closing&&activityProgress.Indeterminate){activityProgress.AnimationMilliseconds=progress.AnimationMilliseconds=activityClock.ElapsedMilliseconds;activityProgress.Invalidate();progress.Invalidate();}};
             timer.Interval = 1000;
             timer.Tick += delegate
             {
@@ -333,11 +336,11 @@ namespace VaumisDevLauncher
                 NetworkChange.NetworkAddressChanged += NetworkChanged;
                 SystemEvents.PowerModeChanged += PowerChanged;
             }
-            FormClosing += delegate { closing = true; codexState.Guard.Invalidate();claudeState.Guard.Invalidate(); if (active != null) active.Cancel(); if(updateCheck!=null)updateCheck.Cancel(); foreach(var state in new[]{codexState,claudeState})if(state.SessionWatch!=null)state.SessionWatch.Cancel(); timer.Stop(); };
+            FormClosing += delegate { closing = true; codexState.Guard.Invalidate();claudeState.Guard.Invalidate(); if (active != null) active.Cancel(); if(updateCheck!=null)updateCheck.Cancel(); foreach(var state in new[]{codexState,claudeState})if(state.SessionWatch!=null)state.SessionWatch.Cancel(); timer.Stop();activityAnimation.Stop(); };
             Disposed += delegate
             {
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
-                timer.Dispose();
+                timer.Dispose();activityAnimation.Dispose();
                 if(smallWindowIcon!=null)smallWindowIcon.Dispose();if(largeWindowIcon!=null)largeWindowIcon.Dispose();
             };
         }
@@ -650,7 +653,8 @@ namespace VaumisDevLauncher
             bool canCancel=active!=null&&!active.IsCancellationRequested;
             cancel.Visible=cancelDetails.Visible=cancelGlobal.Visible=active!=null;
             cancel.Enabled=cancelDetails.Enabled=cancelGlobal.Enabled=canCancel;
-            progress.Visible=!idle&&progress.Value>0;
+            progress.Visible=homeActivity.Visible=activityRunning;
+            if(activityRunning)SyncActivityProgress();
             bool valid=ValidRouteInput(mode.Text,proxy.Text);
 
             // Claude HTTPS/auth alone does not establish a live provider session.
@@ -912,7 +916,7 @@ namespace VaumisDevLauncher
         {
             CurrentCheck.Progress=value;progress.Value = value;progress.Invalidate();
             checkStage=description;phase.Text = description;
-            if(activityRunning&&activityIsCli){activityProgress.Value=value;activityProgress.Invalidate();SetActivityStep(description);}
+            if(activityRunning&&activityIsCli){SetActivityProgress(value,6,false);SetActivityStep(description);}
             RenderWorkspaceState();
         }
         private void SaveAppearance()
@@ -1103,21 +1107,41 @@ namespace VaumisDevLauncher
         {
             activityClient=client;activityRunning=true;activityIsCli=cli;
             activityOwner.Text=client=="codex"?"Codex CLI":client=="claude"?"Claude Code":"Codex Desktop";
-            activityClock.Restart();activityLastHeartbeat=0;activityProgress.Value=0;activityProgress.Visible=cli;
+            activityClock.Restart();activityLastHeartbeat=0;activityProgress.Visible=true;homeActivity.Visible=progress.Visible=true;
+            SetActivityProgress(0,6,!cli);
+            if(!offlineMode)activityAnimation.Start();
             SetActivityStep(step);RenderActivityClock();
         }
         private void SetActivityStep(string step)
         {
             if(!activityRunning||closing)return;
             activityStep.Text=step;
+            SyncActivityProgress();
             activityLastHeartbeat=activityClock.ElapsedMilliseconds;
             WriteActivity(step);
+        }
+        private void SetActivityProgress(int value,int total,bool indeterminate)
+        {
+            activityProgress.Value=Math.Max(0,Math.Min(total,value));activityProgress.Maximum=Math.Max(1,total);activityProgress.Indeterminate=indeterminate;
+            SyncActivityProgress();
+        }
+        private void SyncActivityProgress()
+        {
+            progress.Value=activityProgress.Value;progress.Maximum=activityProgress.Maximum;progress.Indeterminate=activityProgress.Indeterminate;
+            progress.AnimationMilliseconds=activityProgress.AnimationMilliseconds=activityClock.ElapsedMilliseconds;
+            string step; if(!sourceText.TryGetValue(activityStep,out step))step=activityStep.Text;
+            string owner=activityClient=="codex"?"Codex CLI":activityClient=="claude"?"Claude Code":"Codex Desktop";
+            string caption=owner+" | "+step+" | "+activityElapsed.Text;
+            string prior;if(!sourceText.TryGetValue(homeActivity,out prior)||prior!=caption)homeActivity.Text=caption;
+            progress.AccessibleDescription=activityProgress.AccessibleDescription=caption;
+            progress.Invalidate();activityProgress.Invalidate();
         }
         private void RenderActivityClock()
         {
             var elapsed=activityClock.Elapsed;
             string value=((int)elapsed.TotalMinutes).ToString("00")+":"+elapsed.Seconds.ToString("00");
             if(activityElapsed.Text!=value)activityElapsed.Text=value;
+            if(activityRunning)SyncActivityProgress();
             if(activityRunning&&activityClock.ElapsedMilliseconds-activityLastHeartbeat>=10000)
             {
                 activityLastHeartbeat=activityClock.ElapsedMilliseconds;
@@ -1127,7 +1151,7 @@ namespace VaumisDevLauncher
         private void EndActivity(string result)
         {
             if(!activityRunning)return;
-            activityClock.Stop();activityRunning=false;
+            activityClock.Stop();activityRunning=false;activityAnimation.Stop();activityProgress.Visible=progress.Visible=homeActivity.Visible=false;
             if(closing)return;
             activityStep.Text=result;RenderActivityClock();
             WriteActivity(result);WriteActivity("Elapsed: "+activityElapsed.Text);
@@ -1851,18 +1875,18 @@ namespace VaumisDevLauncher
                 if(!d.activityOwner.Visible||!d.activityStep.Visible||!d.activityProgress.Visible||d.activityProgress.Value!=2||d.activityOwner.Text!="Claude Code"||d.activityStep.Text!="Validating recovered client"||!d.log.Text.Contains("[claude] Validating recovered client"))return false;
                 d.activityLastHeartbeat=-10000;d.RenderActivityClock();if(!d.log.Text.Contains("[claude] Operation still running"))return false;
                 d.EndActivity("Cancelled");if(d.activityRunning||d.activityClock.IsRunning||d.activityStep.Text!="Cancelled"||!d.log.Text.Contains("[claude] Cancelled"))return false;
-                d.BeginActivity("desktop",false,"Checking official Desktop registration");if(d.activityProgress.Visible||d.activityOwner.Text!="Codex Desktop")return false;d.EndActivity("Desktop found; connection not verified.");
+                d.BeginActivity("desktop",false,"Checking official Desktop registration");if(!d.activityProgress.Visible||!d.activityProgress.Indeterminate||d.activityOwner.Text!="Codex Desktop")return false;d.SetActivityProgress(2,5,false);if(d.activityProgress.Indeterminate||d.activityProgress.Value!=2||d.progress.Maximum!=5)return false;d.EndActivity("Desktop found; connection not verified.");
                 d.Stage(0,"Client discovery failed");d.RenderUpdate();if(!d.installClaudeDetails.Visible||!d.installClaudeDetails.Enabled)return false;
                 using(var installing=new CancellationTokenSource())
                 {
                     d.active=installing;d.installingClaude=true;d.BeginActivity("claude",false,"Installing official Claude Code");d.ShowPage("Home");
-                    if(!d.chooseCodex.Enabled||!d.chooseClaude.Enabled||!d.cancelGlobal.Visible||!d.cancelGlobal.Enabled)return false;
+                    if(!d.chooseCodex.Enabled||!d.chooseClaude.Enabled||!d.cancelGlobal.Visible||!d.cancelGlobal.Enabled||!d.progress.Visible||!d.progress.Indeterminate||!d.homeActivity.Visible)return false;
                     d.chooseCodex.PerformClick();if(d.tool.SelectedIndex!=0||d.codexOpen.Enabled||d.claudeCheck.StatusTone!="busy")return false;
                     string saved=d.codexState.Status;
                     d.cancelGlobal.PerformClick();if(!installing.IsCancellationRequested||d.cancelGlobal.Enabled||d.codexState.Status!=saved)return false;
                     d.SetClaudeInstallOutcome("Synthetic installer cancelled",false);
                     d.EndActivity("Synthetic installer cancelled");d.installingClaude=false;d.active=null;d.RenderUpdate();
-                    if(d.cancelGlobal.Visible||!d.chooseClaude.Enabled||d.codexState.Status!=saved||!d.codexOpen.Enabled)return false;
+                    if(d.cancelGlobal.Visible||d.progress.Visible||d.homeActivity.Visible||!d.chooseClaude.Enabled||d.codexState.Status!=saved||!d.codexOpen.Enabled)return false;
                     d.chooseClaude.PerformClick();if(!d.installClaude.Visible||!d.installClaude.Enabled||d.claudeState.Status!="Synthetic installer cancelled")return false;
                 }
                 d.chooseCodex.PerformClick();
@@ -1893,7 +1917,7 @@ namespace VaumisDevLauncher
         private async void CheckDesktop()
         {
             if(!DesktopAvailable())return;
-            var own=new CancellationTokenSource();active=own;desktopChecking=true;desktopRegistration=null;desktopRepairSuggested=false;cancel.Enabled=true;BeginActivity("desktop",false,"Checking official Desktop registration");RenderUpdate();
+            var own=new CancellationTokenSource();active=own;desktopChecking=true;desktopRegistration=null;desktopRepairSuggested=false;cancel.Enabled=true;BeginActivity("desktop",false,"Checking official Desktop registration");SetActivityProgress(0,5,false);RenderUpdate();
             try
             {
                 var result=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.Discovery(),15000,own.Token);},own.Token);
@@ -1903,7 +1927,7 @@ namespace VaumisDevLauncher
                 desktopTone=desktopRegistration==null?"error":"warning";
                 desktopEvidence=desktopRegistration==null?"Desktop verification expired or unavailable.":"Desktop found; connection not verified.";
                 WriteActivity(desktopRegistration==null?"Official Desktop registration unavailable.":"Official Desktop registration found. No app opened.");
-                SetActivityStep("Checking Windows package health");
+                SetActivityProgress(1,5,false);SetActivityStep("Checking Windows package health");
                 var package=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.HealthCheck(),15000,own.Token);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 string health=DesktopActivation.PackageHealth(package);
@@ -1914,7 +1938,7 @@ namespace VaumisDevLauncher
                     WriteActivity("Use Windows app repair if available; no reset, removal or account change performed.");return;
                 }
                 if(health=="unknown")WriteActivity("Package health inconclusive; continuing network diagnosis without assuming package is healthy.");
-                SetActivityStep("Checking Windows network access");
+                SetActivityProgress(2,5,false);SetActivityStep("Checking Windows network access");
                 // The Desktop broker does not inherit launcher CLI settings. Inspect the OS-configured route only; this cannot establish Desktop session authentication.
                 var endpoints=new[]{new Uri("https://chatgpt.com/"),new Uri("https://auth.openai.com/")};
                 RouteProfile profile=await Task.Run(delegate{return RouteProfile.Select("System",null,endpoints);},own.Token);
@@ -1923,9 +1947,10 @@ namespace VaumisDevLauncher
                 bool listener=await Task.Run(delegate{return profile.CheckLocalListener(1500,own.Token);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if(!listener){desktopTone="error";desktopEvidence="Configured local proxy is unavailable.";WriteActivity("Configured local proxy is unavailable; no route change attempted.");return;}
+                int completed=3;SetActivityProgress(completed,5,false);
                 foreach(var endpoint in endpoints)
                 {
-                    WriteActivity("Checking "+endpoint.Host+" on configured Windows route.");
+                    SetActivityStep("Checking "+endpoint.Host+" on configured Windows route.");
                     HttpsProbe probe=await Task.Run(delegate{return profile.Probe(endpoint,own.Token);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     WriteActivity(endpoint.Host+": "+probe.Detail+"; origin status="+probe.Status+"; proxy CONNECT="+probe.ConnectStatus);
@@ -1941,6 +1966,7 @@ namespace VaumisDevLauncher
                         WriteActivity(endpoint.Host+" recheck: "+probe.Detail+"; origin status="+probe.Status+"; proxy CONNECT="+probe.ConnectStatus);
                     }
                     if(!probe.Reachable){desktopTone="error";desktopEvidence=probe.ExitCode==28?"Network request timed out. Review diagnostic details.":"Windows network check failed; Desktop session not verified.";return;}
+                    SetActivityProgress(++completed,5,false);
                 }
                 desktopEvidence="Windows HTTPS verified; Desktop session not verified.";
                 desktopRepairSuggested=false;
