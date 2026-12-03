@@ -201,8 +201,8 @@ namespace VaumisDevLauncher
             missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;repairNow.Visible=false;repairNow.Click+=delegate{RequestRepair();};installClaude.Visible=false;installClaude.Click+=delegate{InstallMissingClaude();};AddWide(home,Actions(repairNow,installClaude,missingClientSetup));
             desktopCheck.Click+=delegate{CheckDesktop();};
             claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan(true);};
-            codexOpen.Click+=delegate{if(!codexOpen.Enabled)return;tool.SelectedIndex=0;if(launch.Enabled){if(launchOverride!=null)launchOverride();else Launch();}};
-            claudeOpen.Click+=delegate{if(!claudeOpen.Enabled)return;tool.SelectedIndex=1;if(launch.Enabled){if(launchOverride!=null)launchOverride();else Launch();}};
+            codexOpen.Click+=delegate{if(codexOpen.Enabled)OpenClientFromHome(0);};
+            claudeOpen.Click+=delegate{if(claudeOpen.Enabled)OpenClientFromHome(1);};
             desktopHome.Click+=delegate{if(!DesktopAvailable())return;if(desktopOverride!=null)desktopOverride();else OpenDesktop(true);};
             ConfigureLabel(desktopHint,"Desktop uses its own network settings. CLI checks are separate.");desktopHint.Tag="muted";AddWide(home,desktopHint);
             cancel.Dock=DockStyle.Top;cancel.Visible=false;cancel.Margin=new Padding(3,2,3,4);AddWide(home,cancel);
@@ -625,7 +625,7 @@ namespace VaumisDevLauncher
             string oldTitle;if(!sourceText.TryGetValue(scan,out oldTitle)||oldTitle!=scanTitle)scan.Text=scanTitle;
             if(!sourceText.TryGetValue(launch,out oldTitle)||oldTitle!=openTitle)launch.Text=openTitle;
             claudeCheck.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
-            codexOpen.Enabled=idle&&codexState.Exe!=null&&codexState.Guard.IsFresh();claudeOpen.Enabled=idle&&claudeState.Exe!=null&&claudeState.Guard.IsFresh();
+            codexOpen.Enabled=claudeOpen.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             string hint=mode.Text=="Manual"?"Desktop does not inherit the manual CLI proxy.":desktopTone=="error"?"Desktop verification expired or unavailable.":desktopRegistration!=null?"Supported Desktop registration found; activation does not verify connectivity.":"Desktop uses its own network settings. CLI checks are separate.";
             string hintPrior;if(!sourceText.TryGetValue(desktopHint,out hintPrior)||hintPrior!=hint)desktopHint.Text=hint;
             daily.Tag="secondary";
@@ -1300,7 +1300,20 @@ namespace VaumisDevLauncher
             }
             }
         }
-        private async void BeginScan(bool offerMissingInstall=false)
+        private void OpenClientFromHome(int index)
+        {
+            if(closing||active!=null||updating||launchPending||!ValidRouteInput(mode.Text,proxy.Text))return;
+            tool.SelectedIndex=index;
+            if(verifiedExe!=null&&verifiedRoute!=null&&guard.IsFresh())
+            {
+                if(launchOverride!=null)launchOverride();else Launch();
+                return;
+            }
+            // An explicit Open action can request a fresh check and open in one step.
+            // A plain Check action never launches; an unsuccessful check never auto-opens.
+            if(scanOverride!=null)scanOverride(true);else BeginScan(index==1,true);
+        }
+        private async void BeginScan(bool offerMissingInstall=false,bool openAfterCheck=false)
         {
             if (active != null || updating || launchPending) return;
             if(!ValidRouteInput(mode.Text,proxy.Text)){RenderRouteInput();return;}
@@ -1308,7 +1321,7 @@ namespace VaumisDevLauncher
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             BeginActivity(selectedTool,true,"Starting a new readiness check.");
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
-            bool allowRepair=selectedTool=="codex"?autoRepair.Checked:autoRepairClaude.Checked,repairAttempted=false,offerInstall=false;
+            bool allowRepair=selectedTool=="codex"?autoRepair.Checked:autoRepairClaude.Checked,repairAttempted=false,offerInstall=false,openReady=false;
             var own = new CancellationTokenSource();
             active = own; scan.Enabled = daily.Enabled = readinessButton.Enabled = false; cancel.Enabled = true; RenderUpdate();
             long generation = guard.Begin();
@@ -1506,7 +1519,8 @@ namespace VaumisDevLauncher
                     (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
                 Stage(6, "6 / 6   Checks finished - review status");
                 WriteActivity("Connection check expires in 120 seconds. No raw authentication output was logged.");
-                WriteActivity("["+selectedTool+"] Readiness check finished. Explicit Open action required; no client started.");
+                openReady=openAfterCheck&&DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool,guard.IsFresh(),authOk,doctorOk);
+                WriteActivity("["+selectedTool+"] "+(openReady?"Explicit Open request: checks completed; preparing official client.":"Readiness check finished. Explicit Open action required; no client started."));
             }
             catch (OperationCanceledException) { if (!closing) { status.Text = "Check cancelled or invalidated. Verify again."; Stage(0, "Cancelled"); } }
             catch (Exception ex) { if (!closing) { string detail=ex is InvalidOperationException || ex is ArgumentException ? ex.Message : "Diagnostic error: " + ex.GetType().Name; status.Text=detail; Stage(0, "Check failed"); WriteActivity("["+selectedTool+"] "+detail); } }
@@ -1518,6 +1532,7 @@ namespace VaumisDevLauncher
                     if(offerInstall&&!offlineMode&&tool.SelectedIndex==1&&mode.Text=="System"&&CurrentCheck.Stage=="Client discovery failed"){ShowPage("Connection");InstallMissingClaude();}
                 }
             }
+            if(openReady&&!closing&&!offlineMode&&active==null&&guard.IsFresh()&&tool.SelectedIndex==(selectedTool=="codex"?0:1))Launch();
         }
         internal static string SelfTestTrace;
         private static void TraceTest(string stage)
@@ -1804,8 +1819,9 @@ namespace VaumisDevLauncher
                 if(((WorkspaceButton)d.daily).StatusTone!="success"||d.codexStateText.Text!="HTTP and WebSocket verified; model not tested.")return false;
                 if(!d.launch.Enabled)return false;
                 d.launch.PerformClick();if(open!=1)return false;
-                d.ShowPage("Home");d.codexOpen.PerformClick();if(open!=2||d.claudeOpen.Enabled)return false;
-                d.chooseClaude.PerformClick();d.claudeCheck.PerformClick();if(check!=3||open!=2||!d.codexOpen.Enabled||d.claudeOpen.Enabled||d.codexOpen.Visible)return false;
+                d.ShowPage("Home");d.codexOpen.PerformClick();if(open!=2||!d.claudeOpen.Enabled)return false;
+                d.chooseClaude.PerformClick();d.claudeCheck.PerformClick();if(check!=3||open!=2||!d.codexOpen.Enabled||!d.claudeOpen.Enabled||d.codexOpen.Visible)return false;
+                d.claudeOpen.PerformClick();if(checkAndLaunch!=1||open!=2)return false;
                 using(var pending=new CancellationTokenSource()){d.active=pending;d.CancelCurrentCheck();if(!pending.IsCancellationRequested||!d.codexState.Guard.IsFresh())return false;d.active=null;d.RenderUpdate();}
                 d.ShowPage("Connection");
                 d.RecordLaunchFailure("CLI could not be started. Verify again.","synthetic Win32 error 5");
