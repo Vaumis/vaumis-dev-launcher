@@ -269,6 +269,61 @@ namespace VaumisDevLauncher
         internal int ScrollRange{get{return range;}}
         internal int ContentWidth{get{return content==null?0:content.Width;}}
     }
+    // Keep native RichEdit selection, copying and keyboard navigation. The
+    // adjacent managed rail uses the documented RichEdit scroll-position API.
+    internal sealed class WorkspaceLog : RichTextBox
+    {
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct ScrollPoint { internal int X,Y; }
+        [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Auto)]
+        private static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr parameter,ref ScrollPoint point);
+        internal event Action ScrollPositionChanged;
+        internal WorkspaceLog(){ScrollBars=RichTextBoxScrollBars.None;ReadOnly=true;WordWrap=true;}
+        internal int ScrollOffset
+        {
+            get
+            {
+                if(!IsHandleCreated)return 0;
+                var point=new ScrollPoint();
+                SendMessage(Handle,0x04DD,IntPtr.Zero,ref point);
+                return Math.Max(0,point.Y);
+            }
+        }
+        internal int ScrollRange
+        {
+            get
+            {
+                if(!IsHandleCreated||TextLength==0)return 0;
+                // Position of the final character is relative to the visible client.
+                Point end=GetPositionFromCharIndex(TextLength);
+                return Math.Max(0,ScrollOffset+end.Y+Font.Height+4-ClientSize.Height);
+            }
+        }
+        internal void SetScrollOffset(int offset)
+        {
+            if(!IsHandleCreated)return;
+            var point=new ScrollPoint{X=0,Y=Math.Max(0,Math.Min(ScrollRange,offset))};
+            SendMessage(Handle,0x04DE,IntPtr.Zero,ref point);
+            NotifyPosition();
+        }
+        private void NotifyPosition(){if(ScrollPositionChanged!=null)ScrollPositionChanged();}
+        protected override void OnVScroll(EventArgs e){base.OnVScroll(e);NotifyPosition();}
+        protected override void OnTextChanged(EventArgs e){base.OnTextChanged(e);NotifyPosition();}
+        protected override void OnResize(EventArgs e){base.OnResize(e);NotifyPosition();}
+        protected override void OnSelectionChanged(EventArgs e){base.OnSelectionChanged(e);NotifyPosition();}
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            int before=ScrollOffset;
+            base.OnMouseWheel(e);
+            if(ScrollOffset==before&&ScrollRange>0)
+            {
+                int lines=SystemInformation.MouseWheelScrollLines;
+                int distance=lines<0?ClientSize.Height:Math.Max(0,lines)*Font.Height;
+                SetScrollOffset(before-(int)Math.Round(e.Delta/120.0*distance));
+            }
+            NotifyPosition();
+        }
+    }
     internal sealed class WorkspaceCard : TableLayoutPanel
     {
         internal bool Dark=true;
