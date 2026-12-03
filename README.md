@@ -18,9 +18,12 @@ Independent MIT-licensed connectivity diagnostics and launcher for the installed
 
 An HTTP response or local auth status is not proof of subscription, VPN use or model readiness. Existing interactive sessions are not managed or terminated. Use authorized networks and supported service regions. No access-control evasion, identity masking, TLS bypass, or account-ban prevention.
 
+- Optional local preferences (no secrets or persisted verification) and fresh-check daily CLI launch.
+- Selected loopback proxy listener preflight and route re-resolution before verification completes.
+
 ## Build and tests
 
-The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/35f36e2ece47ba6c555599559839f40884b55d52) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47119221585).
+The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/00d5055361c2617193c93ec9dd10917952ceaf41) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47120243018).
 
 Download the development artifact from that run if you need to inspect it (GitHub login may be required; artifacts expire). This is not a signed release. Do not disable Windows security tools to run it. To compile locally, review the source and run `scripts/build.ps1` from an authorized PowerShell environment with the Microsoft .NET Framework compiler installed. Build output is in `dist/`.
 

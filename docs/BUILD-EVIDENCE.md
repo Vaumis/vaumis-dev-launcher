@@ -27,3 +27,11 @@ Source commit: `35f36e2ece47ba6c555599559839f40884b55d52`. [Windows CI run 47119
 Observed: 17 route-session, 17 CLI-path, 16 route-profile, 15 diagnostic-runner, and 16 Desktop activation assertions passed (81 total). Static checks, unsigned EXE compilation, offline application/UI self-test and artifact upload succeeded. Diagnostic tests exercise immediate exit, owned descendant termination, and bounded long-line output. Desktop tests validate registration parsing and launch policy; they do not activate a real installed app.
 
 Artifact ID 15727511124; GitHub archive digest SHA-256 685e60b266ecfeaa35e1f8329abbbb171f16d6b0bfc49d1b00206b704d1341e9; expires 2026-12-10T13:46:39Z. No stable release. Actual Desktop network behavior, real provider tests, reboot, DPI and broader process containment stress tests remain required.
+
+## 2026-12-03 daily-use and local proxy pass
+
+Source commit: `00d5055361c2617193c93ec9dd10917952ceaf41`. [Windows CI run 47120243018](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47120243018), job 144302006828.
+
+Observed 17 route-session, 17 CLI-path, 24 route-profile, 15 diagnostic-runner, 16 desktop-activation and 19 preferences/daily-launch assertions (108 total). The suite includes real loopback TCP open/closed checks, cancellation, route identity checks, settings round trip, atomic replacement and corruption rejection. Static inventory checks, EXE compilation, offline dashboard self-test and artifact upload succeeded.
+
+Artifact ID 15727692578; archive SHA-256 8e9fc3e5acb4ef78955b23944dbda8468bf856a925a789c0d047ffdd67b68e8e; expiry 2026-12-10T13:52:22Z. Unsigned preview, not a stable release. Local proxy listener tests do not establish end-to-end HTTP proxy behavior. No live account/model, actual Desktop or physical reboot tests were performed. Settings are local plaintext/base64, not encrypted. PAC timing and changes after verification remain limitations.
