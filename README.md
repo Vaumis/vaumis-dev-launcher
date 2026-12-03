@@ -57,3 +57,6 @@ Use **Device readiness** in the sidebar to inspect local tool presence and copy 
 
 ## 2.4.5 preview
 Six-page workspace, simpler primary actions, independent client inventory, collapsible advanced settings and automatic release metadata checks. Update is enabled only for a fresh candidate with enrolled publisher trust; install requires additional integrity and signature verification. [Verified Windows build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47144875706): 224 assertions. [Workspace and update UX](docs/WORKSPACE-2.4.5.md). No production signature or actual signed update yet.
+
+## 2.4.6 preview
+Updates, appearance, language, automatic release checks, and diagnostics are consolidated in Settings. English, Persian RTL content, and German UI text, with explicit preference saving and backward compatibility. [Verified Windows CI](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47145736655): 238 assertions. [Settings and localization](docs/SETTINGS-LOCALIZATION.md). Technical diagnostics and external client text retain original language; no signed update or certified release yet.

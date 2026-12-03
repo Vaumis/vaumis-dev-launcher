@@ -2,7 +2,7 @@
 
 Current status: buildable integration preview, unsigned, on a draft PR. [Build evidence](BUILD-EVIDENCE.md).
 
-Completed at preview scope: Windows CI compilation, 212 offline assertions plus 12 isolated installation assertions and application control-state smoke test. Not a comprehensive security audit.
+Completed at preview scope: Windows CI compilation, 226 offline assertions plus 12 isolated installation assertions and application control-state smoke test. Not a comprehensive security audit.
 
 Required before stable:
 - Full scope and license/provenance review and secret scan; reconcile previous offline prototype with current implementation.
@@ -19,3 +19,5 @@ MSIX packaging proof and sanitized device-readiness report are CI-verified. Actu
 2.4.4: GUI local inventory and copyable sanitized report implemented; actual GUI device acceptance pending. The previous WinGet Claude package download returned HTTP 403; installation remains blocked externally, with no alternate source or access-control workaround. Production signing, signed update and full client acceptance still required.
 
 2.4.5: six-page workspace and state-dependent update UX implemented. Automated UI smoke and update-state assertions passed. Actual user-device appearance, DPI/accessibility, usability and signed end-to-end update remain unverified; publisher enrollment remains mandatory.
+
+2.4.6: four-page workspace and consolidated settings, Persian RTL, German and English interface; 238 offline/install assertions passed. Actual device translation/layout review and production signing remain pending.
