@@ -70,12 +70,16 @@ namespace VaumisDevLauncher
         // Local installation discovery only. No installation, proxy changes or provider access.
         internal static string ResolveInstalled(string tool, string project, string path, string home)
         {
+            return ResolveInstalled(tool,project,path,home,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        }
+        internal static string ResolveInstalled(string tool,string project,string path,string home,string localAppData)
+        {
             string found=Resolve(tool,path,project);
             if(found!=null)return found;
-            if(tool!="claude")return null;
-            string root=NormalizeDirectory(home);
+            // Documented official standalone installer paths, never Desktop internals.
+            string root=NormalizeDirectory(tool=="codex"?localAppData:home);
             if(root==null||root.IndexOf(';')>=0)return null;
-            return Resolve(tool,Path.Combine(root,@".local\bin"),project);
+            return Resolve(tool,Path.Combine(root,tool=="codex"?@"Programs\OpenAI\Codex\bin":@".local\bin"),project);
         }
 
         private static string NormalizeDirectory(string raw)
