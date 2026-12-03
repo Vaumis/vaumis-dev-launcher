@@ -372,7 +372,7 @@ namespace VaumisDevLauncher
             previewDownload.Visible=standalone&&!ReleaseUpdate.TrustConfigured;
             storeUpdate.Visible=packageChannel==PackageChannel.Packaged;
             updateButton.Enabled=standalone&&updates.CanInstall(active!=null||updating||updateCheck!=null,ReleaseUpdate.TrustConfigured);
-            checkUpdate.Enabled=standalone&&updateCheck==null&&!updating;
+            checkUpdate.Enabled=standalone&&updateCheck==null&&!updating&&ValidRouteInput(mode.Text,proxy.Text);
             launch.Enabled=active==null&&!updating&&verifiedRoute!=null&&verifiedExe!=null&&guard.IsFresh();
             storeUpdate.Enabled=active==null&&!updating;
             string summary=standalone?updates.Summary:packageChannel==PackageChannel.Packaged?"Updates are managed by Microsoft Store.":"Package identity unavailable; updates disabled.";
