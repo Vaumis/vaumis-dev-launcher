@@ -282,19 +282,20 @@ namespace VaumisDevLauncher
                     return true;
                 }
             }
-            internal bool HasActiveProcesses
+            internal int ActiveProcessCount
             {
                 get
                 {
                     lock(gate)
                     {
-                        if(job==IntPtr.Zero)return false;
+                        if(job==IntPtr.Zero)return 0;
                         JobAccounting accounting;
                         Require(QueryInformationJobObject(job,1,out accounting,(uint)Marshal.SizeOf(typeof(JobAccounting)),IntPtr.Zero),"owned job accounting");
-                        return accounting.ActiveProcesses!=0;
+                        return checked((int)accounting.ActiveProcesses);
                     }
                 }
             }
+            internal bool HasActiveProcesses { get { return ActiveProcessCount!=0; } }
             // Explicit termination keeps the owned job handle available for subsequent
             // accounting. Closing a handle alone cannot prove that all processes exited.
             internal void RequestTermination()
@@ -368,6 +369,15 @@ namespace VaumisDevLauncher
                 {
                     int count=0;
                     foreach(var session in Select(client))if(session.HasActiveProcesses)count++;
+                    return count;
+                }
+            }
+            internal int ActiveProcesses(string client)
+            {
+                lock(gate)
+                {
+                    int count=0;
+                    foreach(var session in Select(client))count=checked(count+session.ActiveProcessCount);
                     return count;
                 }
             }
