@@ -1482,8 +1482,9 @@ namespace VaumisDevLauncher
                             if(entry.Value!=state)continue;
                             int exit;
                             if(!entry.Key.TryGetRootExit(out exit))continue;
+                            bool thisTreeActive=entry.Key.HasActiveProcesses;
                             int runningRoots=ownedCli.RunningRoots(client),activeTrees=ownedCli.ActiveTrees(client),activeProcesses=ownedCli.ActiveProcesses(client);
-                            string evidence=runningRoots>0?"Latest CLI process is running; model connectivity is not continuously verified.":activeTrees>0?"CLI root ended; owned descendants remain active.":exit==0?"Latest CLI process ended.":DiagnosticRunner.IsConsoleControlExit(exit)?"CLI console interrupted; source unknown.":"Latest CLI process ended with an error. Review diagnostics.";
+                            string evidence=thisTreeActive?"CLI root ended; owned descendants remain active.":exit==0?"Latest CLI process ended.":DiagnosticRunner.IsConsoleControlExit(exit)?"CLI console interrupted; source unknown.":"Latest CLI process ended with an error. Review diagnostics.";
                             managedObservations.Remove(entry.Key);
                             state.Session=evidence;
                             if(CurrentCheck==state)sessionStatus.Text=state.Session;
@@ -2650,7 +2651,7 @@ namespace VaumisDevLauncher
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
                 TraceTest("Session status survives provider switching");
                 d.SetLanguage("fa");d.sessionStatus.Text="CLI root ended; owned descendants remain active.";if(d.sourceText[d.sessionStatus]!="CLI root ended; owned descendants remain active."||d.codexState.Session!="CLI root ended; owned descendants remain active."||d.sessionStatus.Text!=d.L("CLI root ended; owned descendants remain active."))return false;d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!=d.L("CLI root ended; owned descendants remain active."))return false;d.SetLanguage("en");if(d.sessionStatus.Text!="CLI root ended; owned descendants remain active."||d.homeSession.Text!="CLI root ended; owned descendants remain active.")return false;
-                d.chooseClaude.PerformClick();TraceTest("Session status after selecting Claude");if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();TraceTest("Session status after returning to Codex: visible="+d.homeSession.Visible+"; home="+d.homeSession.Text+"; state="+d.codexState.Session+"; current="+d.CurrentCheck.Session+"; source="+d.sourceText[d.sessionStatus]+"; language="+d.uiLanguage);if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
+                d.chooseClaude.PerformClick();TraceTest("Session status after selecting Claude");if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();TraceTest("Session status after returning to Codex: visible="+d.homeSession.Visible+"; home="+d.homeSession.Text+"; state="+d.codexState.Session+"; current="+d.CurrentCheck.Session+"; source="+d.sourceText[d.sessionStatus]+"; language="+d.uiLanguage);if(!d.homeSession.Visible||d.homeSession.Text!="CLI root ended; owned descendants remain active.")return false;d.ShowPage("Connection");
                 TraceTest("Pre-readiness launch gate: launch="+d.launch.Enabled+"; checks="+check+"; launches="+checkAndLaunch+"; codexFresh="+d.codexState.Guard.IsFresh()+"; auth="+d.codexState.Auth+"; doctor="+d.codexState.Doctor+"; route="+(d.codexState.Route!=null));if(checkAndLaunch!=0||check!=2||d.launch.Enabled)return false;
                 TraceTest("Synthetic readiness guard generation");
                 long generation=d.guard.Begin();
