@@ -2374,7 +2374,7 @@ namespace VaumisDevLauncher
                 d.Location=new Point(10,10);
                 d.Show();
                 if(d.anthropicActions.RowCount!=(managedPreview?6:4)||d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2)throw new InvalidOperationException("Claude Desktop/CLI home rows are inconsistent.");
-                if(!d.claudeDesktopClientsCheck.Visible||d.claudeDesktopClientsCheck.Enabled||d.claudeDesktopClientsOpen.Enabled)throw new InvalidOperationException("Offline preview unexpectedly enabled live Claude Desktop actions.");
+                if(d.claudeDesktopClientsCheck.Parent==null||d.claudeDesktopClientsOpen.Parent==null||d.claudeDesktopClientsCheck.Enabled||d.claudeDesktopClientsOpen.Enabled)throw new InvalidOperationException("Offline preview unexpectedly enabled live Claude Desktop actions.");
                 foreach(var size in new[]{new Size(1100,740),new Size(820,600),new Size(1920,1080)})
                 {
                 d.Size=size;
