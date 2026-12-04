@@ -158,11 +158,15 @@ namespace VaumisDevLauncher
         private readonly CheckBox autoRepairClaude=new CheckBox{Text="Automatic Claude Code repair (official npm; may download)",AutoSize=true,Checked=false};
         private bool restoringRepair;
         private readonly CheckBox autoUpdates=new CheckBox{Text="Automatic release checks",AutoSize=true,Checked=true};
+        internal static bool ResolveManagedCliPreview(bool offline,string environmentValue,bool? explicitOverride)
+        {
+            return explicitOverride??(!offline&&!String.Equals(environmentValue,"0",StringComparison.Ordinal));
+        }
         internal Dashboard() : this(false) { }
         private Dashboard(bool offline,Action<bool> scanOverride=null,Action launchOverride=null,Action desktopOverride=null,Action desktopCheckOverride=null,bool? managedPreviewOverride=null)
         {
             offlineMode=offline;
-            managedCliPreview=managedPreviewOverride??(!offline&&Environment.GetEnvironmentVariable("VAUMIS_MANAGED_CLI_PREVIEW")!="0");
+            managedCliPreview=ResolveManagedCliPreview(offline,Environment.GetEnvironmentVariable("VAUMIS_MANAGED_CLI_PREVIEW"),managedPreviewOverride);
             Text = "VAUMIS Dev Launcher | " + ReleaseUpdate.Current.ToString(3) + " Preview | " + (BuildIdentity.Source=="local-unverified"?"local":BuildIdentity.Source.Substring(0,8));
             // Load the actual approved mark directly from this assembly, not the shell icon cache.
             using(var stream=typeof(Dashboard).Assembly.GetManifestResourceStream("VAUMIS.Launcher.ico"))
@@ -2410,6 +2414,8 @@ namespace VaumisDevLauncher
         }
         private static bool ManagedPreviewSmokeTest()
         {
+            TraceTest("Managed lifecycle production default and opt-out policy");
+            if(!ResolveManagedCliPreview(false,null,null)||ResolveManagedCliPreview(true,null,null)||ResolveManagedCliPreview(false,"0",null)||!ResolveManagedCliPreview(false,"0",true)||ResolveManagedCliPreview(false,"1",false))return false;
             TraceTest("Managed preview isolation and cancellation fixture");
             using(var d=new Dashboard(true,null,null,null,null,true))
             {
@@ -2426,6 +2432,9 @@ namespace VaumisDevLauncher
                 }
                 d.RenderUpdate();
                 if(!d.codexOpen.Enabled||!d.claudeOpen.Enabled||!d.codexDisconnect.Enabled)return false;
+                d.claudeState.Auth=false;d.RenderUpdate();
+                if(!d.claudeOpen.Enabled||!d.codexOpen.Enabled)return false; // allow official sign-in without misreporting account readiness
+                d.claudeState.Auth=true;d.RenderUpdate();
                 d.ScheduleCodexRecovery("synthetic transient");
                 if(!d.codexRecoveryPending||d.codexRecoveryAttempts!=1||d.codexRefreshDue<=d.codexRefreshClock.ElapsedMilliseconds)return false;
                 d.StopCodexRefresh();
