@@ -47,6 +47,24 @@ namespace VaumisDevLauncher
                 "-NoLogo -NoProfile -NonInteractive -Command \"$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'OpenAI.Codex' | Where-Object { $_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' }); if ($p.Count -eq 0) { 'MISSING' } elseif ($p.Count -eq 1) { if ([string]$p[0].Status -eq 'Ok') { 'OK' } else { 'UNHEALTHY' } } else { 'UNKNOWN' }\"")
             {UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         }
+        // Independent Claude Desktop inventory; package presence is not publisher
+        // trust, Code entitlement, authenticated connectivity or process ownership.
+        internal static ProcessStartInfo ClaudeDesktopInventory()
+        {
+            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'Claude' | Where-Object { $_.Name -eq 'Claude' }); if ($p.Count -eq 0) { 'MISSING' } elseif ($p.Count -eq 1) { if ([string]$p[0].Status -eq 'Ok') { 'PRESENT' } else { 'UNHEALTHY' } } else { 'UNKNOWN' }";
+            return EncodedPowerShell(script);
+        }
+        internal static string ClaudeDesktopInventoryStatus(ProbeResult result)
+        {
+            if(result==null||result.TimedOut||!result.OutputComplete||result.ExitCode!=0)return "unknown";
+            switch((result.StandardOutput??result.Output??"").Trim())
+            {
+                case "PRESENT":return "package present; identity and Code access not verified";
+                case "MISSING":return "registered package not found; other installation types not checked";
+                case "UNHEALTHY":return "registered package unhealthy";
+                default:return "unknown";
+            }
+        }
         internal static ProcessStartInfo Discovery()
         {
             string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
