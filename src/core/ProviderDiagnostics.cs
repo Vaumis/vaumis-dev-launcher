@@ -113,6 +113,31 @@ namespace VaumisDevLauncher
                 evidence=="Possible transport interruption"+suffix||
                 evidence=="Possible transport timeout; Possible transport interruption"+suffix;
         }
+        // A successful HTTP probe with a WebSocket-only warning can be rechecked once.
+        // Never retry on access/auth denial, TLS rejection, unknown schemas, or failed checks.
+        internal static bool CodexWebSocketWarningRetryEligible(ProbeResult result)
+        {
+            if(result==null||result.TimedOut||!result.OutputComplete||result.ExitCode!=0)return false;
+            string text=(result.StandardOutput??result.Output??"").Trim();
+            if(text.Length==0||text.Length>24000)return false;
+            try
+            {
+                var root=new JavaScriptSerializer{MaxJsonLength=24000,RecursionLimit=24}.DeserializeObject(text) as Dictionary<string,object>;
+                object schema,overall,raw;
+                if(root==null||!root.TryGetValue("schemaVersion",out schema)||!Object.Equals(schema,1)||!root.TryGetValue("overallStatus",out overall)||!Object.Equals(overall,"warning")||!root.TryGetValue("checks",out raw))return false;
+                var checks=raw as Dictionary<string,object>;
+                if(checks==null||CheckStatus(checks,"network.provider_reachability")!="ok"||CheckStatus(checks,"network.websocket_reachability")!="warning")return false;
+                foreach(string key in checks.Keys)
+                {
+                    if(key=="network.websocket_reachability")continue;
+                    if(CheckStatus(checks,key)!="ok")return false;
+                }
+                string evidence=new JavaScriptSerializer{MaxJsonLength=24000,RecursionLimit=24}.Serialize(checks["network.websocket_reachability"]);
+                return !Regex.IsMatch(evidence,@"(?i)\b(401|403|407|429)\b|unauthori[sz]ed|forbidden|denied|certificate|rate.limit|authentication|policy|quota");
+            }
+            catch(ArgumentException){return false;}
+            catch(InvalidOperationException){return false;}
+        }
         private static string SafeStatus(object value)
         {return Object.Equals(value,"ok")?"ok":Object.Equals(value,"warning")?"warning":Object.Equals(value,"fail")?"fail":"unknown";}
         private static string CheckStatus(Dictionary<string,object> checks,string key)
