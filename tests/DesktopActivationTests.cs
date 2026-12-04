@@ -142,6 +142,7 @@ internal static class DesktopActivationTests
         var registrationInfo=DesktopActivation.ClaudeDesktopRegistration();
         string registrationScript=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(registrationInfo.Arguments.Split(' ')[4]));
         Check(registrationScript.Contains("Claude_pzs8sxrjxfjjc")&&registrationScript.Contains("IsDevelopmentMode")&&registrationScript.Contains("SignatureKind -notin @('Store','Developer','Enterprise')")&&registrationScript.Contains("Get-StartApps")&&!registrationScript.Contains("OpenAI.Codex"),"strict independent package registration");
+        Check(!registrationScript.Contains("$primary")&&!registrationScript.Contains("VDL_CLAUDE_INTEGRITY_START_MENU_ID_MISMATCH"),"Claude registration discovery is independent from integrity-only manifest state");
         payload=Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(registrationScript));
         parse="$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('"+payload+"')); $tokens=$null; $errors=$null; [void][System.Management.Automation.Language.Parser]::ParseInput($s,[ref]$tokens,[ref]$errors); if($errors.Count -ne 0){ exit 1 }; 'PARSE_OK'";
         parseInfo=new ProcessStartInfo(registrationInfo.FileName,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(parse))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
