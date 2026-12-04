@@ -611,7 +611,7 @@ namespace VaumisDevLauncher
                         if(apiReachable&&IsAdvisoryClaudeWebsiteFailure(apiReachable,endpoint,probe))
                         {
                             websiteWarning=true;
-                            Write("[claude-desktop] claude.ai origin HTTP 403 after api.anthropic.com responded. Desktop web sign-in, session and model access remain unverified.");
+                            Write("[claude-desktop] claude.ai returned origin HTTP 403 after api.anthropic.com returned an HTTP response. Desktop session and model access remain unverified.");
                             continue;
                         }
                         claudeDesktopTone="error";
@@ -623,7 +623,7 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if(!route.SameRoute(finalRoute)){claudeDesktopTone="warning";claudeDesktopInventoryEvidence="Configured route changed. Verify again.";return;}
                 claudeDesktopTone="warning";
-                claudeDesktopInventoryEvidence=websiteWarning?"Connection unconfirmed":"Windows HTTPS verified; Desktop session not verified.";
+                claudeDesktopInventoryEvidence=websiteWarning?"claude.ai HTTP 403; API host responded. Desktop session/model access unverified.":"Windows HTTPS verified; Desktop session not verified.";
             }
             catch(OperationCanceledException){if(!closing&&!claudeDesktopMonitoringStopped){claudeDesktopTone="neutral";claudeDesktopInventoryEvidence="Cancelled";}}
             catch(Exception ex){if(!closing&&!claudeDesktopMonitoringStopped){claudeDesktopTone="error";claudeDesktopInventoryEvidence="Check failed — see diagnostics";Write("[claude-desktop] Inventory or network check failed: "+ex.GetType().Name);}}
@@ -1032,7 +1032,7 @@ namespace VaumisDevLauncher
             SetStatusButton((WorkspaceButton)scan,cliTone,codexSelected?codexCaption:claudeCaption,codexSelected?"Codex CLI":"Claude Code CLI");
             SetToolState(desktopStateText,desktopNetworkBusy?"busy":desktopTone,desktopRegistration!=null||desktopTone=="error"||desktopEvidence=="Cancelled"?desktopEvidence:null);
             SetToolState(codexStateText,((WorkspaceButton)daily).StatusTone,((WorkspaceButton)daily).StatusTone=="error"?codexState.Status:codexState.Route!=null&&codexState.Guard.IsFresh()?codexState.Auth?(codexState.Doctor?"Network checks passed":"WebSocket or HTTP not confirmed."):"Local sign-in not confirmed":null);
-            SetToolState(claudeStateText,claudeCheck.StatusTone,claudeState.InstallerResult!=null||claudeCheck.StatusTone=="error"?claudeState.Status:claudeState.Route!=null&&claudeState.Guard.IsFresh()?claudeState.Auth?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed":null);
+            SetToolState(claudeStateText,claudeCheck.StatusTone,claudeState.InstallerResult!=null||claudeCheck.StatusTone=="error"||claudeState.WebsiteWarning?claudeState.Status:claudeState.Route!=null&&claudeState.Guard.IsFresh()?claudeState.Auth?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed":null);
             var connectionButton=(WorkspaceButton)navigation["Connection"];
             connectionButton.StatusTone=connectionTone;
             connectionButton.AccessibleDescription=L(connectionTone=="success"?"Readiness checks passed":connectionTone=="busy"?"Checking environment":(connectionTone=="warning"||connectionTone=="error")?"Review check results":"Ready to check");
@@ -1101,14 +1101,12 @@ namespace VaumisDevLauncher
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            if(offlineMode&&managedCliPreview)TraceTest("Managed preview fixture: handle-created entered");
             ApplyTitleBar();
             RestoreWindowIcons();
-            if(offlineMode&&managedCliPreview)TraceTest("Managed preview fixture: handle-created returned");
         }
         protected override void OnShown(EventArgs e)
         {
-            base.OnShown(e);if(offlineMode&&managedCliPreview)TraceTest("Managed preview fixture: OnShown entered");RestoreWindowIcons();if(offlineMode&&managedCliPreview)TraceTest("Managed preview fixture: OnShown returned");
+            base.OnShown(e);RestoreWindowIcons();
         }
         private void RestoreWindowIcons()
         {
@@ -2114,7 +2112,7 @@ namespace VaumisDevLauncher
                         if(selectedTool=="claude"&&claudeApiReachable&&IsAdvisoryClaudeWebsiteFailure(claudeApiReachable,endpoint,result))
                         {
                             websiteWarning=true;
-                            WriteActivity("[claude] claude.ai returned origin HTTP 403 after api.anthropic.com was reachable. Continuing only for explicit manual CLI troubleshooting; account and model access remain unverified.");
+                            WriteActivity("[claude] claude.ai returned origin HTTP 403 after api.anthropic.com returned an HTTP response. Continuing only for explicit manual CLI troubleshooting; account and model access remain unverified.");
                             continue;
                         }
                         status.Text = result.ExitCode==28?"Network request timed out. Review diagnostic details.":endpoint.Host + ": " + result.Detail;
@@ -2509,15 +2507,10 @@ namespace VaumisDevLauncher
             TraceTest("Managed lifecycle production default and opt-out policy");
             if(!ResolveManagedCliPreview(false,null,null)||ResolveManagedCliPreview(true,null,null)||ResolveManagedCliPreview(false,"0",null)||!ResolveManagedCliPreview(false,"0",true)||ResolveManagedCliPreview(false,"1",false))return false;
             TraceTest("Managed preview isolation and cancellation fixture");
-            TraceTest("Managed preview fixture: constructing dashboard");
             using(var d=new Dashboard(true,null,null,null,null,true))
             {
-                TraceTest("Managed preview fixture: dashboard constructed");
                 d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
-                d.Show();TraceTest("Managed preview fixture: Show returned");
-                Application.DoEvents();TraceTest("Managed preview fixture: DoEvents returned");
-                d.ShowPage("Home");TraceTest("Managed preview fixture: Home selected");
-                TraceTest("Managed preview fixture: window shown");
+                d.Show();Application.DoEvents();d.ShowPage("Home");
                 if(d.openAiActions.RowCount!=6||d.anthropicActions.RowCount!=6||!d.codexDisconnect.Visible||d.codexDisconnect.Enabled)return false;
                 if(d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2||d.claudeDesktopClientsCheck.Parent==null||d.claudeDesktopClientsOpen.Parent==null||d.claudeDesktopClientsState.Parent==null)return false;
                 var route=new RouteProfile(null);
@@ -2546,9 +2539,9 @@ namespace VaumisDevLauncher
                 if(!d.desktopRecoveryPending||d.desktopRecoveryAttempts!=1||d.desktopRefreshDue<=d.desktopRefreshClock.ElapsedMilliseconds)return false;
                 d.LoseDesktopReadiness("synthetic stop","neutral");
                 if(d.desktopRecoveryPending||d.desktopRecoveryAttempts!=0||d.desktopVerifiedRoute!=null)return false;
-                d.claudeState.Auth=false;d.claudeState.WebsiteWarning=true;d.RenderUpdate();
-                if(!d.claudeOpen.Enabled||!d.codexOpen.Enabled)return false;
-                d.claudeState.WebsiteWarning=false;d.claudeState.Auth=true;d.RenderUpdate();TraceTest("Managed preview fixture: Claude advisory warning accepted for explicit open");
+                d.claudeState.Auth=false;d.claudeState.WebsiteWarning=true;d.claudeState.Status="claude.ai HTTP 403; API host responded. CLI account/model access unverified.";d.RenderUpdate();
+                if(!d.claudeOpen.Enabled||!d.codexOpen.Enabled||d.claudeStateText.Text!=d.L("claude.ai HTTP 403; API host responded. CLI account/model access unverified."))return false;
+                d.claudeState.WebsiteWarning=false;d.claudeState.Auth=true;d.RenderUpdate();
                 // A pending termination must block only that client's check and launch.
                 // Directly inspect route controls: a rendered empty job would complete immediately.
                 d.codexState.DisconnectPending=true;
@@ -2562,7 +2555,7 @@ namespace VaumisDevLauncher
                 d.codexState.Reset();d.codexState.DisconnectPending=true;
                 d.RenderRouteInput();
                 d.RefreshOwnedCliControls();
-                if(d.refreshingOwnedCliControls||d.codexState.DisconnectPending||!d.daily.Enabled||!d.scan.Enabled||d.CanOpenCli(d.codexState)||!d.CanOpenCli(d.claudeState)||!d.codexState.Session.StartsWith("All launcher-owned CLI processes ended"))return false;TraceTest("Managed preview fixture: independent Codex disconnect completed");
+                if(d.refreshingOwnedCliControls||d.codexState.DisconnectPending||!d.daily.Enabled||!d.scan.Enabled||d.CanOpenCli(d.codexState)||!d.CanOpenCli(d.claudeState)||!d.codexState.Session.StartsWith("All launcher-owned CLI processes ended"))return false;
                 d.codexState.Route=route;d.codexState.Exe="synthetic.exe";d.codexState.Auth=d.codexState.Doctor=true;
                 if(!d.codexState.Guard.TryComplete(d.codexState.Guard.Begin()))return false;
                 d.codexState.Guard.Invalidate();d.codexRecoveryPending=true;
@@ -2575,16 +2568,16 @@ namespace VaumisDevLauncher
                     int generation=d.DisconnectGeneration("codex");
                     d.DisconnectOwnedCli("codex",true);
                     if(other.IsCancellationRequested||d.codexRecoveryPending||d.codexState.Route!=null||d.codexRefreshDue!=Int64.MaxValue||d.DisconnectGeneration("codex")!=generation+1||!d.claudeState.Guard.IsFresh()||d.claudeState.Route!=route)return false;
-                    d.EndActivity("Synthetic check finished");d.active=null;TraceTest("Managed preview fixture: active Claude check preserved while Codex disconnected");
+                    d.EndActivity("Synthetic check finished");d.active=null;
                 }
                 d.managedPendingLaunch="codex";d.launchPending=true;d.RenderUpdate();
                 if(!d.codexDisconnect.Enabled)return false;
                 int pendingGeneration=d.DisconnectGeneration("codex");
                 d.DisconnectOwnedCli("codex",true);
                 if(d.DisconnectGeneration("codex")==pendingGeneration||!d.claudeState.Guard.IsFresh())return false;
-                d.managedPendingLaunch=null;d.launchPending=false;d.RenderUpdate();TraceTest("Managed preview fixture: pending Codex launch disconnected safely");
+                d.managedPendingLaunch=null;d.launchPending=false;d.RenderUpdate();
                 d.chooseClaude.PerformClick();Application.DoEvents();
-                if(d.codexDisconnect.Visible||!d.claudeDisconnect.Visible||!d.claudeDesktopInventoryButton.Visible||d.claudeDesktopInventoryButton.Parent!=d.anthropicActions||d.claudeDesktopOpen.Parent!=d.anthropicActions||d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2)return false;TraceTest("Managed preview fixture: Claude client layout");
+                if(d.codexDisconnect.Visible||!d.claudeDisconnect.Visible||!d.claudeDesktopInventoryButton.Visible||d.claudeDesktopInventoryButton.Parent!=d.anthropicActions||d.claudeDesktopOpen.Parent!=d.anthropicActions||d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2)return false;
                 // Desktop monitoring controls cancel only their own operations.
                 d.claudeDesktopVerifiedId="Claude_pzs8sxrjxfjjc!Claude";
                 var desktopRoute=new RouteProfile(null);
@@ -2608,7 +2601,7 @@ namespace VaumisDevLauncher
                 }
                 d.DisconnectOwnedCli("claude",true);
                 if(d.claudeState.Guard.IsFresh()||d.claudeOpen.Enabled||d.claudeDisconnect.Enabled)return false;
-                TraceTest("Managed preview fixture: final Claude disconnect completed");d.Close();return true;
+                d.Close();return true;
             }
         }
         private static bool UserActionSmokeTest()
@@ -3039,9 +3032,9 @@ namespace VaumisDevLauncher
                 claudeState.Auth=authState==ClaudeAuthState.Configured;
                 claudeState.WebsiteWarning=websiteWarning;
                 claudeState.Stage="Network checks passed";
-                claudeState.Status=websiteWarning?"HTTPS reachable; tool network readiness not fully verified.":authState==ClaudeAuthState.Configured?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed";
+                claudeState.Status=websiteWarning?"claude.ai HTTP 403; API host responded. CLI account/model access unverified.":authState==ClaudeAuthState.Configured?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed";
                 ScheduleClaudeRefresh();renewed=true;
-                Write(websiteWarning?"[claude] API host recheck passed; claude.ai remains denied. Manual CLI troubleshooting is still available; model access not verified.":"[claude] Automatic network recheck passed; existing CLI session was not restarted.");
+                Write(websiteWarning?"[claude] Anthropic API host responded; claude.ai returned HTTP 403. Manual CLI troubleshooting is available; account and model access remain unverified.":"[claude] Automatic network recheck passed; existing CLI session was not restarted.");
             }
             catch(OperationCanceledException){}
             catch(Exception ex){if(!own.IsCancellationRequested&&!closing){failure="Claude network recheck failed; see diagnostics.";Write("[claude] Automatic network recheck failed: "+ex.GetType().Name);}}
