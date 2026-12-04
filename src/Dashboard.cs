@@ -376,7 +376,7 @@ namespace VaumisDevLauncher
             settingsSections.Add("Appearance",new Control[]{appearance,preferences});settingsSections.Add("Software updates",new Control[]{releaseCard});settingsSections.Add("Privacy and diagnostics",new Control[]{ready});settingsSections.Add("Install preview",new Control[]{install});
             RegisterText(this);
             status.TextChanged+=delegate{if(!translating){string value;if(sourceText.TryGetValue(status,out value)){CurrentCheck.Status=value;diagnosticStatus.Text=value;}}};
-            sessionStatus.TextChanged+=delegate{if(!translating){string value;if(sourceText.TryGetValue(sessionStatus,out value))CurrentCheck.Session=value;RenderWorkspaceState();}};
+            sessionStatus.TextChanged+=delegate{if(!translating){CurrentCheck.Session=sessionStatus.Text;RenderWorkspaceState();}};
             ShowSettingsSection("Appearance");
             language.SelectedIndexChanged+=delegate{SetLanguage(UiLanguage.CodeAt(language.SelectedIndex));};
             autoUpdates.CheckedChanged+=delegate{nextAutomaticCheck=autoUpdates.Checked?DateTime.UtcNow.AddSeconds(3):DateTime.MaxValue;};
@@ -2552,7 +2552,7 @@ namespace VaumisDevLauncher
                 TraceTest("Diagnostic result mirror");
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
                 TraceTest("Session status survives provider switching");
-                d.sessionStatus.Text="Latest CLI process ended.";d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;
+                d.sessionStatus.Text="Latest CLI process ended.";if(d.codexState.Session!="Latest CLI process ended.")return false;d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;
                 d.chooseClaude.PerformClick();TraceTest("Session status after selecting Claude");if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();TraceTest("Session status after returning to Codex");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
                 if(checkAndLaunch!=0||check!=2||d.launch.Enabled)return false;
                 long generation=d.guard.Begin();
