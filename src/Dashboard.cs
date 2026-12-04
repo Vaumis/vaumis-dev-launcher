@@ -933,7 +933,7 @@ namespace VaumisDevLauncher
             codexOpen.Enabled=CanOpenCli(codexState);claudeOpen.Enabled=CanOpenCli(claudeState);
             claudeDesktopOpen.Enabled=CanOpenClaudeDesktop();
             claudeDesktopStopMonitoring.Enabled=!closing&&!claudeDesktopMonitoringStopped&&(claudeDesktopVerifiedId!=null||claudeDesktopInventoryOperation!=null||claudeDesktopActivationPending!=null);
-            claudeDesktopInventoryButton.Enabled=!offlineMode&&!closing&&!updating&&claudeDesktopInventoryOperation==null&&claudeDesktopActivationPending==null;
+            claudeDesktopInventoryButton.Enabled=managedCliPreview&&!offlineMode&&!closing&&!updating&&claudeDesktopInventoryOperation==null&&claudeDesktopActivationPending==null;
             string claudeDesktopCaption=claudeDesktopInventoryOperation!=null?"Connecting…":claudeDesktopTone=="error"?"Connection failed":claudeDesktopTone=="warning"?"Connection unconfirmed":"Connect";
             SetStatusButton(claudeDesktopInventoryButton,claudeDesktopInventoryOperation!=null?"busy":claudeDesktopTone,claudeDesktopCaption,"Claude Desktop");
             SetToolState(claudeDesktopInventoryLabel,claudeDesktopInventoryOperation!=null?"busy":claudeDesktopTone,claudeDesktopInventoryEvidence);
