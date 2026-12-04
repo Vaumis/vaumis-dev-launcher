@@ -2,8 +2,23 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (!(Test-Path -LiteralPath $csc)) { throw 'Framework compiler not found' }
+# Exclusive filesystem lock covers shared generated sources and final output.
+# The zero-byte lock file persists; Windows releases its handle if the process exits.
+$buildLockPath = Join-Path (Get-Location).Path '.vaumis-build.lock'
+$buildLock = $null
+try {
+    if (Test-Path -LiteralPath $buildLockPath) {
+        $lockItem = Get-Item -LiteralPath $buildLockPath -Force
+        if ($lockItem.PSIsContainer -or ($lockItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Build lock is not a normal file; refusing build'
+        }
+    }
+    try {
+        $buildLock = [IO.File]::Open($buildLockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    } catch [IO.IOException] {
+        throw 'Build lock unavailable; another build may be running. No generated output was changed.'
+    }
 $dist = Join-Path (Get-Location).Path 'dist'
-New-Item -ItemType Directory -Force $dist | Out-Null
 $core = @((Resolve-Path 'src\core\RouteSessionGuard.cs').Path,(Resolve-Path 'src\core\CliPathGuard.cs').Path,(Resolve-Path 'src\core\RouteProfile.cs').Path,(Resolve-Path 'src\core\DiagnosticRunner.cs').Path,(Resolve-Path 'src\core\ProviderDiagnostics.cs').Path,(Resolve-Path 'src\core\DesktopActivation.cs').Path,(Resolve-Path 'src\core\LauncherPreferences.cs').Path,(Resolve-Path 'src\core\WindowsCurlProbe.cs').Path,(Resolve-Path 'src\core\ReleaseUpdate.cs').Path,(Resolve-Path 'src\core\UpdateActivation.cs').Path,(Resolve-Path 'src\core\PackageIdentity.cs').Path,(Resolve-Path 'src\core\DeviceReadiness.cs').Path,(Resolve-Path 'src\core\UpdateStatus.cs').Path,(Resolve-Path 'src\core\UiLanguage.cs').Path,(Resolve-Path 'src\core\PreviewInstall.cs').Path,(Resolve-Path 'src\core\PreviewNotice.cs').Path)
 $tests = @(
     @($core[0],(Resolve-Path 'tests\RouteSessionGuardTests.cs').Path),
@@ -25,12 +40,14 @@ $tests = @(
     @($core[2],$core[3],$core[7],$core[8],$core[15],(Resolve-Path 'tests\PreviewNoticeTests.cs').Path)
 )
 foreach ($pair in $tests) {
+    $suite = [IO.Path]::GetFileNameWithoutExtension($pair[-1])
+    Write-Host "Running offline suite: $suite"
     $out = Join-Path ([System.IO.Path]::GetTempPath()) ('vaumis-' + [guid]::NewGuid().ToString('N') + '.exe')
     try {
         & $csc /nologo /target:exe /warnaserror+ /reference:System.Web.Extensions.dll "/out:$out" @pair
-        if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed' }
+        if ($LASTEXITCODE -ne 0) { throw "Test compilation failed: $suite (exit $LASTEXITCODE)" }
         & $out
-        if ($LASTEXITCODE -ne 0) { throw 'Test failed' }
+        if ($LASTEXITCODE -ne 0) { throw "Test failed: $suite (exit $LASTEXITCODE)" }
     } finally { Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue }
 }
 $icon = Join-Path (Get-Location).Path 'obj\launcher.ico'
@@ -41,8 +58,13 @@ $source = if ($env:GITHUB_SHA -match '^[0-9a-fA-F]{40}$') { $env:GITHUB_SHA.ToLo
 $identity = Join-Path (Get-Location).Path 'obj\BuildIdentity.g.cs'
 ('namespace VaumisDevLauncher { internal static class BuildIdentity { internal const string Source = "' + $source + '"; } }') | Set-Content -LiteralPath $identity -Encoding ascii
 
-$exe = Join-Path $dist 'VAUMIS-Dev-Launcher.exe'
-$temp = Join-Path $dist ('build-' + [guid]::NewGuid().ToString('N') + '.exe')
+# Never place a partially validated candidate at the public preview output path.
+$buildId = [guid]::NewGuid().ToString('N')
+$stage = Join-Path (Get-Location).Path ('dist-candidate-' + $buildId)
+$backup = Join-Path (Get-Location).Path ('dist-previous-' + $buildId)
+New-Item -ItemType Directory -Path $stage | Out-Null
+$exe = Join-Path $stage 'VAUMIS-Dev-Launcher.exe'
+$temp = Join-Path $stage ('build-' + $buildId + '.exe')
 try {
     $ui = (Resolve-Path 'src\Dashboard.cs').Path
     & $csc /nologo /target:winexe /platform:anycpu /warnaserror+ /optimize+ /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "/win32icon:$icon" "/resource:$icon,VAUMIS.Launcher.ico" "/out:$temp" $ui $brand $identity (Resolve-Path 'src\WorkspaceControls.cs').Path (Resolve-Path 'src\AssemblyInfo.cs').Path @core
@@ -53,7 +75,7 @@ try {
     if ($p.ExitCode -ne 0) { throw "Application self-test failed (exit $($p.ExitCode))" }
     Move-Item -LiteralPath $temp -Destination $exe -Force
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-    if ($info.ProductName -ne 'VAUMIS Dev Launcher' -or $info.FileVersion -ne '2.4.33.0') { throw 'Product version resource mismatch' }
+    if ($info.ProductName -ne 'VAUMIS Dev Launcher' -or $info.FileVersion -ne '2.4.34.0') { throw 'Product version resource mismatch' }
     Add-Type -AssemblyName System.Drawing
     $embeddedIcon = [Drawing.Icon]::ExtractAssociatedIcon($exe)
     if (!$embeddedIcon) { throw 'Application icon missing' }
@@ -72,12 +94,39 @@ try {
     if (!$denied) { throw 'Unsigned executable passed signing gate' }
     Write-Host 'PASS: version resource, embedded icon extraction, and unsigned publication rejection'
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  VAUMIS-Dev-Launcher.exe" | Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-Preview.ps1') -Destination $dist -Force
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Device-Readiness.ps1') -Destination $dist -Force
-    $manifest = [ordered]@{ product='VAUMIS Dev Launcher'; channel='development-preview'; version='2.4.33'; source_commit=$source; executable='VAUMIS-Dev-Launcher.exe'; sha256=$hash; signed=$false }
-    $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dist 'BUILD-MANIFEST.json') -Encoding UTF8
+    "$hash  VAUMIS-Dev-Launcher.exe" | Set-Content -LiteralPath (Join-Path $stage 'SHA256SUMS.txt') -Encoding ascii
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-Preview.ps1') -Destination $stage -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Device-Readiness.ps1') -Destination $stage -Force
+    $manifest = [ordered]@{ product='VAUMIS Dev Launcher'; channel='development-preview'; version='2.4.34'; source_commit=$source; executable='VAUMIS-Dev-Launcher.exe'; sha256=$hash; signed=$false }
+    $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'BUILD-MANIFEST.json') -Encoding UTF8
     Write-Host "Executable SHA256: $hash"
-    & (Join-Path $PSScriptRoot '..\tests\InstallPreview.Tests.ps1') -PackageDirectory $dist
-    Write-Host 'Unsigned integration preview built, installed in isolated test directory and self-tested.'
-} finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+    & (Join-Path $PSScriptRoot '..\tests\InstallPreview.Tests.ps1') -PackageDirectory $stage
+    $finalHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($finalHash -ne $hash) { throw 'Candidate executable changed during validation' }
+    # Keep any existing output intact if candidate validation fails. Preserve the
+    # previous successful output as a sibling directory rather than deleting it.
+    if (Test-Path -LiteralPath $dist) {
+        $prior = Get-Item -LiteralPath $dist -Force
+        if (!$prior.PSIsContainer -or ($prior.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Existing dist is not a normal directory; refusing replacement'
+        }
+        Move-Item -LiteralPath $dist -Destination $backup -ErrorAction Stop
+    }
+    try {
+        # Rename rather than merge with a destination created by a concurrent build.
+        [IO.Directory]::Move($stage,$dist)
+    } catch {
+        if ((Test-Path -LiteralPath $backup) -and !(Test-Path -LiteralPath $dist)) {
+            [IO.Directory]::Move($backup,$dist)
+        }
+        throw
+    }
+    if (Test-Path -LiteralPath $backup) { Write-Host "Previous validated output retained: $backup" }
+    Write-Host "Validated unsigned development preview: $dist"
+} finally {
+    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+} finally {
+    if ($null -ne $buildLock) { $buildLock.Dispose() }
+}

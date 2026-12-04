@@ -41,6 +41,25 @@ internal static class UiLanguageTests
         foreach(string code in codes)foreach(string key in new[]{"Connect","Connecting…","Network connected","Connection unconfirmed","Connection failed","Sign-in unconfirmed","Not installed","Installing…","Cancelling…","Check network settings","Installation failed"})
         {if(code!="en"&&UiLanguage.Translate(code,key)==key)return 22;count++;}
         if(UiLanguage.Translate("fa","Network connected")!="شبکه متصل است")return 23;count++;
+        // These are actual controls and status messages introduced by the managed
+        // preview. Catalog enumeration alone cannot find missing source keys.
+        foreach(string code in codes)foreach(string key in new[]{
+            "Claude CLI","Claude Code CLI","Claude Desktop","Select Claude CLI","Select Claude Code CLI","Check Claude Desktop","Open Claude CLI","Open Claude Code CLI","Open Claude Desktop","Disconnect","Stop Desktop monitoring",
+            "Checking installation","Checking registered Desktop identity","Checking Desktop package integrity","Opening registered Claude Desktop",
+            "Package present; supported Desktop registration not confirmed.","Registered Store package integrity verified; Code access and connectivity not tested.","Desktop registration found; package integrity not confirmed.",
+            "Desktop monitoring stopped. Close the official app to end its connection.","Desktop monitoring stopped. An already-issued Windows activation may still complete.",
+            "CLI termination requested; waiting for owned process exit.","CLI termination not confirmed. Retry Disconnect or exit the owned console.",
+            "All launcher-owned CLI processes ended; other sessions unchanged.","All observed launcher-owned CLI processes ended.","CLI root ended; owned descendants remain active.",
+            "Cancelled; an issued Windows activation may still complete.",
+            "Exit active work in the official client first. Disconnect will stop all remaining launcher-owned processes for this CLI.",
+            "Exit active work in the official clients first. Closing the launcher will stop remaining launcher-owned CLI processes.",
+            "Windows opens Claude Desktop using its own network settings. Verify Code access in the official app. Existing sessions are not restarted. Open the app?"})
+        {
+            if(!UiLanguage.HasTranslation(code,key)){Console.WriteLine("Missing preview translation: "+code+" / "+key);return 25;}
+            if(code!="en"&&key!="Claude CLI"&&key!="Claude Code CLI"&&key!="Claude Desktop"&&UiLanguage.Translate(code,key)==key)return 26;
+            count++;
+        }
+        if(UiLanguage.Translate("fa","Disconnect")!="قطع اتصال"||UiLanguage.Translate("fa","Stop Desktop monitoring")=="Stop Desktop monitoring")return 27;count++;
         Console.WriteLine("PASS: "+count+" localization assertions");return 0;
     }
 }

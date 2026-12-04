@@ -1,6 +1,8 @@
 name: Windows development build
 on:
   push:
+    branches:
+      - main
     paths:
       - 'src/**'
       - 'assets/**'
@@ -22,6 +24,22 @@ jobs:
           persist-credentials: false
       - name: Static validation
         run: python tests/static_validation.py
+      - name: Verify concurrent build is rejected without changing outputs
+        shell: powershell
+        run: |
+          $lockPath = Join-Path (Get-Location).Path '.vaumis-build.lock'
+          $held = [IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+          try {
+            $rejected = $false
+            try { ./scripts/build.ps1 } catch {
+              if ($_.Exception.Message -notlike 'Build lock unavailable*') { throw }
+              $rejected = $true
+            }
+            if (!$rejected) { throw 'Concurrent build was not rejected' }
+            if (Test-Path -LiteralPath 'dist') { throw 'Rejected build unexpectedly created dist' }
+            if (Test-Path -LiteralPath 'obj') { throw 'Rejected build unexpectedly created obj' }
+            Write-Host 'PASS: concurrent build rejected before output generation'
+          } finally { $held.Dispose() }
       - name: Compile, run offline tests and verify preview installation
         shell: powershell
         run: ./scripts/build.ps1
@@ -39,6 +57,8 @@ jobs:
           path: |
             ui-preview/*.png
             ui-preview/render-dimensions.csv
+            ui-preview/managed-preview/**/*.png
+            ui-preview/managed-preview/render-dimensions.csv
           if-no-files-found: error
           retention-days: 7
       - name: Verify local readiness report without provider traffic

@@ -60,6 +60,53 @@ internal static class RouteSessionGuardTests
         long second=g.Begin();Check(g.TryComplete(second),"explicit recheck succeeds");
         Check(!g.TryRenew(captured)&&!g.TryRevoke(captured)&&g.IsFresh(),"obsolete refresh cannot change explicit success");
         Check(g.TryCaptureFresh(out captured)&&g.TryRevoke(captured)&&!g.IsFresh(),"real refresh failure revokes current lease");
+        // A newly verified result may replace expired authorization only for its own generation.
+        now=4000;first=g.Begin();Check(g.TryComplete(first),"refresh baseline");
+        long started;now=4500;Check(g.TryCaptureRefresh(out captured,out started),"capture fresh refresh");
+        now=5000;Check(!g.IsFresh(),"launch stays locked during expiry");
+        Check(g.TryCompleteRefresh(captured,started)&&g.IsFresh(),"new evidence restores authorization");
+        Check(!g.TryCompleteRefresh(captured,started),"refresh cannot replay");
+        Check(g.TryCaptureRefresh(out captured,out started),"capture before invalidation");
+        g.Invalidate();Check(!g.TryCompleteRefresh(captured,started),"invalidation blocks late refresh");
+        first=g.Begin();Check(g.TryComplete(first)&&g.TryCaptureRefresh(out captured,out started),"capture bounded refresh");
+        now+=1000;Check(!g.TryCompleteRefresh(captured,started),"overlong refresh rejected");
+        // A delayed timer may recover only a naturally expired authorization,
+        // never one cancelled explicitly or invalidated by a network event.
+        now=10000;first=g.Begin();Check(g.TryComplete(first),"delayed timer baseline");
+        now=11000;Check(!g.IsFresh()&&g.HasNaturallyExpiredAuthorization(),"natural expiry permits recheck but locks launch");
+        long recovery;
+        Check(g.TryBeginExpiredRecovery(out recovery)&&!g.IsFresh(),"one independent recovery begins");
+        Check(!g.HasNaturallyExpiredAuthorization(),"pending recovery not reusable");
+        long duplicate;Check(!g.TryBeginExpiredRecovery(out duplicate),"no overlapping expired recovery");
+        Check(g.TryComplete(recovery)&&g.IsFresh(),"successful fresh recovery reauthorizes launch");
+        now=12000;Check(g.HasNaturallyExpiredAuthorization(),"next natural expiry detected");
+        g.Invalidate();Check(!g.TryBeginExpiredRecovery(out recovery),"explicit invalidation cannot recover automatically");
+        first=g.Begin();Check(g.TryComplete(first),"new authorization after invalidation");
+        now=13000;Check(g.TryBeginExpiredRecovery(out recovery),"recovery before network event");
+        g.Invalidate();Check(!g.TryComplete(recovery)&&!g.IsFresh(),"network event rejects recovery completion");
+        first=g.Begin();Check(g.TryComplete(first),"rollback fixture");
+        now=12999;Check(!g.IsFresh()&&!g.HasNaturallyExpiredAuthorization(),"clock rollback never grants recovery");
+        now=15000;Check(!g.TryBeginExpiredRecovery(out recovery),"clock recovery cannot revive invalid authorization");
+        // Observed WebSocket warning: launch locked immediately, one new
+        // generation may complete; no stale or user-cancelled completion.
+        now=20000;first=g.Begin();Check(g.TryComplete(first),"warning recovery baseline");
+        now+=100;Check(g.TryCaptureRefresh(out captured,out started),"capture before warning");
+        Check(g.TryBeginRefreshRecovery(captured,started,out recovery)&&!g.IsFresh(),"warning locks launch");
+        Check(!g.TryBeginRefreshRecovery(captured,started,out duplicate),"warning recovery cannot replay");
+        Check(!g.TryCompleteRefresh(captured,started),"previous refresh cannot overwrite recovery");
+        Check(g.TryComplete(recovery)&&g.IsFresh(),"confirmed recovery restores authorization");
+        Check(g.TryCaptureRefresh(out captured,out started),"capture before user stop");
+        g.Invalidate();Check(!g.TryBeginRefreshRecovery(captured,started,out recovery),"user stop prevents recovery");
+        first=g.Begin();Check(g.TryComplete(first)&&g.TryCaptureRefresh(out captured,out started),"capture before recovery interruption");
+        Check(g.TryBeginRefreshRecovery(captured,started,out recovery),"begin recovery");
+        g.Invalidate();Check(!g.TryComplete(recovery)&&!g.IsFresh(),"network change cancels pending recovery");
+        first=g.Begin();Check(g.TryComplete(first)&&g.TryCaptureRefresh(out captured,out started),"capture before overlong warning");
+        now+=1000;Check(!g.TryBeginRefreshRecovery(captured,started,out recovery),"overlong warning cannot authorize recovery");
+        Check(RouteSessionGuard.RecoveryDelayMilliseconds(1)==30000,"first transient retry waits 30 seconds");
+        Check(RouteSessionGuard.RecoveryDelayMilliseconds(2)==60000,"second transient retry waits 60 seconds");
+        Check(RouteSessionGuard.RecoveryDelayMilliseconds(3)==120000,"third transient retry waits 120 seconds");
+        Check(RouteSessionGuard.RecoveryDelayMilliseconds(4)==300000&&RouteSessionGuard.RecoveryDelayMilliseconds(50)==300000,"retry backoff caps at five minutes");
+        Check(RouteSessionGuard.MaxAutomaticRecoveryAttempts==5,"automatic recovery attempts are bounded");
         bool threw = false;
         try { new RouteSessionGuard(0); } catch (ArgumentOutOfRangeException) { threw = true; }
         Check(threw, "invalid age rejected");

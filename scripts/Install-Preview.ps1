@@ -51,11 +51,13 @@ if ($CreateShortcut) {
             } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($existing) }
         }
         $shortcut = $shell.CreateShortcut($tempLink)
-        $shortcut.TargetPath = $target
-        $shortcut.WorkingDirectory = $version
-        $shortcut.IconLocation = "$target,0"
-        $shortcut.Description = 'VAUMIS Dev Launcher (unsigned development preview)'
-        $shortcut.Save()
+        try {
+            $shortcut.TargetPath = $target
+            $shortcut.WorkingDirectory = $version
+            $shortcut.IconLocation = "$target,0"
+            $shortcut.Description = 'VAUMIS Dev Launcher (unsigned development preview)'
+            $shortcut.Save()
+        } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shortcut) }
         $saved = $shell.CreateShortcut($tempLink)
         try {
             $icon = $saved.IconLocation

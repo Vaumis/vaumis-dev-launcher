@@ -7,6 +7,16 @@ namespace VaumisDevLauncher
     // The clock is monotonic in production and injectable for offline tests.
     internal sealed class RouteSessionGuard
     {
+        internal const int MaxAutomaticRecoveryAttempts=5;
+        // Conservative backoff: no tight retry loop and no model requests.
+        internal static int RecoveryDelayMilliseconds(int attempt)
+        {
+            if(attempt<=1)return 30000;
+            if(attempt==2)return 60000;
+            if(attempt==3)return 120000;
+            return 300000;
+        }
+
         private readonly object gate = new object();
         private readonly Func<long> clock;
         private readonly long maxAgeMs;
@@ -14,6 +24,9 @@ namespace VaumisDevLauncher
         private long verifiedAt;
         private bool pending;
         private bool verified;
+        private bool naturallyExpired;
+        private bool refreshCaptured;
+        private long refreshStartedAt;
 
         internal RouteSessionGuard(long maxAgeMs)
             : this(maxAgeMs, NewClock()) { }
@@ -39,6 +52,8 @@ namespace VaumisDevLauncher
                 generation++;
                 pending = true;
                 verified = false;
+                naturallyExpired = false;
+                refreshCaptured = false;
                 return generation;
             }
         }
@@ -50,6 +65,8 @@ namespace VaumisDevLauncher
                 generation++;
                 pending = false;
                 verified = false;
+                naturallyExpired = false;
+                refreshCaptured = false;
             }
         }
 
@@ -61,6 +78,7 @@ namespace VaumisDevLauncher
                 verifiedAt = clock();
                 pending = false;
                 verified = true;
+                naturallyExpired = false;
                 return true;
             }
         }
@@ -81,7 +99,45 @@ namespace VaumisDevLauncher
             {
                 if(capturedGeneration!=generation||!IsFresh())return false;
                 verifiedAt=clock();
+                refreshCaptured=false;
                 generation++;
+                return true;
+            }
+        }
+
+        // Complete a fresh, independently verified background scan even if the old
+        // launch authorization expired during the scan. A newer generation always wins.
+        internal bool TryCompleteRefresh(long capturedGeneration, long startedAt)
+        {
+            lock(gate)
+            {
+                long now=clock();
+                if(capturedGeneration!=generation||pending||!refreshCaptured||startedAt!=refreshStartedAt)return false;
+                refreshCaptured=false;
+                if(startedAt<verifiedAt||now<startedAt||now-startedAt>=maxAgeMs)return false;
+                verifiedAt=now;verified=true;naturallyExpired=false;generation++;return true;
+            }
+        }
+
+        internal bool TryCaptureRefresh(out long capturedGeneration,out long startedAt)
+        {
+            lock(gate)
+            {
+                capturedGeneration=generation;startedAt=clock();
+                refreshCaptured=IsFresh();refreshStartedAt=startedAt;return refreshCaptured;
+            }
+        }
+
+        // Revoke launch authorization before a single recovery attempt, without
+        // allowing a stale refresh to revive a generation invalidated by the user.
+        internal bool TryBeginRefreshRecovery(long capturedGeneration,long startedAt,out long recoveryGeneration)
+        {
+            lock(gate)
+            {
+                recoveryGeneration=generation;
+                long now=clock();
+                if(capturedGeneration!=generation||pending||!refreshCaptured||startedAt!=refreshStartedAt||now<startedAt||now-startedAt>=maxAgeMs)return false;
+                recoveryGeneration=Begin();
                 return true;
             }
         }
@@ -96,6 +152,29 @@ namespace VaumisDevLauncher
             }
         }
 
+        // Natural age expiry is not a user/network revocation. A caller may
+        // begin one independent full check, but no launch is authorized until it passes.
+        internal bool HasNaturallyExpiredAuthorization()
+        {
+            lock(gate)
+            {
+                if(IsFresh()||pending||!naturallyExpired||refreshCaptured)return false;
+                long now=clock();
+                if(now<verifiedAt||now-verifiedAt<maxAgeMs){naturallyExpired=false;return false;}
+                return true;
+            }
+        }
+        internal bool TryBeginExpiredRecovery(out long scanGeneration)
+        {
+            lock(gate)
+            {
+                scanGeneration=generation;
+                if(!HasNaturallyExpiredAuthorization())return false;
+                scanGeneration=Begin();
+                return true;
+            }
+        }
+
         internal bool IsFresh()
         {
             lock (gate)
@@ -105,6 +184,8 @@ namespace VaumisDevLauncher
                 if (now < verifiedAt || now - verifiedAt >= maxAgeMs)
                 {
                     verified = false;
+                    naturallyExpired=now>=verifiedAt;
+                    if(now<verifiedAt)refreshCaptured=false;
                     return false;
                 }
                 return true;

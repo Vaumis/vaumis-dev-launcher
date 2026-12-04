@@ -26,6 +26,14 @@ namespace VaumisDevLauncher
         [DllImport("kernel32.dll", SetLastError=true)] private static extern IntPtr CreateJobObject(IntPtr attributes, string name);
         [DllImport("kernel32.dll", SetLastError=true)] private static extern bool SetInformationJobObject(IntPtr job, int kind, IntPtr data, uint length);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll",SetLastError=true)] private static extern bool TerminateJobObject(IntPtr job,uint exitCode);
+        [StructLayout(LayoutKind.Sequential)] private struct JobAccounting
+        {
+            public long TotalUserTime,TotalKernelTime,ThisPeriodTotalUserTime,ThisPeriodTotalKernelTime;
+            public uint TotalPageFaultCount,TotalProcesses,ActiveProcesses,TotalTerminatedProcesses;
+        }
+        [DllImport("kernel32.dll",SetLastError=true)]
+        private static extern bool QueryInformationJobObject(IntPtr job,int kind,out JobAccounting data,uint length,IntPtr returned);
         [StructLayout(LayoutKind.Sequential)] private struct BasicLimits
         {
             public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
@@ -232,6 +240,225 @@ namespace VaumisDevLauncher
             {
                 Close(ref proc.Thread); Close(ref proc.Process);
                 if (env != IntPtr.Zero) Marshal.FreeHGlobal(env);
+            }
+        }
+
+        // Separate opt-in ownership API. Existing independent interactive launch paths are unchanged.
+        // The job has no elapsed-time limit; disposal explicitly ends only the owned tree.
+        internal sealed class OwnedInteractiveSession : IDisposable
+        {
+            private readonly object gate = new object();
+            private IntPtr job, process;
+            internal readonly int ProcessId;
+            internal OwnedInteractiveSession(IntPtr ownedJob, IntPtr ownedProcess, int id)
+            { job=ownedJob; process=ownedProcess; ProcessId=id; }
+            internal bool IsRootRunning
+            {
+                get
+                {
+                    lock(gate)
+                    {
+                        if(process==IntPtr.Zero)return false;
+                        uint result=WaitForSingleObject(process,0);
+                        if(result==258)return true;
+                        Require(result==0,"owned interactive observation");
+                        return false;
+                    }
+                }
+            }
+            // Exit evidence comes from the original owned handle, never from PID lookup.
+            internal bool TryGetRootExit(out int exitCode)
+            {
+                lock(gate)
+                {
+                    exitCode=0;
+                    if(process==IntPtr.Zero)return false;
+                    uint wait=WaitForSingleObject(process,0);
+                    if(wait==258)return false;
+                    Require(wait==0,"owned interactive exit observation");
+                    uint exit;
+                    Require(GetExitCodeProcess(process,out exit),"owned interactive exit status");
+                    exitCode=unchecked((int)exit);
+                    return true;
+                }
+            }
+            internal bool HasActiveProcesses
+            {
+                get
+                {
+                    lock(gate)
+                    {
+                        if(job==IntPtr.Zero)return false;
+                        JobAccounting accounting;
+                        Require(QueryInformationJobObject(job,1,out accounting,(uint)Marshal.SizeOf(typeof(JobAccounting)),IntPtr.Zero),"owned job accounting");
+                        return accounting.ActiveProcesses!=0;
+                    }
+                }
+            }
+            // Explicit termination keeps the owned job handle available for subsequent
+            // accounting. Closing a handle alone cannot prove that all processes exited.
+            internal void RequestTermination()
+            {
+                lock(gate)
+                {
+                    if(job==IntPtr.Zero||!HasActiveProcesses)return;
+                    Require(TerminateJobObject(job,1),"owned job termination");
+                }
+            }
+            // Wait for the official client to finish naturally after the user requests exit.
+            // No console control event is broadcast and no other process is addressed by PID.
+            // This observes the root only; descendants remain owned until explicit cleanup.
+            internal bool WaitForRootExit(int milliseconds)
+            {
+                if(milliseconds<0||milliseconds>5000)throw new ArgumentOutOfRangeException("milliseconds");
+                lock(gate)
+                {
+                    if(process==IntPtr.Zero)return true;
+                    uint result=WaitForSingleObject(process,(uint)milliseconds);
+                    if(result==258)return false;
+                    Require(result==0,"owned interactive exit wait");
+                    return true;
+                }
+            }
+            public void Dispose()
+            {
+                lock(gate)
+                {
+                    Close(ref job); Close(ref process);
+                }
+            }
+        }
+
+        // Own only sessions created through this registry. No external process lookup.
+        internal sealed class OwnedCliRegistry : IDisposable
+        {
+            private readonly object gate=new object();
+            private readonly List<OwnedInteractiveSession> codex=new List<OwnedInteractiveSession>();
+            private readonly List<OwnedInteractiveSession> claude=new List<OwnedInteractiveSession>();
+            private bool closed;
+            private List<OwnedInteractiveSession> Select(string client)
+            {
+                if(client=="codex")return codex;
+                if(client=="claude")return claude;
+                throw new ArgumentException("Unknown CLI client.","client");
+            }
+            internal OwnedInteractiveSession Start(string client,ProcessStartInfo psi,CancellationToken token)
+            {
+                lock(gate)
+                {
+                    if(closed)throw new ObjectDisposedException("OwnedCliRegistry");
+                    var sessions=Select(client);
+                    var session=StartOwnedInteractive(psi,token);
+                    try{sessions.Add(session);return session;}
+                    catch{session.Dispose();throw;}
+                }
+            }
+            internal int RunningRoots(string client)
+            {
+                lock(gate)
+                {
+                    int count=0;
+                    foreach(var session in Select(client))if(session.IsRootRunning)count++;
+                    return count;
+                }
+            }
+            internal int ActiveTrees(string client)
+            {
+                lock(gate)
+                {
+                    int count=0;
+                    foreach(var session in Select(client))if(session.HasActiveProcesses)count++;
+                    return count;
+                }
+            }
+            // Never reap based on root exit alone: a live descendant may still own work.
+            internal int ReapCompleted(string client)
+            {
+                lock(gate)
+                {
+                    var sessions=Select(client);
+                    int removed=0;
+                    for(int i=sessions.Count-1;i>=0;i--)
+                    {
+                        if(sessions[i].HasActiveProcesses)continue;
+                        sessions[i].Dispose();sessions.RemoveAt(i);removed++;
+                    }
+                    return removed;
+                }
+            }
+            private static void Stop(List<OwnedInteractiveSession> sessions)
+            {
+                foreach(var session in sessions)session.Dispose();
+                sessions.Clear();
+            }
+            // Explicit forceful cleanup only, after the caller has handled user confirmation.
+            internal bool Disconnect(string client)
+            {
+                lock(gate)
+                {
+                    var sessions=Select(client);
+                    Exception failure=null;
+                    foreach(var session in sessions)
+                    {
+                        try{session.RequestTermination();}
+                        catch(Exception ex){if(failure==null)failure=ex;}
+                    }
+                    if(failure!=null)throw new InvalidOperationException("One or more owned termination requests could not be confirmed.",failure);
+                    // Only the timer/reaper releases handles once job accounting is empty.
+                    // Do not wait on the UI thread, and do not touch another provider.
+                    foreach(var session in sessions)if(session.HasActiveProcesses)return false;
+                    return true;
+                }
+            }
+            public void Dispose()
+            {
+                lock(gate)
+                {
+                    closed=true;
+                    Stop(codex);Stop(claude);
+                }
+            }
+        }
+
+        internal static OwnedInteractiveSession StartOwnedInteractive(ProcessStartInfo psi,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if(psi==null||!Path.IsPathRooted(psi.FileName)||!File.Exists(psi.FileName))
+                throw new ArgumentException("Absolute executable required.");
+            if(!Directory.Exists(psi.WorkingDirectory)||psi.UseShellExecute||
+                psi.RedirectStandardInput||psi.RedirectStandardOutput||psi.RedirectStandardError)
+                throw new ArgumentException("Interactive process requires an existing project and no redirected handles.");
+            IntPtr job=IntPtr.Zero,list=IntPtr.Zero,jobs=IntPtr.Zero,env=IntPtr.Zero;
+            bool listReady=false;
+            ProcessInfo proc=new ProcessInfo();
+            try
+            {
+                job=OpenJob();
+                IntPtr bytes=IntPtr.Zero;
+                InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref bytes);
+                if(bytes==IntPtr.Zero)throw new InvalidOperationException("Startup attributes unavailable.");
+                list=Marshal.AllocHGlobal(bytes);
+                Require(InitializeProcThreadAttributeList(list,1,0,ref bytes),"owned startup attributes");
+                listReady=true;
+                jobs=Marshal.AllocHGlobal(IntPtr.Size);Marshal.WriteIntPtr(jobs,job);
+                Require(UpdateProcThreadAttribute(list,0,new IntPtr(0x0002000D),jobs,new IntPtr(IntPtr.Size),IntPtr.Zero,IntPtr.Zero),"owned creation-time job assignment");
+                var startup=new StartupInfoEx{Attributes=list};
+                startup.Info.Size=Marshal.SizeOf(typeof(StartupInfoEx));
+                env=EnvironmentBlock(psi);
+                token.ThrowIfCancellationRequested();
+                // EXTENDED_STARTUPINFO_PRESENT | CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT
+                Require(CreateProcessW(psi.FileName,new StringBuilder("\""+psi.FileName+"\" "+psi.Arguments),
+                    IntPtr.Zero,IntPtr.Zero,false,0x00080410,env,psi.WorkingDirectory,ref startup,out proc),"owned interactive creation");
+                token.ThrowIfCancellationRequested();
+                var result=new OwnedInteractiveSession(job,proc.Process,checked((int)proc.Id));
+                job=IntPtr.Zero;proc.Process=IntPtr.Zero;
+                return result;
+            }
+            finally
+            {
+                Close(ref job);Close(ref proc.Thread);Close(ref proc.Process);
+                if(listReady)DeleteProcThreadAttributeList(list);
+                foreach(IntPtr memory in new IntPtr[]{list,jobs,env})if(memory!=IntPtr.Zero)Marshal.FreeHGlobal(memory);
             }
         }
 

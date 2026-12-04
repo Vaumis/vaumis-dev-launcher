@@ -98,7 +98,8 @@ namespace VaumisDevLauncher
                 if(Regex.IsMatch(evidence,@"(?i)\b401\b|unauthorized"))causes.Add("Possible authentication rejection");
                 if(Regex.IsMatch(evidence,@"(?i)\b403\b|forbidden"))causes.Add("Possible provider access denial");
                 if(Regex.IsMatch(evidence,@"(?i)\b429\b|rate limit"))causes.Add("Possible rate limit");
-                return causes.Count==0?"Provider HTTP failed; detailed cause not classified. Inspect official Doctor locally.":String.Join("; ",causes.ToArray())+". Review official Doctor locally before changing settings.";
+                string fallback=CheckStatus(checks,"network.websocket_reachability")=="ok"?"Provider HTTP failed while WebSocket succeeded; detailed cause not classified. Inspect official Doctor locally.":"Provider HTTP failed; detailed cause not classified. Inspect official Doctor locally.";
+                return causes.Count==0?fallback:String.Join("; ",causes.ToArray())+". Review official Doctor locally before changing settings.";
             }
             catch(ArgumentException){return "Unrecognized diagnostic report.";}
             catch(InvalidOperationException){return "Unrecognized diagnostic report.";}
@@ -112,6 +113,35 @@ namespace VaumisDevLauncher
             return evidence=="Possible transport timeout"+suffix||
                 evidence=="Possible transport interruption"+suffix||
                 evidence=="Possible transport timeout; Possible transport interruption"+suffix;
+        }
+        internal static bool CodexSameRouteRetryEligible(ProbeResult result)
+        {
+            return CodexTransientRetryEligible(result)||CodexWebSocketWarningRetryEligible(result);
+        }
+        // A successful HTTP probe with a WebSocket-only warning can be rechecked once.
+        // Never retry on access/auth denial, TLS rejection, unknown schemas, or failed checks.
+        internal static bool CodexWebSocketWarningRetryEligible(ProbeResult result)
+        {
+            if(result==null||result.TimedOut||!result.OutputComplete||result.ExitCode!=0)return false;
+            string text=(result.StandardOutput??result.Output??"").Trim();
+            if(text.Length==0||text.Length>24000)return false;
+            try
+            {
+                var root=new JavaScriptSerializer{MaxJsonLength=24000,RecursionLimit=24}.DeserializeObject(text) as Dictionary<string,object>;
+                object schema,overall,raw;
+                if(root==null||!root.TryGetValue("schemaVersion",out schema)||!Object.Equals(schema,1)||!root.TryGetValue("overallStatus",out overall)||!Object.Equals(overall,"warning")||!root.TryGetValue("checks",out raw))return false;
+                var checks=raw as Dictionary<string,object>;
+                if(checks==null||CheckStatus(checks,"network.provider_reachability")!="ok"||CheckStatus(checks,"network.websocket_reachability")!="warning")return false;
+                foreach(string key in checks.Keys)
+                {
+                    if(key=="network.websocket_reachability")continue;
+                    if(CheckStatus(checks,key)!="ok")return false;
+                }
+                string evidence=new JavaScriptSerializer{MaxJsonLength=24000,RecursionLimit=24}.Serialize(checks["network.websocket_reachability"]);
+                return !Regex.IsMatch(evidence,@"(?i)\b(401|403|407|429)\b|unauthori[sz]ed|forbidden|denied|certificate|rate.limit|authentication|policy|quota");
+            }
+            catch(ArgumentException){return false;}
+            catch(InvalidOperationException){return false;}
         }
         private static string SafeStatus(object value)
         {return Object.Equals(value,"ok")?"ok":Object.Equals(value,"warning")?"warning":Object.Equals(value,"fail")?"fail":"unknown";}

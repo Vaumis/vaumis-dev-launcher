@@ -47,6 +47,79 @@ namespace VaumisDevLauncher
                 "-NoLogo -NoProfile -NonInteractive -Command \"$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'OpenAI.Codex' | Where-Object { $_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' }); if ($p.Count -eq 0) { 'MISSING' } elseif ($p.Count -eq 1) { if ([string]$p[0].Status -eq 'Ok') { 'OK' } else { 'UNHEALTHY' } } else { 'UNKNOWN' }\"")
             {UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         }
+        // Independent Claude Desktop inventory; package presence is not publisher
+        // trust, Code entitlement, authenticated connectivity or process ownership.
+        // Observed MSIX family, separate from Codex. Registration is not proof
+        // of content integrity, entitlement, or process ownership.
+        private static readonly Regex ClaudeId=new Regex(@"\AClaude_pzs8sxrjxfjjc![A-Za-z0-9][A-Za-z0-9._-]{0,127}\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        internal static bool IsClaudeDesktopId(string value){return value!=null&&ClaudeId.IsMatch(value);}
+        internal static string SelectClaudeDesktopId(ProbeResult result)
+        {
+            if(result==null||result.TimedOut||!result.OutputComplete||result.ExitCode!=0)return null;
+            var ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(string raw in (result.StandardOutput??result.Output??"").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries))
+            {
+                string id=raw.Trim();
+                if(id.Length==0)continue;
+                if(!IsClaudeDesktopId(id))return null;
+                ids.Add(id);
+            }
+            if(ids.Count!=1)return null;
+            foreach(string id in ids)return id;
+            return null;
+        }
+        internal static ProcessStartInfo ClaudeDesktopRegistration()
+        {
+            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'Claude' | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' }); if ($p.Count -ne 1 -or [string]$p[0].Status -ne 'Ok' -or $p[0].IsDevelopmentMode) { exit 91 }; if ([string]$p[0].SignatureKind -notin @('Store','Developer','Enterprise')) { exit 92 }; Get-StartApps | Where-Object { $_.AppID -like 'Claude_pzs8sxrjxfjjc!*' } | ForEach-Object { $_.AppID }";
+            return EncodedPowerShell(script);
+        }
+        // Verify exact Windows package identity and integrity; non-Store packages also require a valid Anthropic-signed registered executable.
+        // Return only registration evidence, never account data or filesystem paths.
+        internal static ProcessStartInfo ClaudeDesktopIntegrity()
+        {
+            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'Claude' | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' }); if ($p.Count -ne 1 -or [string]$p[0].Status -ne 'Ok' -or $p[0].IsDevelopmentMode -or [string]$p[0].SignatureKind -notin @('Store','Developer','Enterprise')) { exit 91 }; try { Add-Type -AssemblyName System.Runtime.WindowsRuntime; $manager=[Activator]::CreateInstance([Windows.Management.Deployment.PackageManager,Windows.Management.Deployment,ContentType=WindowsRuntime]); $package=$manager.FindPackageForUser('',[string]$p[0].PackageFullName); if ($null -eq $package -or [string]$package.SignatureKind -ne [string]$p[0].SignatureKind -or $package.IsDevelopmentMode -or $package.Id.FamilyName -ne 'Claude_pzs8sxrjxfjjc' -or $package.Id.FullName -ne $p[0].PackageFullName -or -not $package.Status.VerifyIsOK() -or -not [string]::Equals($package.InstalledLocation.Path,$p[0].InstallLocation,[StringComparison]::OrdinalIgnoreCase)) { exit 92 }; if ([string]$p[0].SignatureKind -ne 'Store') { $manifest=Get-AppxPackageManifest -Package $p[0].PackageFullName; $apps=@($manifest.Package.Applications.Application | Where-Object { $_.Id -and $_.Executable }); $claudeApps=@($apps | Where-Object { [IO.Path]::GetFileName([string]$_.Executable) -ieq 'claude.exe' }); if ($claudeApps.Count -ne 1) { [Console]::Error.WriteLine('VDL_CLAUDE_INTEGRITY_PRIMARY_APP_AMBIGUOUS'); exit 97 }; $primary=$claudeApps[0]; $root=[IO.Path]::GetFullPath($p[0].InstallLocation).TrimEnd([char]92)+[char]92; $exe=[IO.Path]::GetFullPath((Join-Path $root ([string]$primary.Executable))); if (-not $exe.StartsWith($root,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($exe) -ine 'claude.exe' -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { [Console]::Error.WriteLine('VDL_CLAUDE_INTEGRITY_PRIMARY_EXE_INVALID'); exit 97 }; $sig=Get-AuthenticodeSignature -LiteralPath $exe; if ([string]$sig.Status -ne 'Valid' -or $null -eq $sig.SignerCertificate -or $sig.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false) -notin @('Anthropic, PBC','Anthropic PBC')) { exit 98 }; if ($package.Id.Publisher -ne $p[0].Publisher) { exit 98 } }; $operation=$package.VerifyContentIntegrityAsync(); $methods=@([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and $_.GetGenericArguments().Length -eq 1 -and $_.GetParameters().Length -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq ('IAsyncOperation'+[char]96+'1') }); if ($methods.Count -ne 1) { exit 93 }; $task=$methods[0].MakeGenericMethod([bool]).Invoke($null,@($operation)); if (-not $task.Wait(20000)) { exit 94 }; if (-not $task.Result) { exit 95 } } catch { exit 93 }; $current=@(Get-AppxPackage -Name 'Claude' | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' }); if ($current.Count -ne 1 -or $current[0].PackageFullName -ne $p[0].PackageFullName -or [string]$current[0].Status -ne 'Ok' -or $current[0].IsDevelopmentMode -or [string]$current[0].SignatureKind -ne [string]$p[0].SignatureKind) { exit 96 }; $appId=$null; if ([string]$p[0].SignatureKind -ne 'Store') { $appId=[string]$p[0].PackageFamilyName+'!'+[string]$primary.Id; $start=@(Get-StartApps | Where-Object { $_.AppID -eq $appId }) } else { $start=@(Get-StartApps | Where-Object { $_.AppID -like 'Claude_pzs8sxrjxfjjc!*' }) }; if ($start.Count -ne 1) { [Console]::Error.WriteLine('VDL_CLAUDE_INTEGRITY_START_MENU_ID_MISMATCH'); exit 99 }; $start[0].AppID";
+            return EncodedPowerShell(script);
+        }
+        internal static string ClaudeDesktopIntegrityFailure(ProbeResult result)
+        {
+            if(result==null)return "integrity probe unavailable";
+            if(result.TimedOut)return "integrity probe timed out";
+            if(!result.OutputComplete)return "integrity probe output incomplete";
+            string output=result.Output??"";
+            if(output.IndexOf("VDL_CLAUDE_INTEGRITY_PRIMARY_APP_AMBIGUOUS",StringComparison.Ordinal)>=0)return "manifest does not expose exactly one Claude.exe application entry";
+            if(output.IndexOf("VDL_CLAUDE_INTEGRITY_PRIMARY_EXE_INVALID",StringComparison.Ordinal)>=0)return "Claude.exe is missing or its path is outside the registered package";
+            if(output.IndexOf("VDL_CLAUDE_INTEGRITY_START_MENU_ID_MISMATCH",StringComparison.Ordinal)>=0)return "verified manifest application does not match one Start menu registration";
+            if(result.ExitCode==0)return SelectClaudeDesktopId(result)==null?"integrity probe returned no unique supported Start menu application ID":null;
+            switch(result.ExitCode)
+            {
+                case 91:return "registered package status, development mode, or signature type is unsupported";
+                case 92:return "package identity or installed location did not match";
+                case 93:return "Windows package verification API failed";
+                case 94:return "package content integrity check timed out";
+                case 95:return "Windows package content integrity verification failed";
+                case 96:return "package changed during verification";
+                case 97:return "package manifest does not expose one safe Claude.exe entry";
+                case 98:return "Anthropic executable signature or package publisher verification failed";
+                case 99:return "verified application ID is not uniquely registered";
+                default:return "integrity probe failed (exit "+result.ExitCode+")";
+            }
+        }
+        internal static ProcessStartInfo ClaudeDesktopInventory()
+        {
+            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'Claude' | Where-Object { $_.Name -eq 'Claude' }); if ($p.Count -eq 0) { 'MISSING' } elseif ($p.Count -eq 1) { if ([string]$p[0].Status -eq 'Ok') { 'PRESENT' } else { 'UNHEALTHY' } } else { 'UNKNOWN' }";
+            return EncodedPowerShell(script);
+        }
+        internal static string ClaudeDesktopInventoryStatus(ProbeResult result)
+        {
+            if(result==null||result.TimedOut||!result.OutputComplete||result.ExitCode!=0)return "unknown";
+            switch((result.StandardOutput??result.Output??"").Trim())
+            {
+                case "PRESENT":return "package present; identity and Code access not verified";
+                case "MISSING":return "registered package not found; other installation types not checked";
+                case "UNHEALTHY":return "registered package unhealthy";
+                default:return "unknown";
+            }
+        }
         internal static ProcessStartInfo Discovery()
         {
             string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
@@ -148,6 +221,43 @@ namespace VaumisDevLauncher
             worker.IsBackground=true;worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.Start();
             return completion.Task;
         }
+        [DllImport("kernel32.dll",SetLastError=true)]
+        private static extern IntPtr OpenProcess(uint desiredAccess,bool inherit,uint processId);
+        [DllImport("kernel32.dll",SetLastError=true)]
+        private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll",SetLastError=true)]
+        private static extern uint WaitForSingleObject(IntPtr handle,uint milliseconds);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        private static extern int GetPackageFamilyName(IntPtr process,ref uint length,System.Text.StringBuilder familyName);
+
+        internal static bool MatchesRegisteredFamily(string id,string family)
+        {
+            if(!IsSupportedId(id)&&!IsClaudeDesktopId(id))return false;
+            return String.Equals(id.Substring(0,id.IndexOf('!')),family,StringComparison.OrdinalIgnoreCase);
+        }
+        // Broker PID is an observation hint, NOT ownership. Inspect package identity
+        // through a query-only process handle, never request termination rights.
+        internal static string ObserveRegisteredProcess(uint pid,string id)
+        {
+            if(pid==0||pid>Int32.MaxValue||(!IsSupportedId(id)&&!IsClaudeDesktopId(id)))return "unknown";
+            IntPtr handle=IntPtr.Zero;
+            try
+            {
+                // SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+                handle=OpenProcess(0x00101000,false,pid);
+                if(handle==IntPtr.Zero)return "unknown";
+                if(WaitForSingleObject(handle,0)!=258)return "unknown";
+                uint length=0;
+                if(GetPackageFamilyName(handle,ref length,null)!=122||length==0||length>256)return "package identity unavailable";
+                var family=new System.Text.StringBuilder((int)length);
+                if(GetPackageFamilyName(handle,ref length,family)!=0)return "package identity unavailable";
+                if(!MatchesRegisteredFamily(id,family.ToString()))return "package identity mismatch";
+                if(WaitForSingleObject(handle,0)!=258)return "unknown";
+                return "matching package process observed; ownership and connectivity not verified";
+            }
+            catch(Exception){return "unknown";}
+            finally{if(handle!=IntPtr.Zero)CloseHandle(handle);}
+        }
         internal static string ObserveProcess(uint processId)
         {
             if(processId==0||processId>Int32.MaxValue)return "unknown";
@@ -235,6 +345,29 @@ namespace VaumisDevLauncher
         internal static uint Request(string id)
         {
             if (!IsSupportedId(id)) throw new ArgumentException("Unsupported package identity.");
+            return RequestRegisteredApplication(id);
+        }
+        // Only the distinct Claude registration is accepted here. The caller must
+        // independently confirm fresh package integrity before requesting activation.
+        internal static System.Threading.Tasks.Task<uint> RequestClaudeAsync(string id,System.Threading.CancellationToken token)
+        {
+            if(!IsClaudeDesktopId(id))throw new ArgumentException("Unsupported Claude package identity.");
+            var completion=new System.Threading.Tasks.TaskCompletionSource<uint>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+            var worker=new System.Threading.Thread(delegate()
+            {
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    completion.TrySetResult(RequestRegisteredApplication(id));
+                }
+                catch(OperationCanceledException){completion.TrySetCanceled();}
+                catch(Exception ex){completion.TrySetException(ex);}
+            });
+            worker.IsBackground=true;worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.Start();
+            return completion.Task;
+        }
+        private static uint RequestRegisteredApplication(string id)
+        {
             Type type = Type.GetTypeFromCLSID(new Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"), true);
             object instance = Activator.CreateInstance(type);
             try
