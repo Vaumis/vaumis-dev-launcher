@@ -26,6 +26,13 @@ namespace VaumisDevLauncher
         [DllImport("kernel32.dll", SetLastError=true)] private static extern IntPtr CreateJobObject(IntPtr attributes, string name);
         [DllImport("kernel32.dll", SetLastError=true)] private static extern bool SetInformationJobObject(IntPtr job, int kind, IntPtr data, uint length);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+        [StructLayout(LayoutKind.Sequential)] private struct JobAccounting
+        {
+            public long TotalUserTime,TotalKernelTime,ThisPeriodTotalUserTime,ThisPeriodTotalKernelTime;
+            public uint TotalPageFaultCount,TotalProcesses,ActiveProcesses,TotalTerminatedProcesses;
+        }
+        [DllImport("kernel32.dll",SetLastError=true)]
+        private static extern bool QueryInformationJobObject(IntPtr job,int kind,out JobAccounting data,uint length,IntPtr returned);
         [StructLayout(LayoutKind.Sequential)] private struct BasicLimits
         {
             public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
@@ -258,6 +265,19 @@ namespace VaumisDevLauncher
                     }
                 }
             }
+            internal bool HasActiveProcesses
+            {
+                get
+                {
+                    lock(gate)
+                    {
+                        if(job==IntPtr.Zero)return false;
+                        JobAccounting accounting;
+                        Require(QueryInformationJobObject(job,1,out accounting,(uint)Marshal.SizeOf(typeof(JobAccounting)),IntPtr.Zero),"owned job accounting");
+                        return accounting.ActiveProcesses!=0;
+                    }
+                }
+            }
             // Wait for the official client to finish naturally after the user requests exit.
             // No console control event is broadcast and no other process is addressed by PID.
             // This observes the root only; descendants remain owned until explicit cleanup.
@@ -313,6 +333,21 @@ namespace VaumisDevLauncher
                     int count=0;
                     foreach(var session in Select(client))if(session.IsRootRunning)count++;
                     return count;
+                }
+            }
+            // Never reap based on root exit alone: a live descendant may still own work.
+            internal int ReapCompleted(string client)
+            {
+                lock(gate)
+                {
+                    var sessions=Select(client);
+                    int removed=0;
+                    for(int i=sessions.Count-1;i>=0;i--)
+                    {
+                        if(sessions[i].HasActiveProcesses)continue;
+                        sessions[i].Dispose();sessions.RemoveAt(i);removed++;
+                    }
+                    return removed;
                 }
             }
             private static void Stop(List<OwnedInteractiveSession> sessions)
