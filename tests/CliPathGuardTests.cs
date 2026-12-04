@@ -79,7 +79,15 @@ internal static class CliPathGuardTests
             File.WriteAllText(portableExe,"synthetic");
             Check(CliPathGuard.ResolveInstalled("claude",project,null,home,local)==portableExe,"WinGet portable Claude installation discovered without PATH alias");
             Check(CliPathGuard.ResolveInstalled("claude",local,null,home,local)==claude,"WinGet fallback excludes project");
+            string links=Path.Combine(local,@"Microsoft\WinGet\Links");
+            Directory.CreateDirectory(links);
+            string linkExe=Path.Combine(links,"claude.exe");
+            File.WriteAllText(linkExe,"synthetic");
+            Check(CliPathGuard.ResolveInstalled("claude",project,null,home,local)==portableExe,"existing package keeps precedence over command link");
             File.Delete(portableExe);
+            Check(CliPathGuard.ResolveInstalled("claude",project,null,home,local)==linkExe,"existing WinGet link found without PATH");
+            Check(CliPathGuard.ResolveInstalled("claude",local,null,home,local)==claude,"WinGet links inside selected project excluded");
+            File.Delete(linkExe);
             string nativeCodex=Path.Combine(codexNative,"codex.exe");
             Check(CliPathGuard.ResolveInstalled("codex",project,null,home,local)==null,"no cross-tool substitution");
             File.WriteAllText(nativeCodex,"synthetic");
