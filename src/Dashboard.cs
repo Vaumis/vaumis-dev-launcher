@@ -522,7 +522,15 @@ namespace VaumisDevLauncher
                     var registration=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.ClaudeDesktopRegistration(),15000,own.Token);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     string id=DesktopActivation.SelectClaudeDesktopId(registration);
-                    evidence=id==null?"Package present; supported Desktop registration not confirmed.":"Supported Desktop registration found; package integrity and Code access not verified.";
+                    evidence="Package present; supported Desktop registration not confirmed.";
+                    if(id!=null)
+                    {
+                        if(!closing){claudeDesktopInventoryEvidence="Checking Desktop package integrity";RenderUpdate();}
+                        var integrity=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.ClaudeDesktopIntegrity(),40000,own.Token);},own.Token);
+                        own.Token.ThrowIfCancellationRequested();
+                        string verifiedId=DesktopActivation.SelectClaudeDesktopId(integrity);
+                        evidence=String.Equals(id,verifiedId,StringComparison.OrdinalIgnoreCase)?"Registered Store package integrity verified; Code access and connectivity not tested.":"Desktop registration found; package integrity not confirmed.";
+                    }
                 }
                 if(!closing)claudeDesktopInventoryEvidence=evidence;
             }
