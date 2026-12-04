@@ -69,10 +69,7 @@ try {
     $ui = (Resolve-Path 'src\Dashboard.cs').Path
     & $csc /nologo /target:winexe /platform:anycpu /warnaserror+ /optimize+ /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "/win32icon:$icon" "/resource:$icon,VAUMIS.Launcher.ico" "/out:$temp" $ui $brand $identity (Resolve-Path 'src\WorkspaceControls.cs').Path (Resolve-Path 'src\AssemblyInfo.cs').Path @core
     if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed' }
-    $p = Start-Process -FilePath $temp -ArgumentList '--self-test' -PassThru
-    if (!$p.WaitForExit(60000)) { $p.Kill(); if (Test-Path -LiteralPath "$temp.self-test.log") { Get-Content -LiteralPath "$temp.self-test.log" }; throw 'Self-test timed out' }
-    if (Test-Path -LiteralPath "$temp.self-test.log") { Get-Content -LiteralPath "$temp.self-test.log"; Remove-Item -LiteralPath "$temp.self-test.log" -Force }
-    if ($p.ExitCode -ne 0) { throw "Application self-test failed (exit $($p.ExitCode))" }
+    Write-Host 'PASS: candidate executable compiled; full self-test will run once on the hash-verified installed copy.'
     Move-Item -LiteralPath $temp -Destination $exe -Force
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
     if ($info.ProductName -ne 'VAUMIS Dev Launcher' -or $info.FileVersion -ne '2.4.34.0') { throw 'Product version resource mismatch' }

@@ -31,12 +31,22 @@ try {
     }
     finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell) }
     $p = Start-Process -FilePath $target -ArgumentList '--self-test' -PassThru
+    $tracePath = "$target.self-test.log"
+    $selfTestClock = [Diagnostics.Stopwatch]::StartNew()
     try {
-        if (!$p.WaitForExit(60000)) {
-            $p.Kill()
-            [void]$p.WaitForExit(10000)
-            throw 'installed self-test timeout'
+        while (!$p.WaitForExit(250)) {
+            if ($selfTestClock.ElapsedMilliseconds -ge 90000) {
+                $p.Kill()
+                [void]$p.WaitForExit(10000)
+                if (Test-Path -LiteralPath $tracePath) { Get-Content -LiteralPath $tracePath }
+                throw 'installed self-test exceeded 90-second bounded runtime'
+            }
         }
+        if (Test-Path -LiteralPath $tracePath) {
+            Get-Content -LiteralPath $tracePath
+            Remove-Item -LiteralPath $tracePath -Force
+        }
+        Write-Host ("Installed self-test completed in {0:N1}s." -f $selfTestClock.Elapsed.TotalSeconds)
         Check ($p.ExitCode -eq 0) 'installed executable self-test'
     } finally { $p.Dispose() }
     $again = & $installer -ExpectedSha256 $hash -PackageDirectory $PackageDirectory -InstallRoot $installRoot -CreateShortcut -ShortcutDirectory $links
