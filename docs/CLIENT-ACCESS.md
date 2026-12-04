@@ -43,7 +43,7 @@ Claude Code was not discovered, so no provider network check occurred. No valid 
 
 The launcher uses the official `Anthropic.ClaudeCode` package, user scope, explicit agreements, verbose logging, and the selected Windows route via `--proxy` or `--no-proxy`; mixed routes are refused rather than silently bypassed. The current report-driven change records a sanitized WinGet version and the validated option names while redacting the proxy value. Windows App Installer writes verbose logs locally under:
 
-`%LOCALAPPDATA%\\Packages\\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\\LocalState\\DiagOutputDir`
+`%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir`
 
 Do not paste raw logs: they may contain local paths, source URLs or machine-specific details. Inspect the local verbose log and recorded App Installer version before another attempt. The launcher must verify local discovery and `claude --version` after the installer exits; a download-stage message is never proof of installation.
 
