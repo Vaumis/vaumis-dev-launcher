@@ -49,6 +49,30 @@ namespace VaumisDevLauncher
         }
         // Independent Claude Desktop inventory; package presence is not publisher
         // trust, Code entitlement, authenticated connectivity or process ownership.
+        // Observed MSIX family, separate from Codex. Registration is not proof
+        // of content integrity, entitlement, or process ownership.
+        private static readonly Regex ClaudeId=new Regex(@"\AClaude_pzs8sxrjxfjjc![A-Za-z0-9][A-Za-z0-9._-]{0,127}\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        internal static bool IsClaudeDesktopId(string value){return value!=null&&ClaudeId.IsMatch(value);}
+        internal static string SelectClaudeDesktopId(ProbeResult result)
+        {
+            if(result==null||result.TimedOut||!result.OutputComplete||result.ExitCode!=0)return null;
+            var ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(string raw in (result.StandardOutput??result.Output??"").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries))
+            {
+                string id=raw.Trim();
+                if(id.Length==0)continue;
+                if(!IsClaudeDesktopId(id))return null;
+                ids.Add(id);
+            }
+            if(ids.Count!=1)return null;
+            foreach(string id in ids)return id;
+            return null;
+        }
+        internal static ProcessStartInfo ClaudeDesktopRegistration()
+        {
+            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'Claude' | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' }); if ($p.Count -ne 1 -or [string]$p[0].Status -ne 'Ok' -or $p[0].IsDevelopmentMode) { exit 91 }; if ([string]$p[0].SignatureKind -ne 'Store') { exit 92 }; Get-StartApps | Where-Object { $_.AppID -like 'Claude_pzs8sxrjxfjjc!*' } | ForEach-Object { $_.AppID }";
+            return EncodedPowerShell(script);
+        }
         internal static ProcessStartInfo ClaudeDesktopInventory()
         {
             const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'Claude' | Where-Object { $_.Name -eq 'Claude' }); if ($p.Count -eq 0) { 'MISSING' } elseif ($p.Count -eq 1) { if ([string]$p[0].Status -eq 'Ok') { 'PRESENT' } else { 'UNHEALTHY' } } else { 'UNKNOWN' }";
