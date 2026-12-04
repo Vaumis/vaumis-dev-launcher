@@ -118,6 +118,20 @@ namespace VaumisDevLauncher
             }
         }
 
+        // Revoke launch authorization before a single recovery attempt, without
+        // allowing a stale refresh to revive a generation invalidated by the user.
+        internal bool TryBeginRefreshRecovery(long capturedGeneration,long startedAt,out long recoveryGeneration)
+        {
+            lock(gate)
+            {
+                recoveryGeneration=generation;
+                long now=clock();
+                if(capturedGeneration!=generation||pending||!refreshCaptured||startedAt!=refreshStartedAt||now<startedAt||now-startedAt>=maxAgeMs)return false;
+                recoveryGeneration=Begin();
+                return true;
+            }
+        }
+
         internal bool TryRevoke(long capturedGeneration)
         {
             lock(gate)
