@@ -44,7 +44,7 @@ internal static class UiLanguageTests
         // These are actual controls and status messages introduced by the managed
         // preview. Catalog enumeration alone cannot find missing source keys.
         foreach(string code in codes)foreach(string key in new[]{
-            "Claude CLI","Claude Desktop","Select Claude CLI","Check Claude Desktop","Open Claude CLI","Open Claude Desktop","Disconnect","Stop Desktop monitoring",
+            "Claude CLI","Claude Code CLI","Claude Desktop","Select Claude CLI","Select Claude Code CLI","Check Claude Desktop","Open Claude CLI","Open Claude Code CLI","Open Claude Desktop","Disconnect","Stop Desktop monitoring",
             "Checking installation","Checking registered Desktop identity","Checking Desktop package integrity","Opening registered Claude Desktop",
             "Package present; supported Desktop registration not confirmed.","Registered Store package integrity verified; Code access and connectivity not tested.","Desktop registration found; package integrity not confirmed.",
             "Desktop monitoring stopped. Close the official app to end its connection.","Desktop monitoring stopped. An already-issued Windows activation may still complete.",
