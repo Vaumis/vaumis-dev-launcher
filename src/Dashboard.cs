@@ -1423,7 +1423,7 @@ namespace VaumisDevLauncher
                 consent.Checked=true;
                 if(!consent.Checked)return;
             }
-            BeginScan();
+            if(tool.SelectedIndex==1)BeginScan(false,false,true);else BeginScan();
         }
         private static bool MissingCodexDependency(ProbeResult result)
         {return result!=null&&!result.TimedOut&&result.ExitCode!=0&&result.OutputComplete&&(result.Output??"").IndexOf("Missing optional dependency @openai/codex-",StringComparison.Ordinal)>=0;}
@@ -1521,7 +1521,7 @@ namespace VaumisDevLauncher
             if(!CanOpenCli(CurrentCheck)){RenderUpdate();return;}
             if(launchOverride!=null)launchOverride();else Launch();
         }
-        private async void BeginScan(bool offerMissingInstall=false,bool openAfterCheck=false)
+        private async void BeginScan(bool offerMissingInstall=false,bool openAfterCheck=false,bool explicitClaudeRepair=false)
         {
             if (active != null || updating || launchPending) return;
             if(!ValidRouteInput(mode.Text,proxy.Text)){RenderRouteInput();return;}
@@ -1529,7 +1529,7 @@ namespace VaumisDevLauncher
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             BeginActivity(selectedTool,true,"Starting a new readiness check.");
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
-            bool allowRepair=selectedTool=="codex"?autoRepair.Checked:false,repairAttempted=false,offerInstall=false,openReady=false;
+            bool allowRepair=selectedTool=="codex"?autoRepair.Checked:explicitClaudeRepair&&autoRepairClaude.Checked,repairAttempted=false,offerInstall=false,openReady=false;
             var own = new CancellationTokenSource();
             active = own; scan.Enabled = daily.Enabled = readinessButton.Enabled = false; cancel.Enabled = true; RenderUpdate();
             long generation = guard.Begin();
