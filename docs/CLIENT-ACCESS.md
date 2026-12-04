@@ -31,3 +31,18 @@ Claude Desktop is a separate graphical application. The launcher checks the exac
 Claude CLI setup is user-initiated from the official setup action and may require Windows App Installer/WinGet agreements and network access. Cancelling setup is not a successful installation. Re-run local discovery and `claude --version` after setup. Never paste API keys, OAuth tokens, raw auth output or account files into diagnostics.
 
 Offline Windows CI validates compilation, process ownership fixtures, route/session guards, localization, UI rendering and packaging structure. It cannot certify live provider access, account eligibility, a real signed Claude Desktop package on a target machine, or long-running user sessions. Those require explicit Windows acceptance testing.
+
+
+## December 4 live-device findings and follow-up
+
+The latest user-device run showed Codex CLI HTTPS and official Doctor HTTP/WebSocket checks passing repeatedly during the observed four-minute window. This does not prove a model request or long-running interactive session. Codex Desktop's bundled-engine probe is separate from the running GUI session.
+
+Claude Desktop registration succeeded but its integrity probe returned exit 97. In the previous implementation, non-Store package validation rejected any manifest with other than exactly one executable application entry, even if a single primary `Claude.exe` was present. The updated check selects exactly one `Claude.exe` entry among manifest applications, keeps package-root containment, Anthropic Authenticode signer, publisher equality, Windows package identity and content-integrity checks, and binds the returned Start menu ID to that manifest entry. Exit 97/99 now has a sanitized explanation. Unknown or ambiguous identities remain blocked; no trust check is bypassed.
+
+Claude Code was not discovered, so no provider network check occurred. The user cancelled WinGet while its output indicated package download. Cancellation before the five-minute process timeout is not proof of installation failure. The launcher now enables WinGet verbose logs; Windows App Installer writes them locally under:
+
+`%LOCALAPPDATA%\\Packages\\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\\LocalState\\DiagOutputDir`
+
+Do not paste raw logs: they may contain local paths, source URLs or machine-specific details. After cancellation, check whether the package was installed before starting another installation. The launcher must not infer success from a download-stage message; it verifies local discovery and `claude --version` after the installer exits.
+
+Microsoft documents `--verbose-logs`, `--log`, and the default log directory in the WinGet install/troubleshooting documentation. Claude Code documents WinGet as a supported Windows installation method. These are installation/diagnostic paths, not proof of account or model access.

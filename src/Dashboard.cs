@@ -569,7 +569,7 @@ namespace VaumisDevLauncher
                         if(!closing){claudeDesktopInventoryEvidence="Checking Desktop package integrity";RenderUpdate();}
                         var integrity=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.ClaudeDesktopIntegrity(),40000,own.Token);},own.Token);
                         own.Token.ThrowIfCancellationRequested();
-                        Write("[claude-desktop] Integrity probe exit="+integrity.ExitCode+"; timeout="+integrity.TimedOut+"; output complete="+integrity.OutputComplete+".");
+                        string integrityFailure=DesktopActivation.ClaudeDesktopIntegrityFailure(integrity);Write("[claude-desktop] Integrity probe exit="+integrity.ExitCode+"; timeout="+integrity.TimedOut+"; output complete="+integrity.OutputComplete+(integrityFailure==null?"":"; "+integrityFailure)+".");
                         string verifiedId=DesktopActivation.SelectClaudeDesktopId(integrity);
                         bool verified=String.Equals(id,verifiedId,StringComparison.OrdinalIgnoreCase);
                         if(verified&&!closing)claudeDesktopVerifiedId=verifiedId;
@@ -645,7 +645,7 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 string id=DesktopActivation.SelectClaudeDesktopId(integrity);
                 if(closing)return;
-                if(id==null||!String.Equals(id,expected,StringComparison.OrdinalIgnoreCase)){claudeDesktopInventoryEvidence="Desktop verification expired or unavailable.";return;}
+                if(id==null||!String.Equals(id,expected,StringComparison.OrdinalIgnoreCase)){string integrityFailure=DesktopActivation.ClaudeDesktopIntegrityFailure(integrity);if(!String.IsNullOrEmpty(integrityFailure))Write("[claude-desktop] Revalidation: "+integrityFailure+".");claudeDesktopInventoryEvidence="Desktop verification expired or unavailable.";return;}
                 if(updating||(mode.Text!="System"&&mode.Text!="Direct")){claudeDesktopInventoryEvidence="Desktop verification expired or unavailable.";return;}
                 claudeDesktopInventoryEvidence="Opening registered Claude Desktop";RenderUpdate();
                 var activation=DesktopActivation.RequestClaudeAsync(id,own.Token);
@@ -735,7 +735,7 @@ namespace VaumisDevLauncher
         {
             if(String.IsNullOrEmpty(winget)||!Path.IsPathRooted(winget)||!String.Equals(Path.GetFileName(winget),"winget.exe",StringComparison.OrdinalIgnoreCase)||!File.Exists(winget))
                 throw new InvalidOperationException("Windows App Installer is unavailable.");
-            return new ProcessStartInfo(winget,"install --id Anthropic.ClaudeCode --exact --source winget --scope user --silent --disable-interactivity --accept-package-agreements --accept-source-agreements")
+            return new ProcessStartInfo(winget,"install --id Anthropic.ClaudeCode --exact --source winget --scope user --silent --disable-interactivity --accept-package-agreements --accept-source-agreements --verbose-logs")
                 {UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         }
         internal static string ClaudeInstallerStage(string snapshot)
@@ -806,7 +806,7 @@ namespace VaumisDevLauncher
             try
             {
                 string alias=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps","winget.exe");
-                WriteActivity("Running official Windows package manager: Anthropic.ClaudeCode; user scope; one attempt; existing Windows route.");
+                WriteActivity("Running official Windows package manager: Anthropic.ClaudeCode; user scope; one attempt; existing Windows route.");WriteActivity("Verbose WinGet diagnostics are enabled and remain in the local Windows App Installer log directory; launcher output shows install stages, not byte-level progress.");
                 string lastStage=null;
                 var reporter=new Progress<string>(delegate(string stage){if(!closing&&active==own&&!own.IsCancellationRequested&&installingClaude)SetActivityStep(stage);});
                 ProbeResult result=await Task.Run(delegate{return DiagnosticRunner.Run(ClaudeInstallCommand(alias),300000,own.Token,delegate(string snapshot){string stage=ClaudeInstallerStage(snapshot);if(stage!=null&&stage!=lastStage){lastStage=stage;((IProgress<string>)reporter).Report(stage);}});},own.Token);
@@ -2190,7 +2190,7 @@ namespace VaumisDevLauncher
                 if(!ClaudeInstallFailure(new ProbeResult{TimedOut=true}).Contains("timed out"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=false}).Contains("incomplete"))return false;
                 var install=ClaudeInstallCommand(fake);
-                if(install.FileName!=fake||install.UseShellExecute||!install.Arguments.Contains("--id Anthropic.ClaudeCode --exact --source winget --scope user")||install.Arguments.Contains("--force")||install.Arguments.Contains("--ignore-security-hash"))return false;
+                if(install.FileName!=fake||install.UseShellExecute||!install.Arguments.Contains("--id Anthropic.ClaudeCode --exact --source winget --scope user")||!install.Arguments.Contains("--verbose-logs")||install.Arguments.Contains("--force")||install.Arguments.Contains("--ignore-security-hash"))return false;
                 bool rejected=false;try{ClaudeInstallCommand(Path.Combine(fixture,"other.exe"));}catch(InvalidOperationException){rejected=true;}if(!rejected)return false;
             }
             finally{Directory.Delete(fixture,true);}

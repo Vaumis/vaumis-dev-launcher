@@ -150,9 +150,22 @@ internal static class DesktopActivationTests
         var integrityInfo=DesktopActivation.ClaudeDesktopIntegrity();
         string integrityScript=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(integrityInfo.Arguments.Split(' ')[4]));
         Check(integrityScript.Contains("VerifyContentIntegrityAsync")&&integrityScript.Contains("FindPackageForUser")&&integrityScript.Contains("Claude_pzs8sxrjxfjjc")&&!integrityScript.Contains("OpenAI.Codex"),"Claude integrity checks exact provider");
+        Check(integrityScript.Contains("$claudeApps")&&integrityScript.Contains("$primary.Executable")&&integrityScript.Contains("VDL_CLAUDE_INTEGRITY_PRIMARY_APP_AMBIGUOUS")&&!integrityScript.Contains("$apps.Count -ne 1"),"Claude manifest selects one primary Claude.exe without rejecting unrelated app entries");
+        Check(integrityScript.Contains("$primary.Id")&&integrityScript.Contains("VDL_CLAUDE_INTEGRITY_START_MENU_ID_MISMATCH"),"Claude activation ID is bound to the verified manifest application");
         Check(integrityScript.Contains("SignatureKind -notin @('Store','Developer','Enterprise')")&&integrityScript.Contains("IsDevelopmentMode")&&integrityScript.Contains("VerifyIsOK")&&integrityScript.Contains("Get-AuthenticodeSignature")&&integrityScript.Contains("Anthropic, PBC")&&integrityScript.Contains("Status -ne 'Valid'"),"Claude integrity fails closed on untrusted package");
         Check(integrityScript.IndexOf("if (-not $task.Result)",StringComparison.Ordinal)>=0&&integrityScript.IndexOf("if (-not $task.Result)",StringComparison.Ordinal)<integrityScript.IndexOf("Get-StartApps",StringComparison.Ordinal)&&integrityScript.Contains("$current[0].PackageFullName -ne $p[0].PackageFullName"),"Claude integrity verified before registration and package rechecked");
-        for(int code=91;code<=96;code++){var refused=Report(claudeId);refused.ExitCode=code;Check(DesktopActivation.SelectClaudeDesktopId(refused)==null,"failed integrity cannot authorize activation");}
+        for(int code=91;code<=99;code++){var refused=Report(claudeId);refused.ExitCode=code;Check(DesktopActivation.SelectClaudeDesktopId(refused)==null,"failed integrity cannot authorize activation");}
+        var integrityFailure=Report("VDL_CLAUDE_INTEGRITY_PRIMARY_APP_AMBIGUOUS");integrityFailure.ExitCode=97;
+        Check(DesktopActivation.ClaudeDesktopIntegrityFailure(integrityFailure).Contains("exactly one Claude.exe"),"manifest ambiguity has a precise safe diagnostic");
+        integrityFailure=Report("VDL_CLAUDE_INTEGRITY_PRIMARY_EXE_INVALID");integrityFailure.ExitCode=97;
+        Check(DesktopActivation.ClaudeDesktopIntegrityFailure(integrityFailure).Contains("outside the registered package"),"package path rejection is classified");
+        integrityFailure=Report("VDL_CLAUDE_INTEGRITY_START_MENU_ID_MISMATCH");integrityFailure.ExitCode=99;
+        Check(DesktopActivation.ClaudeDesktopIntegrityFailure(integrityFailure).Contains("Start menu registration"),"manifest application and Start menu identity are bound");
+        Check(DesktopActivation.ClaudeDesktopIntegrityFailure(Report(claudeId))==null,"verified Claude identity has no integrity failure");
+        integrityFailure=Report("");integrityFailure.TimedOut=true;
+        Check(DesktopActivation.ClaudeDesktopIntegrityFailure(integrityFailure).Contains("timed out"),"Claude integrity timeout is classified");
+        integrityFailure=Report("");integrityFailure.OutputComplete=false;
+        Check(DesktopActivation.ClaudeDesktopIntegrityFailure(integrityFailure).Contains("incomplete"),"Claude integrity truncated output is classified");
         payload=Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(integrityScript));
         parse="$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('"+payload+"')); $tokens=$null; $errors=$null; [void][System.Management.Automation.Language.Parser]::ParseInput($s,[ref]$tokens,[ref]$errors); if($errors.Count -ne 0){ exit 1 }; 'PARSE_OK'";
         parseInfo=new ProcessStartInfo(integrityInfo.FileName,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(parse))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
