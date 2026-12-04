@@ -1172,10 +1172,50 @@ namespace VaumisDevLauncher
                 if(wb.StatusTone=="warning")wb.BackColor=dark?Color.FromArgb(66,53,32):Color.FromArgb(250,237,204);
                 if(wb.StatusTone=="error")wb.BackColor=dark?Color.FromArgb(70,36,39):Color.FromArgb(250,222,221);
             }
+            if(!dark&&!SystemInformation.HighContrast)ApplyLightSurface(control);
             if(control is WorkspaceCard)((WorkspaceCard)control).Dark=dark;
             if(control is WorkspaceCombo)((WorkspaceCombo)control).Dark=dark;
             control.Invalidate();
             foreach (Control child in control.Controls) ApplyTheme(child, dark);
+        }
+        private static void ApplyLightSurface(Control control)
+        {
+            bool rail=Object.Equals(control.Tag,"sidebar"),card=Object.Equals(control.Tag,"card");
+            control.BackColor=rail?WorkspaceLight.Rail:card?WorkspaceLight.Card:WorkspaceLight.Canvas;
+            control.ForeColor=WorkspaceLight.Ink;
+            if(control is TextBoxBase||control is ComboBox||control is WorkspacePathField)control.BackColor=WorkspaceLight.Field;
+            if(control is FlowLayoutPanel&&control.Parent!=null)
+            {
+                if(Object.Equals(control.Parent.Tag,"card"))control.BackColor=WorkspaceLight.Card;
+                else if(Object.Equals(control.Parent.Tag,"sidebar"))control.BackColor=WorkspaceLight.Rail;
+            }
+            if(control is Label)
+            {
+                control.BackColor=Color.Transparent;
+                if(Object.Equals(control.Tag,"muted"))control.ForeColor=WorkspaceLight.Muted;
+                if(Object.Equals(control.Tag,"success-text"))control.ForeColor=WorkspaceLight.Success;
+                if(Object.Equals(control.Tag,"warning-text"))control.ForeColor=WorkspaceLight.Warning;
+                if(Object.Equals(control.Tag,"error-text"))control.ForeColor=WorkspaceLight.Error;
+            }
+            if(control is WorkspaceProgress){control.BackColor=WorkspaceLight.Rail;control.ForeColor=WorkspaceLight.Accent;}
+            var button=control as Button;
+            if(button==null)return;
+            bool nav=Object.Equals(button.Tag,"nav")||Object.Equals(button.Tag,"nav-active");
+            button.BackColor=WorkspaceLight.Card;button.FlatAppearance.BorderColor=WorkspaceLight.Border;
+            if(nav)button.BackColor=Object.Equals(button.Tag,"nav-active")?WorkspaceLight.Selected:(button.Parent!=null&&Object.Equals(button.Parent.Tag,"sidebar")?WorkspaceLight.Rail:WorkspaceLight.Canvas);
+            if(Object.Equals(button.Tag,"primary")){button.BackColor=WorkspaceLight.Accent;button.ForeColor=Color.White;button.FlatAppearance.BorderColor=WorkspaceLight.Accent;}
+            if(Object.Equals(button.Tag,"attention")){button.ForeColor=WorkspaceLight.Warning;button.FlatAppearance.BorderColor=WorkspaceLight.Warning;}
+            var wb=button as WorkspaceButton;
+            if(wb==null||String.IsNullOrEmpty(wb.StatusTone))return;
+            switch(wb.StatusTone)
+            {
+                case "success":wb.ForeColor=WorkspaceLight.Success;if(!nav)wb.BackColor=WorkspaceLight.SuccessSurface;break;
+                case "warning":wb.ForeColor=WorkspaceLight.Warning;if(!nav)wb.BackColor=WorkspaceLight.WarningSurface;break;
+                case "error":wb.ForeColor=WorkspaceLight.Error;if(!nav)wb.BackColor=WorkspaceLight.ErrorSurface;break;
+                case "busy":wb.ForeColor=WorkspaceLight.Accent;if(!nav)wb.BackColor=WorkspaceLight.Selected;break;
+                case "neutral":wb.ForeColor=WorkspaceLight.Muted;break;
+            }
+            if(!nav)wb.FlatAppearance.BorderColor=wb.StatusTone=="neutral"?WorkspaceLight.Border:wb.ForeColor;
         }
         private void DrawComboItem(object sender, DrawItemEventArgs e)
         {
