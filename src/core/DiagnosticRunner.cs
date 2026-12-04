@@ -258,6 +258,21 @@ namespace VaumisDevLauncher
                     }
                 }
             }
+            // Wait for the official client to finish naturally after the user requests exit.
+            // No console control event is broadcast and no other process is addressed by PID.
+            // This observes the root only; descendants remain owned until explicit cleanup.
+            internal bool WaitForRootExit(int milliseconds)
+            {
+                if(milliseconds<0||milliseconds>5000)throw new ArgumentOutOfRangeException("milliseconds");
+                lock(gate)
+                {
+                    if(process==IntPtr.Zero)return true;
+                    uint result=WaitForSingleObject(process,(uint)milliseconds);
+                    if(result==258)return false;
+                    Require(result==0,"owned interactive exit wait");
+                    return true;
+                }
+            }
             public void Dispose()
             {
                 lock(gate)
