@@ -99,7 +99,15 @@ namespace VaumisDevLauncher
         private readonly Stopwatch codexRefreshClock=Stopwatch.StartNew();
         private long codexRefreshDue=Int64.MaxValue;
         private bool codexRecoveryPending;
+        private int codexRecoveryAttempts;
         private CancellationTokenSource codexRefresh;
+        private readonly Stopwatch claudeRefreshClock=Stopwatch.StartNew();
+        private long claudeRefreshDue=Int64.MaxValue;
+        private bool claudeRecoveryPending;
+        private int claudeRecoveryAttempts;
+        private CancellationTokenSource claudeRefresh;
+        private bool desktopRecoveryPending;
+        private int desktopRecoveryAttempts;
         private ClientCheck CurrentCheck {get{return tool.SelectedIndex==1?claudeState:codexState;}}
         private string checkStage {get{return CurrentCheck.Stage;}set{CurrentCheck.Stage=value;}}
         private Icon smallWindowIcon,largeWindowIcon;
