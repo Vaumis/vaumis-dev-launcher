@@ -2561,17 +2561,24 @@ namespace VaumisDevLauncher
                 d.sessionStatus.Text="Latest CLI process ended.";if(d.codexState.Session!="Latest CLI process ended.")return false;d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.SetLanguage("fa");if(d.homeSession.Text!=d.L("Latest CLI process ended."))return false;d.SetLanguage("en");if(d.homeSession.Text!="Latest CLI process ended.")return false;
                 d.chooseClaude.PerformClick();TraceTest("Session status after selecting Claude");if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();TraceTest("Session status after returning to Codex: visible="+d.homeSession.Visible+"; home="+d.homeSession.Text+"; state="+d.codexState.Session+"; current="+d.CurrentCheck.Session+"; source="+d.sourceText[d.sessionStatus]+"; language="+d.uiLanguage);if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
                 TraceTest("Pre-readiness launch gate: launch="+d.launch.Enabled+"; checks="+check+"; launches="+checkAndLaunch+"; codexFresh="+d.codexState.Guard.IsFresh()+"; auth="+d.codexState.Auth+"; doctor="+d.codexState.Doctor+"; route="+(d.codexState.Route!=null));if(checkAndLaunch!=0||check!=2||d.launch.Enabled)return false;
+                TraceTest("Synthetic readiness guard generation");
                 long generation=d.guard.Begin();
                 if(!d.guard.TryComplete(generation))return false;
                 d.verifiedRoute=new RouteProfile(null);d.verifiedExe="synthetic";d.verifiedAuth=false;d.verifiedDoctor=false;
+                TraceTest("Codex warning readiness presentation");
                 d.RenderUpdate();
                 if(((WorkspaceButton)d.daily).StatusTone!="warning")return false;
                 d.verifiedAuth=true;d.verifiedDoctor=true;d.RenderUpdate();
+                TraceTest("Codex success readiness presentation: tone="+((WorkspaceButton)d.daily).StatusTone+"; daily="+d.daily.Text+"; state="+d.codexStateText.Text+"; launch="+d.launch.Enabled);
                 if(((WorkspaceButton)d.daily).StatusTone!="success"||d.daily.Text!="Network connected"||d.codexStateText.Text!="Network checks passed")return false;
                 if(!d.launch.Enabled)return false;
+                TraceTest("Codex launch callback");
                 d.launch.PerformClick();if(open!=1)return false;
+                TraceTest("Codex home launch action");
                 d.ShowPage("Home");d.codexOpen.PerformClick();if(open!=2||d.claudeOpen.Enabled)return false;
+                TraceTest("Claude check and cross-provider state isolation");
                 d.chooseClaude.PerformClick();d.claudeCheck.PerformClick();if(check!=3||open!=2||!d.codexOpen.Enabled||d.claudeOpen.Enabled||d.codexOpen.Visible)return false;
+                TraceTest("Claude launch guard");
                 d.claudeOpen.PerformClick();if(checkAndLaunch!=0||open!=2)return false;
                 using(var pending=new CancellationTokenSource()){d.active=pending;d.CancelCurrentCheck();if(!pending.IsCancellationRequested||!d.codexState.Guard.IsFresh())return false;d.active=null;d.RenderUpdate();}
                 d.ShowPage("Connection");
