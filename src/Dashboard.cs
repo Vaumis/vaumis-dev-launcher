@@ -2745,6 +2745,121 @@ namespace VaumisDevLauncher
                 codexRefresh=null;own.Dispose();if(!closing)RenderUpdate();
             }
         }
+        private void ScheduleClaudeRefresh()
+        {
+            claudeRecoveryPending=false;claudeRecoveryAttempts=0;
+            claudeRefreshDue=claudeRefreshClock.ElapsedMilliseconds+30000;
+        }
+        private void StopClaudeRefresh()
+        {
+            claudeRecoveryPending=false;claudeRecoveryAttempts=0;claudeRefreshDue=Int64.MaxValue;
+            if(claudeRefresh!=null&&!claudeRefresh.IsCancellationRequested)claudeRefresh.Cancel();
+        }
+        private void ScheduleClaudeRecovery(string failure)
+        {
+            if(claudeRecoveryAttempts>=RouteSessionGuard.MaxAutomaticRecoveryAttempts)
+            {
+                claudeRecoveryPending=false;claudeRefreshDue=Int64.MaxValue;
+                claudeState.Stage="Connection not verified";
+                claudeState.Status="Automatic rechecks paused after repeated transient failures. The existing Claude CLI process was not terminated; run Check environment to retry.";
+                Write("[claude] Automatic recovery paused after "+RouteSessionGuard.MaxAutomaticRecoveryAttempts+" attempts. Existing CLI process remains untouched.");
+                return;
+            }
+            int attempt=++claudeRecoveryAttempts;
+            claudeRecoveryPending=true;
+            claudeRefreshDue=claudeRefreshClock.ElapsedMilliseconds+RouteSessionGuard.RecoveryDelayMilliseconds(attempt);
+            claudeState.Stage="Connection not verified";
+            claudeState.Status=String.IsNullOrEmpty(failure)?"Temporary network interruption; recovery scheduled.":failure;
+            Write("[claude] Temporary readiness failure; same-route recheck "+attempt+"/"+RouteSessionGuard.MaxAutomaticRecoveryAttempts+" scheduled. Existing CLI process remains untouched.");
+        }
+        private void MaintainClaudeReadiness()
+        {
+            if(!managedCliPreview||offlineMode||closing||claudeRefresh!=null||updating||launchPending||(activityRunning&&activityClient=="claude"))return;
+            if(claudeState.Route==null||claudeState.Exe==null||claudeState.Folder==null||(!claudeRecoveryPending&&claudeRecoveryAttempts<RouteSessionGuard.MaxAutomaticRecoveryAttempts&&!claudeState.Guard.IsFresh()))return;
+            if(claudeRefreshClock.ElapsedMilliseconds>=claudeRefreshDue)RefreshClaudeReadiness();
+        }
+        private async void RefreshClaudeReadiness()
+        {
+            if(!managedCliPreview||closing||claudeRefresh!=null||claudeState.Route==null||updating||launchPending||(activityRunning&&activityClient=="claude"))return;
+            long lease=0,startedAt=0,recoveryGeneration=0;
+            bool recovery=claudeRecoveryPending;
+            if(recovery)
+            {
+                if(Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
+                recoveryGeneration=claudeState.Guard.Begin();lease=recoveryGeneration;claudeRecoveryPending=false;
+            }
+            else if(!claudeState.Guard.TryCaptureRefresh(out lease,out startedAt))return;
+            RouteProfile prior=claudeState.Route;
+            string exe=claudeState.Exe,project=claudeState.Folder,path=claudeState.SearchPath,chosenMode=mode.Text,chosenProxy=proxy.Text;
+            var endpoints=new[]{new Uri("https://api.anthropic.com/"),new Uri("https://claude.ai/")};
+            var own=new CancellationTokenSource();claudeRefresh=own;
+            bool renewed=false,transient=false;string failure="Claude network checks were not confirmed.";
+            try
+            {
+                Write("[claude] Automatic network recheck started; no model request, login change or console launch.");
+                RouteProfile profile=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(!prior.SameRoute(profile)){failure="Configured route changed. Verify again.";return;}
+                if(!await Task.Run(delegate{return profile.CheckLocalListener(1500,own.Token);},own.Token))
+                {failure="Configured local proxy is unavailable.";return;}
+                ProcessStartInfo authInfo=CliPathGuard.Create(exe,"auth status",false,Environment.SystemDirectory,path);profile.Apply(authInfo);
+                ProbeResult auth=await Task.Run(delegate{return DiagnosticRunner.Run(authInfo,15000,own.Token);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                ClaudeAuthState authState=ProviderDiagnostics.ClaudeAuth(auth);
+                for(int i=0;i<endpoints.Length;i++)
+                {
+                    HttpsProbe probe=await Task.Run(delegate{return profile.Probe(endpoints[i],own.Token);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    Write("[claude] "+endpoints[i].Host+": "+probe.Detail+"; origin status="+probe.Status+"; proxy CONNECT="+probe.ConnectStatus);
+                    if(!probe.Reachable&&probe.TransientTransportFailure)
+                    {
+                        transient=true;
+                        Write("[claude] Temporary transport interruption; one bounded recheck on unchanged route.");
+                        await Task.Delay(1500,own.Token);
+                        RouteProfile retryRoute=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
+                        own.Token.ThrowIfCancellationRequested();
+                        if(!profile.SameRoute(retryRoute)){failure="Configured route changed. Verify again.";return;}
+                        probe=await Task.Run(delegate{return profile.Probe(endpoints[i],own.Token);},own.Token);
+                        own.Token.ThrowIfCancellationRequested();
+                        Write("[claude] "+endpoints[i].Host+" recheck: "+probe.Detail+"; origin status="+probe.Status+"; proxy CONNECT="+probe.ConnectStatus);
+                    }
+                    if(!probe.Reachable)
+                    {
+                        transient=probe.TransientTransportFailure;
+                        failure=probe.ExitCode==28?"Network request timed out. Review diagnostic details.":"Claude network check failed; account status and model access remain unverified.";
+                        return;
+                    }
+                }
+                RouteProfile current=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(!profile.SameRoute(current)){failure="Configured route changed. Verify again.";return;}
+                if(closing||claudeState.Route!=prior||claudeState.Exe!=exe||mode.Text!=chosenMode||proxy.Text!=chosenProxy||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
+                bool completed=recovery?claudeState.Guard.TryComplete(recoveryGeneration):claudeState.Guard.TryCompleteRefresh(lease,startedAt);
+                if(!completed)return;
+                claudeState.Auth=authState==ClaudeAuthState.Configured;
+                claudeState.Stage="Network checks passed";
+                claudeState.Status=authState==ClaudeAuthState.Configured?"Claude network checks passed; local authentication is configured.":"Claude network checks passed; sign-in or account access is not confirmed.";
+                ScheduleClaudeRefresh();renewed=true;
+                Write("[claude] Automatic network recheck passed; existing CLI session was not restarted.");
+            }
+            catch(OperationCanceledException){}
+            catch(Exception ex){if(!own.IsCancellationRequested&&!closing){failure="Claude network recheck failed; see diagnostics.";Write("[claude] Automatic network recheck failed: "+ex.GetType().Name);}}
+            finally
+            {
+                if(!closing&&!own.IsCancellationRequested&&!renewed&&claudeState.Route==prior&&claudeState.Guard.TryRevoke(lease))
+                {
+                    if(transient)ScheduleClaudeRecovery(failure);
+                    else
+                    {
+                        claudeRecoveryPending=false;claudeRecoveryAttempts=0;claudeState.Reset();
+                        claudeState.Stage="Check failed";claudeState.Status=failure+" Existing CLI processes were not terminated.";
+                        claudeRefreshDue=Int64.MaxValue;
+                        Write("[claude] Automatic recheck not confirmed; run Check environment before another launch. Existing CLI process was not terminated.");
+                    }
+                }
+                claudeRefresh=null;own.Dispose();if(!closing)RenderUpdate();
+            }
+        }
         private void RecordDesktopNetworkSuccess(RouteProfile route)
         {
             desktopVerifiedRoute=route;desktopTone="success";desktopEvidence="Network checks passed";
