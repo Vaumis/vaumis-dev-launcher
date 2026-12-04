@@ -265,6 +265,22 @@ namespace VaumisDevLauncher
                     }
                 }
             }
+            // Exit evidence comes from the original owned handle, never from PID lookup.
+            internal bool TryGetRootExit(out int exitCode)
+            {
+                lock(gate)
+                {
+                    exitCode=0;
+                    if(process==IntPtr.Zero)return false;
+                    uint wait=WaitForSingleObject(process,0);
+                    if(wait==258)return false;
+                    Require(wait==0,"owned interactive exit observation");
+                    uint exit;
+                    Require(GetExitCodeProcess(process,out exit),"owned interactive exit status");
+                    exitCode=unchecked((int)exit);
+                    return true;
+                }
+            }
             internal bool HasActiveProcesses
             {
                 get
