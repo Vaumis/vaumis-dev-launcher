@@ -1137,6 +1137,7 @@ namespace VaumisDevLauncher
                 ComboBox combo=(ComboBox)control;
                 combo.FlatStyle=FlatStyle.Flat;
                 combo.DrawMode=DrawMode.OwnerDrawFixed;
+                if(combo==mode)combo.ItemHeight=Math.Max(28,combo.Font.Height+12);
                 combo.DrawItem-=DrawComboItem;
                 combo.DrawItem+=DrawComboItem;
             }
@@ -1184,7 +1185,7 @@ namespace VaumisDevLauncher
             Color fg=selected?SystemColors.HighlightText:combo.ForeColor;
             using(var brush=new SolidBrush(bg)) e.Graphics.FillRectangle(brush,e.Bounds);
             if(e.Index>=0)
-                TextRenderer.DrawText(e.Graphics,(combo==language?combo.GetItemText(combo.Items[e.Index]):L(combo.GetItemText(combo.Items[e.Index]))),e.Font,Rectangle.Inflate(e.Bounds,-7,0),fg,
+                TextRenderer.DrawText(e.Graphics,(combo==language?combo.GetItemText(combo.Items[e.Index]):L(combo.GetItemText(combo.Items[e.Index]))),e.Font,combo==mode?Rectangle.Inflate(e.Bounds,-7,0):e.Bounds,fg,
                     (combo==mode&&UiLanguage.IsRtl(uiLanguage)?TextFormatFlags.Right|TextFormatFlags.RightToLeft:TextFormatFlags.Left)|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
             e.DrawFocusRectangle();
         }
@@ -1713,6 +1714,24 @@ namespace VaumisDevLauncher
                 }
                 if(Math.Abs(ltr[0].Top+ltr[2].Bottom-size.Height)>1||ltr[3].Left+rtl[3].Right!=size.Width||ltr[3].IntersectsWith(ltr[0])||rtl[3].IntersectsWith(rtl[0]))return false;
             }
+            TraceTest("Rendered provider glyph centering");
+            foreach(int width in new[]{180,181,320,321})
+            foreach(bool dark in new[]{true,false})
+            foreach(string mark in new[]{"Clients","Claude"})
+            using(var card=new WorkspaceButton{Width=width,Height=112,Text="Example",Provider="Example",Glyph=mark,Dark=dark,Font=new Font("Segoe UI Semibold",13F),BackColor=dark?Color.FromArgb(38,40,44):Color.FromArgb(234,230,222)})
+            using(var bitmap=new Bitmap(width,112))
+            {
+                card.DrawToBitmap(bitmap,new Rectangle(0,0,width,112));
+                int left=width,right=-1,top=112,bottom=-1;
+                // Inspect actual colored glyph pixels, excluding marker and title.
+                for(int y=3;y<54;y++)for(int x=width/2-24;x<=width/2+24;x++)
+                {
+                    Color p=bitmap.GetPixel(x,y);
+                    bool colored=mark=="Claude"?p.R-p.B>30&&p.R-p.G>12:p.G-p.R>25&&p.B-p.R>25;
+                    if(colored){left=Math.Min(left,x);right=Math.Max(right,x);top=Math.Min(top,y);bottom=Math.Max(bottom,y);}
+                }
+                if(!SystemInformation.HighContrast&&(right-left<10||bottom-top<8||Math.Abs(left+right-(width-1))>2))return false;
+            }
             TraceTest("Vector mark rendering");
             foreach(int size in new[]{16,34,48,68,128})
             using(var bitmap=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppArgb))
@@ -1976,6 +1995,9 @@ namespace VaumisDevLauncher
                 foreach(string lang in new[]{"fa","en"})
                 {
                     d.SetLanguage(lang);Application.DoEvents();
+                    var field=d.folder.Parent as WorkspacePathField;
+                    if(field==null||d.folder.BorderStyle!=BorderStyle.None||d.folder.RightToLeft!=RightToLeft.No||Math.Abs(d.folder.Top*2+d.folder.Height-field.ClientSize.Height)>2)return false;
+                    if(Math.Abs(field.Height-d.browse.Height)>2||!((WorkspaceCombo)d.mode).StyledRoute||((WorkspaceCombo)d.mode).DisplayRtl!=(lang=="fa"))return false;
                     foreach(int row in new[]{0,2})
                     {
                         Control caption=toolGrid.GetControlFromPosition(0,row),checkButton=toolGrid.GetControlFromPosition(1,row),openButton=toolGrid.GetControlFromPosition(2,row);
