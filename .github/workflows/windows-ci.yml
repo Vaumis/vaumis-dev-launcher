@@ -1,6 +1,8 @@
 name: Windows development build
 on:
   push:
+    branches:
+      - main
     paths:
       - 'src/**'
       - 'assets/**'
