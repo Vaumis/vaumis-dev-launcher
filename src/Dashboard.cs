@@ -2403,6 +2403,20 @@ namespace VaumisDevLauncher
                 }
                 d.RenderUpdate();
                 if(!d.codexOpen.Enabled||!d.claudeOpen.Enabled||!d.codexDisconnect.Enabled)return false;
+                d.ScheduleCodexRecovery("synthetic transient");
+                if(!d.codexRecoveryPending||d.codexRecoveryAttempts!=1||d.codexRefreshDue<=d.codexRefreshClock.ElapsedMilliseconds)return false;
+                d.StopCodexRefresh();
+                d.ScheduleClaudeRefresh();
+                if(d.claudeRecoveryPending||d.claudeRefreshDue<=d.claudeRefreshClock.ElapsedMilliseconds)return false;
+                d.ScheduleClaudeRecovery("synthetic transient");
+                if(!d.claudeRecoveryPending||d.claudeRecoveryAttempts!=1||d.claudeRefreshDue<=d.claudeRefreshClock.ElapsedMilliseconds)return false;
+                d.StopClaudeRefresh();
+                d.desktopVerifiedRoute=route;
+                if(!d.desktopGuard.TryComplete(d.desktopGuard.Begin()))return false;
+                d.ScheduleDesktopRecovery("synthetic transient");
+                if(!d.desktopRecoveryPending||d.desktopRecoveryAttempts!=1||d.desktopRefreshDue<=d.desktopRefreshClock.ElapsedMilliseconds)return false;
+                d.LoseDesktopReadiness("synthetic stop","neutral");
+                if(d.desktopRecoveryPending||d.desktopRecoveryAttempts!=0||d.desktopVerifiedRoute!=null)return false;
                 d.claudeState.Auth=false;d.RenderUpdate();
                 if(!d.claudeOpen.Enabled||!d.codexOpen.Enabled)return false;
                 d.claudeState.Auth=true;
