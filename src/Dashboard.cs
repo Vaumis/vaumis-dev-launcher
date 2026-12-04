@@ -779,6 +779,15 @@ namespace VaumisDevLauncher
             uint exit=unchecked((uint)result.ExitCode);
             return exit==0||exit==0x8A150061u||exit==0x8A15010Du;
         }
+        internal static string SafeWinGetVersion(ProbeResult result)
+        {
+            if(result==null||result.TimedOut||!result.OutputComplete||result.ExitCode!=0)return "unverified";
+            string raw=(result.StandardOutput??result.Output??"").Trim();
+            if(raw.Length==0||raw.Length>64)return "unrecognized";
+            if(raw.StartsWith("v",StringComparison.OrdinalIgnoreCase))raw=raw.Substring(1);
+            Version parsed;
+            return Version.TryParse(raw,out parsed)?parsed.ToString():"unrecognized";
+        }
         internal static string ClaudeInstallFailure(ProbeResult result)
         {
             if(result==null)return "Installer result unavailable.";
@@ -786,7 +795,7 @@ namespace VaumisDevLauncher
             if(result.ExitCode!=0&&unchecked((uint)result.ExitCode)==0x80190193u)return "Installer request denied (HTTP 403). No alternate download attempted.";
             switch(unchecked((uint)result.ExitCode))
             {
-                case 0x8A150002u: return "WinGet rejected one or more installation command-line arguments. Check the installed App Installer version and local logs; no alternate source attempted.";
+                case 0x8A150002u: return "WinGet rejected the command line (APPINSTALLER_CLI_ERROR_INVALID_CL_ARGUMENTS). This is an argument-validation failure, not a reported download failure. Review the recorded App Installer version, supported options and local verbose log; no automatic retry or alternate source attempted.";
                 case 0x8A150007u: return "Windows App Installer is too old for the manifest. Update App Installer.";
                 case 0x8A150008u: return "Installer download failed. Check the configured network and Windows App Installer logs.";
                 case 0x8A150010u: return "No compatible installer for this system or user scope. Review official setup.";
@@ -840,7 +849,7 @@ namespace VaumisDevLauncher
                 ProbeResult versionResult=await Task.Run(delegate{return DiagnosticRunner.Run(versionInfo,10000,own.Token);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if(versionResult.TimedOut||!versionResult.OutputComplete||versionResult.ExitCode!=0)throw new InvalidOperationException("Windows App Installer version could not be verified. No installation request was sent.");
-                WriteActivity("Windows App Installer version query passed.");
+                WriteActivity("Windows App Installer version query passed: "+SafeWinGetVersion(versionResult)+".");
                 ProcessStartInfo globalHelpInfo=new ProcessStartInfo(alias,"--help"){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};installRoute.Apply(globalHelpInfo);
                 ProbeResult globalHelp=await Task.Run(delegate{return DiagnosticRunner.Run(globalHelpInfo,10000,own.Token);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
@@ -853,6 +862,7 @@ namespace VaumisDevLauncher
                 string compatibility=ClaudeInstallCompatibility(globalHelp.Output,installHelp.Output,installRoute,out disableInteractivity);
                 if(compatibility!=null)throw new InvalidOperationException(compatibility);
                 WriteActivity(disableInteractivity?"WinGet supports required install and route options, including non-interactive mode.":"WinGet supports required install and route options; --disable-interactivity is unavailable, using --silent and explicit agreement acceptance.");
+                WriteActivity("Validated command options: --id --exact --source --scope --silent "+(disableInteractivity?"--disable-interactivity ":"")+"--accept-package-agreements --accept-source-agreements --verbose-logs "+(installRoute.IsDirect?"--no-proxy":"--proxy")+"; proxy value redacted.");
                 ProcessStartInfo installInfo=ClaudeInstallCommand(alias,installRoute,disableInteractivity);installRoute.Apply(installInfo);
                 WriteActivity("WinGet route: "+installRoute.Description+"; exact Windows-selected route applied; no alternate route.");
                 ProbeResult result=await Task.Run(delegate{return DiagnosticRunner.Run(installInfo,300000,own.Token,delegate(string snapshot){string stage=ClaudeInstallerStage(snapshot);if(stage!=null&&stage!=lastStage){lastStage=stage;((IProgress<string>)reporter).Report(stage);}});},own.Token);
@@ -2222,7 +2232,11 @@ namespace VaumisDevLauncher
             try
             {
                 string fake=Path.Combine(fixture,"winget.exe");File.WriteAllText(fake,"fixture");
-                if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150002u)}).Contains("command-line arguments"))return false;
+                if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150002u)}).Contains("APPINSTALLER_CLI_ERROR_INVALID_CL_ARGUMENTS"))return false;
+                if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150005u)}).Contains("cancellation"))return false;
+                if(SafeWinGetVersion(new ProbeResult{ExitCode=0,OutputComplete=true,StandardOutput="v1.11.350"})!="1.11.350")return false;
+                if(SafeWinGetVersion(new ProbeResult{ExitCode=0,OutputComplete=true,StandardOutput="user=secret"})!="unrecognized")return false;
+                if(SafeWinGetVersion(new ProbeResult{ExitCode=1,OutputComplete=true,StandardOutput="v1.11.350"})!="unverified")return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150008u)}).Contains("download failed"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150011u)}).Contains("Do not bypass"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150014u)}).Contains("not found"))return false;
