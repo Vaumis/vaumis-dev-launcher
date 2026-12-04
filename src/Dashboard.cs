@@ -2863,6 +2863,7 @@ namespace VaumisDevLauncher
         private void RecordDesktopNetworkSuccess(RouteProfile route)
         {
             desktopVerifiedRoute=route;desktopTone="success";desktopEvidence="Network checks passed";
+            desktopRecoveryPending=false;desktopRecoveryAttempts=0;
             desktopRefreshDue=desktopRefreshClock.ElapsedMilliseconds+60000;
         }
         private void RecordDesktopLaunchObservation(uint processId,string observation)
@@ -2887,16 +2888,35 @@ namespace VaumisDevLauncher
         }
         private void LoseDesktopReadiness(string reason,string tone)
         {
-            desktopGuard.Invalidate();desktopVerifiedRoute=null;desktopRefreshDue=Int64.MaxValue;desktopTone=tone;desktopEvidence=reason;
+            desktopGuard.Invalidate();desktopVerifiedRoute=null;desktopRecoveryPending=false;desktopRecoveryAttempts=0;desktopRefreshDue=Int64.MaxValue;desktopTone=tone;desktopEvidence=reason;
+        }
+        private void ScheduleDesktopRecovery(string failure)
+        {
+            if(desktopRecoveryAttempts>=RouteSessionGuard.MaxAutomaticRecoveryAttempts)
+            {
+                desktopRecoveryPending=false;desktopRefreshDue=Int64.MaxValue;desktopTone="warning";
+                desktopEvidence="Automatic Desktop rechecks paused after repeated transient failures. The official app was not restarted.";
+                Write("[desktop] Automatic recovery paused after "+RouteSessionGuard.MaxAutomaticRecoveryAttempts+" attempts. The official app was not restarted or terminated.");
+                return;
+            }
+            int attempt=++desktopRecoveryAttempts;
+            desktopRecoveryPending=true;desktopRefreshDue=desktopRefreshClock.ElapsedMilliseconds+RouteSessionGuard.RecoveryDelayMilliseconds(attempt);
+            desktopTone="warning";desktopEvidence=String.IsNullOrEmpty(failure)?"Desktop connection not verified; recovery scheduled.":failure;
+            Write("[desktop] Transient readiness failure; same-route recheck "+attempt+"/"+RouteSessionGuard.MaxAutomaticRecoveryAttempts+" scheduled. No app restart or termination.");
         }
         private void MaintainDesktopReadiness()
         {
+            if(desktopRecoveryPending)
+            {
+                if(!offlineMode&&desktopRefresh==null&&desktopRefreshClock.ElapsedMilliseconds>=desktopRefreshDue&&DesktopCanCheck())RefreshDesktopReadiness();
+                return;
+            }
             if(desktopVerifiedRoute==null)return;
             if(!desktopGuard.IsFresh())
             {
-                if(desktopRefresh==null)
+                if(desktopRefresh==null&&desktopRecoveryAttempts<RouteSessionGuard.MaxAutomaticRecoveryAttempts)
                 {LoseDesktopReadiness("Desktop verification expired. Recheck.","neutral");RenderUpdate();}
-                else if(desktopTone=="success")
+                else if(desktopRefresh!=null&&desktopTone=="success")
                 {desktopTone="neutral";desktopEvidence="Desktop verification expired. Recheck.";RenderUpdate();}
                 return;
             }
@@ -2905,13 +2925,18 @@ namespace VaumisDevLauncher
         }
         private async void RefreshDesktopReadiness()
         {
-            if(desktopRefresh!=null||desktopVerifiedRoute==null||!desktopGuard.IsFresh()||!DesktopCanCheck())return;
-            long lease,startedAt,recoveryGeneration=0;
-            if(!desktopGuard.TryCaptureRefresh(out lease,out startedAt))return;
-            bool recovering=false;
+            bool recovering=desktopRecoveryPending;
+            if(desktopRefresh!=null||desktopVerifiedRoute==null||(!recovering&&!desktopGuard.IsFresh())||!DesktopCanCheck())return;
+            long lease=0,startedAt=0,recoveryGeneration=0;
+            if(recovering)
+            {
+                if(Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
+                recoveryGeneration=desktopGuard.Begin();lease=recoveryGeneration;desktopRecoveryPending=false;
+            }
+            else if(!desktopGuard.TryCaptureRefresh(out lease,out startedAt))return;
             RouteProfile prior=desktopVerifiedRoute;string expectedId=desktopRegistration;
             var own=new CancellationTokenSource();desktopRefresh=own;
-            bool renewed=false;string failure="Check failed — see diagnostics";
+            bool renewed=false,transient=false;string failure="Check failed — see diagnostics";
             try
             {
                 Write("[desktop] Automatic network recheck started; no app activation or model request.");
@@ -2931,10 +2956,14 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 Write("[desktop] "+DesktopActivation.BundledDoctorSummary(doctor));
                 bool confirmed;ProviderDiagnostics.CodexJsonSummary(doctor,out confirmed);
-                if(!confirmed&&managedCliPreview&&ProviderDiagnostics.CodexWebSocketWarningRetryEligible(doctor))
+                if(!confirmed&&managedCliPreview&&ProviderDiagnostics.CodexSameRouteRetryEligible(doctor))
                 {
-                    if(!desktopGuard.TryBeginRefreshRecovery(lease,startedAt,out recoveryGeneration))return;
-                    recovering=true;
+                    transient=true;
+                    if(!recovering)
+                    {
+                        if(!desktopGuard.TryBeginRefreshRecovery(lease,startedAt,out recoveryGeneration))return;
+                        recovering=true;
+                    }
                     desktopTone="warning";desktopEvidence="Connection unconfirmed";RenderUpdate();
                     Write("[desktop] WebSocket warning; launch locked. One bounded recheck on the unchanged Windows route; no app restart.");
                     await Task.Delay(10000,own.Token);
@@ -2952,8 +2981,9 @@ namespace VaumisDevLauncher
                     own.Token.ThrowIfCancellationRequested();
                     Write("[desktop] Recovery: "+DesktopActivation.BundledDoctorSummary(doctor));
                     ProviderDiagnostics.CodexJsonSummary(doctor,out confirmed);
+                    transient=!confirmed&&ProviderDiagnostics.CodexSameRouteRetryEligible(doctor);
                 }
-                if(!confirmed){failure="Desktop found; connection not verified.";return;}
+                if(!confirmed){transient=ProviderDiagnostics.CodexSameRouteRetryEligible(doctor);failure="Desktop found; connection not verified.";return;}
                 RouteProfile current=await Task.Run(delegate{return RouteProfile.Select("System",null,endpoints);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if(!profile.SameRoute(current)){failure="Configured route changed. Verify again.";return;}
@@ -2967,7 +2997,10 @@ namespace VaumisDevLauncher
             finally
             {
                 if(!closing&&!own.IsCancellationRequested&&desktopVerifiedRoute==prior&&!renewed)
-                {LoseDesktopReadiness(failure,"warning");Write("[desktop] Automatic recheck not confirmed; launch locked until explicit recheck.");}
+                {
+                    if(managedCliPreview&&transient&&!codexDesktopMonitoringStopped)ScheduleDesktopRecovery(failure);
+                    else {LoseDesktopReadiness(failure,"warning");Write("[desktop] Automatic recheck not confirmed; launch locked until explicit recheck. The official app was not restarted or terminated.");}
+                }
                 desktopRefresh=null;own.Dispose();
                 if(!closing)RenderUpdate();
             }
@@ -2992,7 +3025,7 @@ namespace VaumisDevLauncher
         private async void CheckDesktop()
         {
             if(!DesktopCanCheck())return;
-            StopDesktopRefresh();desktopRefreshDue=Int64.MaxValue;desktopVerifiedRoute=null;desktopTone="neutral";long desktopGeneration=desktopGuard.Begin();
+            StopDesktopRefresh();desktopRecoveryPending=false;desktopRecoveryAttempts=0;desktopRefreshDue=Int64.MaxValue;desktopVerifiedRoute=null;desktopTone="neutral";long desktopGeneration=desktopGuard.Begin();
             codexDesktopMonitoringStopped=false;
             var own=new CancellationTokenSource();active=own;desktopChecking=true;desktopRegistration=null;desktopRepairSuggested=false;cancel.Enabled=true;BeginActivity("desktop",false,"Checking official Desktop registration");SetActivityProgress(0,8,false);RenderUpdate();
             try
