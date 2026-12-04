@@ -35,7 +35,7 @@ Offline Windows CI validates compilation, process ownership fixtures, route/sess
 
 ## December 4 live-device findings and follow-up
 
-The latest user-device run showed Codex CLI HTTPS and official Doctor HTTP/WebSocket checks passing repeatedly during the observed four-minute window. This does not prove a model request or long-running interactive session. Codex Desktop's bundled-engine probe is separate from the running GUI session.
+The latest user-device report spans 11:37:20–12:21:52 (about 44 minutes). Codex CLI HTTPS and official Doctor HTTP/WebSocket checks passed repeatedly during that window, including after the interactive CLI root exited at 11:53:10. Those later checks do not prove that the original model session survived or restarted. Codex Desktop's bundled-engine probe is separate from the running GUI session; its final check at 12:21:52 reported HTTP failure while WebSocket remained successful, with the cause unclassified.
 
 An earlier device run returned Claude Desktop integrity-probe exit 97. The latest final report now shows registration probe exit 0, integrity probe exit 0, and a supported Desktop registration. The revised check selects exactly one `Claude.exe` entry among manifest applications, keeps package-root containment, Anthropic Authenticode signer, publisher equality, Windows package identity and content-integrity checks, and binds the returned Start menu ID to that manifest entry. This latest success confirms local registration and package integrity only; it does not verify Desktop activation, network session, account or model access. Exit 97/99 retains a sanitized explanation. Unknown or ambiguous identities remain blocked; no trust check is bypassed.
 
