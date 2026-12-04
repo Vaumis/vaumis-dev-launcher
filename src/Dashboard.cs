@@ -386,8 +386,8 @@ namespace VaumisDevLauncher
                 if(claudeDesktopActivationPending!=null&&claudeDesktopActivationPending.IsCompleted&&claudeDesktopInventoryOperation==null){GC.KeepAlive(claudeDesktopActivationPending.Exception);claudeDesktopActivationPending=null;RenderUpdate();}
                 RefreshOwnedCliControls();
                 MaintainCodexReadiness();
-                bool expired=false;foreach(var state in new[]{codexState,claudeState})if(state.Route!=null&&!state.Guard.IsFresh()&&!(state==codexState&&(codexRefresh!=null||codexRecoveryPending))){state.Reset();state.Status="Launch verification expired; existing sessions are unaffected.";expired=true;}
-                if(codexRefresh!=null&&codexState.Route!=null&&!codexState.Guard.IsFresh())RenderUpdate();
+                bool expired=false;foreach(var state in new[]{codexState,claudeState})if(state.Route!=null&&!state.Guard.IsFresh()&&!(state==codexState&&(codexRefresh!=null||codexRecoveryPending||CanRecoverExpiredCodex()))){state.Reset();state.Status="Launch verification expired; existing sessions are unaffected.";expired=true;}
+                if((codexRefresh!=null||CanRecoverExpiredCodex())&&codexState.Route!=null&&!codexState.Guard.IsFresh())RenderUpdate();
                 if(expired){progress.Value=CurrentCheck.Progress;phase.Text=CurrentCheck.Stage;status.Text=CurrentCheck.Status;routeSummary.Text=mode.Text+" route • "+(guard.IsFresh()?"Checks completed":"Not verified");RefreshClients();RenderUpdate();}
                 MaintainDesktopReadiness();
                 if(updates.Expire())RenderUpdate();
@@ -2438,10 +2438,14 @@ namespace VaumisDevLauncher
             codexRecoveryPending=false;
             if(codexRefresh!=null&&!codexRefresh.IsCancellationRequested)codexRefresh.Cancel();
         }
+        private bool CanRecoverExpiredCodex()
+        {
+            return managedCliPreview&&!closing&&codexRefreshDue!=Int64.MaxValue&&codexState.Route!=null&&codexState.Auth&&codexState.Doctor&&!codexState.WebsiteWarning&&Interlocked.CompareExchange(ref networkNotificationPending,0,0)==0&&codexState.Guard.HasNaturallyExpiredAuthorization();
+        }
         private void MaintainCodexReadiness()
         {
             if(offlineMode||closing||codexRefresh!=null||updating||launchPending||(activityRunning&&activityClient=="codex"))return;
-            if(codexState.Route==null||!codexState.Auth||!codexState.Doctor||codexState.WebsiteWarning||(!codexRecoveryPending&&!codexState.Guard.IsFresh()))return;
+            if(codexState.Route==null||!codexState.Auth||!codexState.Doctor||codexState.WebsiteWarning||(!codexRecoveryPending&&!codexState.Guard.IsFresh()&&!CanRecoverExpiredCodex()))return;
             if(codexRefreshClock.ElapsedMilliseconds>=codexRefreshDue)RefreshCodexReadiness();
         }
         private async void RefreshCodexReadiness()
@@ -2454,7 +2458,11 @@ namespace VaumisDevLauncher
                 if(!managedCliPreview||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
                 lease=codexState.Guard.Begin();startedAt=0;codexRecoveryPending=false;
             }
-            else if(!codexState.Guard.TryCaptureRefresh(out lease,out startedAt))return;
+            else if(!codexState.Guard.TryCaptureRefresh(out lease,out startedAt))
+            {
+                if(!CanRecoverExpiredCodex()||!codexState.Guard.TryBeginExpiredRecovery(out lease))return;
+                recovery=true;startedAt=0;
+            }
             long recoveryStarted=codexRefreshClock.ElapsedMilliseconds;
             RouteProfile prior=codexState.Route;
             string exe=codexState.Exe,project=codexState.Folder,path=codexState.SearchPath,chosenMode=mode.Text,chosenProxy=proxy.Text;
