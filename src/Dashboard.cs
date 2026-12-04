@@ -2746,7 +2746,7 @@ namespace VaumisDevLauncher
                     await Task.Delay(1500,own.Token);
                     RouteProfile retryRoute=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
-                    if(!profile.SameRoute(retryRoute)){failure="Configured route changed. Verify again.";return;}
+                    if(!profile.SameRoute(retryRoute)){transient=false;failure="Configured route changed. Verify again.";return;}
                     ProcessStartInfo retry=CliPathGuard.Create(exe,"doctor --network-only --json",false,Environment.SystemDirectory,path);profile.Apply(retry);
                     doctor=await Task.Run(delegate{return DiagnosticRunner.Run(retry,20000,own.Token);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
@@ -2756,7 +2756,7 @@ namespace VaumisDevLauncher
                 if(!confirmed){transient=ProviderDiagnostics.CodexSameRouteRetryEligible(doctor);Write("[codex] "+ProviderDiagnostics.CodexFailureEvidence(doctor));return;}
                 RouteProfile current=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                if(!profile.SameRoute(current)){failure="Configured route changed. Verify again.";return;}
+                if(!profile.SameRoute(current)){transient=false;failure="Configured route changed. Verify again.";return;}
                 if(closing||codexState.Route!=prior||codexState.Exe!=exe||mode.Text!=chosenMode||proxy.Text!=chosenProxy||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
                 if(recovery)
                 {
@@ -2864,7 +2864,7 @@ namespace VaumisDevLauncher
                         await Task.Delay(1500,own.Token);
                         RouteProfile retryRoute=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
                         own.Token.ThrowIfCancellationRequested();
-                        if(!profile.SameRoute(retryRoute)){failure="Configured route changed. Verify again.";return;}
+                        if(!profile.SameRoute(retryRoute)){transient=false;failure="Configured route changed. Verify again.";return;}
                         probe=await Task.Run(delegate{return profile.Probe(endpoints[i],own.Token);},own.Token);
                         own.Token.ThrowIfCancellationRequested();
                         Write("[claude] "+endpoints[i].Host+" recheck: "+probe.Detail+"; origin status="+probe.Status+"; proxy CONNECT="+probe.ConnectStatus);
@@ -2878,7 +2878,7 @@ namespace VaumisDevLauncher
                 }
                 RouteProfile current=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                if(!profile.SameRoute(current)){failure="Configured route changed. Verify again.";return;}
+                if(!profile.SameRoute(current)){transient=false;failure="Configured route changed. Verify again.";return;}
                 if(closing||claudeState.Route!=prior||claudeState.Exe!=exe||mode.Text!=chosenMode||proxy.Text!=chosenProxy||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
                 bool completed=recovery?claudeState.Guard.TryComplete(recoveryGeneration):claudeState.Guard.TryCompleteRefresh(lease,startedAt);
                 if(!completed)return;
@@ -3011,11 +3011,11 @@ namespace VaumisDevLauncher
                         recovering=true;
                     }
                     desktopTone="warning";desktopEvidence="Connection unconfirmed";RenderUpdate();
-                    Write("[desktop] WebSocket warning; launch locked. One bounded recheck on the unchanged Windows route; no app restart.");
+                    Write("[desktop] HTTP/WebSocket warning; launch locked. One bounded recheck on the unchanged Windows route; no app restart.");
                     await Task.Delay(10000,own.Token);
                     var retryRoute=await Task.Run(delegate{return RouteProfile.Select("System",null,endpoints);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
-                    if(!profile.SameRoute(retryRoute)){failure="Configured route changed. Verify again.";return;}
+                    if(!profile.SameRoute(retryRoute)){transient=false;failure="Configured route changed. Verify again.";return;}
                     var retryRegistration=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.Discovery(),10000,own.Token);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     if(!String.Equals(expectedId,DesktopActivation.SelectId(retryRegistration),StringComparison.OrdinalIgnoreCase)){failure="Desktop verification expired or unavailable.";return;}
@@ -3032,7 +3032,7 @@ namespace VaumisDevLauncher
                 if(!confirmed){transient=ProviderDiagnostics.CodexSameRouteRetryEligible(doctor);failure="Desktop found; connection not verified.";return;}
                 RouteProfile current=await Task.Run(delegate{return RouteProfile.Select("System",null,endpoints);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                if(!profile.SameRoute(current)){failure="Configured route changed. Verify again.";return;}
+                if(!profile.SameRoute(current)){transient=false;failure="Configured route changed. Verify again.";return;}
                 if(closing||desktopVerifiedRoute!=prior||desktopRegistration!=expectedId||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
                 if(!(recovering?desktopGuard.TryComplete(recoveryGeneration):desktopGuard.TryCompleteRefresh(lease,startedAt)))return;
                 RecordDesktopNetworkSuccess(profile);renewed=true;
