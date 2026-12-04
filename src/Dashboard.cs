@@ -1798,6 +1798,14 @@ namespace VaumisDevLauncher
                 ((route=="Direct"&&result.ConnectStatus==0&&result.ExitCode==7)||
                  ((route=="Direct"||route=="System"||route=="Manual")&&result.ExitCode==28&&(result.ConnectStatus==0||result.ConnectStatus==200)));
         }
+        // claude.ai is the optional web sign-in surface, not the model API host.
+        // An origin HTTP 403 there is advisory only after api.anthropic.com passed.
+        // Proxy denial, TLS failure, rate limiting and explicit access restrictions remain blocking.
+        private static bool IsAdvisoryClaudeWebsiteFailure(Uri endpoint,HttpsProbe result)
+        {
+            return endpoint!=null&&endpoint.Scheme=="https"&&endpoint.Host=="claude.ai"&&endpoint.AbsolutePath=="/"&&
+                result!=null&&result.Status==403&&result.ExitCode==0&&(result.ConnectStatus==0||result.ConnectStatus==200);
+        }
         // Only the existing official npm package, exact stable version, standard user prefix.
         // Isolated recovery copy, no lifecycle scripts, no shell, no elevation or global PATH changes.
         private static string OfficialNpmPackage(string client)
@@ -2067,12 +2075,13 @@ namespace VaumisDevLauncher
                 bool localReady = await Task.Run(delegate { return profile.CheckLocalListener(1500, own.Token); }, own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if (!localReady) throw new InvalidOperationException("The selected local HTTP proxy is not accepting TCP connections. Start the configured proxy or review its port. No fallback route attempted.");
-                bool websiteWarning=false;
+                bool websiteWarning=false,claudeApiReachable=false;
                 foreach (Uri endpoint in endpoints)
                 {
                     HttpsProbe result = await Task.Run(delegate { return profile.Probe(endpoint, own.Token); }, own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     WriteActivity("["+selectedTool+"] "+endpoint.Host + ": " + result.Detail+"; origin status="+result.Status+"; proxy CONNECT="+result.ConnectStatus);
+                    if(selectedTool=="claude"&&endpoint.Host=="api.anthropic.com"&&result.Reachable)claudeApiReachable=true;
                     if(result.TransientTransportFailure&&!IsAdvisoryWebsiteFailure(selectedTool,profile.IsDirect?"Direct":selectedMode,endpoint,result))
                     {
                         WriteActivity("Temporary transport interruption. One bounded recheck on the same selected route.");
@@ -2090,6 +2099,12 @@ namespace VaumisDevLauncher
                         {
                             websiteWarning=true;
                             WriteActivity("[codex] Public website transport check incomplete. Collecting official diagnostics on the unchanged route; this is not a successful connection.");
+                            continue;
+                        }
+                        if(selectedTool=="claude"&&claudeApiReachable&&IsAdvisoryClaudeWebsiteFailure(endpoint,result))
+                        {
+                            websiteWarning=true;
+                            WriteActivity("[claude] claude.ai returned origin HTTP 403 after api.anthropic.com was reachable. Continuing only for explicit manual CLI troubleshooting; account and model access remain unverified.");
                             continue;
                         }
                         status.Text = result.ExitCode==28?"Network request timed out. Review diagnostic details.":endpoint.Host + ": " + result.Detail;
@@ -2132,7 +2147,7 @@ namespace VaumisDevLauncher
                         if(!doctorOk)WriteActivity("[codex] Readiness unconfirmed. Review official network diagnostics; no account or route change attempted.");
                     }
                 }
-                if(websiteWarning&&(!authOk||!doctorOk))
+                if(selectedTool=="codex"&&websiteWarning&&(!authOk||!doctorOk))
                 {
                     status.Text="Public website check failed; official Codex readiness not confirmed.";
                     Stage(0,"Endpoint check stopped");
@@ -2150,8 +2165,8 @@ namespace VaumisDevLauncher
                 routeSummary.Text=selectedMode+" route • Checks completed";
                 RefreshClients();
                 desktop.Enabled=DesktopCanOpen();
-                status.Text = (websiteWarning?"Public website transport check incomplete; official Codex diagnostics passed on the selected route. ":selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
-                    (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
+                string statusPrefix=selectedTool=="codex"&&websiteWarning?"Public website transport check incomplete; official Codex diagnostics passed on the selected route. ":selectedTool=="codex"&&doctorOk?"Codex network checks passed. ":"HTTPS reachable; tool network readiness not fully verified. ";
+                status.Text=statusPrefix+(authOk?"Local auth configured. ":"Auth not confirmed. ")+"No model request was sent.";
                 Stage(6, "6 / 6   Checks finished - review status");
                 WriteActivity(selectedTool=="codex"&&authOk&&doctorOk&&!websiteWarning?"Network and local-auth diagnostics are rechecked while the launcher is open; this does not verify a live model session. No raw authentication output was logged.":"Connection check expires in 120 seconds. No raw authentication output was logged.");
                 openReady=openAfterCheck&&DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool,guard.IsFresh(),authOk,doctorOk);
@@ -2280,6 +2295,13 @@ namespace VaumisDevLauncher
                    IsAdvisoryWebsiteFailure("codex",route,publicSite,new HttpsProbe(403,200,28,"fixture"))||
                    IsAdvisoryWebsiteFailure("codex",route,new Uri("https://auth.openai.com/"),new HttpsProbe(0,0,28,"fixture")))return false;
             }
+            var claudeSite=new Uri("https://claude.ai/"),anthropicApi=new Uri("https://api.anthropic.com/");
+            if(!IsAdvisoryClaudeWebsiteFailure(claudeSite,new HttpsProbe(403,0,0,"fixture"))||
+               !IsAdvisoryClaudeWebsiteFailure(claudeSite,new HttpsProbe(403,200,0,"fixture"))||
+               IsAdvisoryClaudeWebsiteFailure(anthropicApi,new HttpsProbe(403,200,0,"fixture"))||
+               IsAdvisoryClaudeWebsiteFailure(claudeSite,new HttpsProbe(403,407,0,"fixture"))||
+               IsAdvisoryClaudeWebsiteFailure(claudeSite,new HttpsProbe(451,200,0,"fixture"))||
+               IsAdvisoryClaudeWebsiteFailure(claudeSite,new HttpsProbe(403,200,35,"fixture")))return false;
             TraceTest("Recovery fixtures");
             if(!RecoveryFixtureTest())return false;
             TraceTest("Independent wide/compact layout fixture");
@@ -2507,9 +2529,9 @@ namespace VaumisDevLauncher
                 if(!d.desktopRecoveryPending||d.desktopRecoveryAttempts!=1||d.desktopRefreshDue<=d.desktopRefreshClock.ElapsedMilliseconds)return false;
                 d.LoseDesktopReadiness("synthetic stop","neutral");
                 if(d.desktopRecoveryPending||d.desktopRecoveryAttempts!=0||d.desktopVerifiedRoute!=null)return false;
-                d.claudeState.Auth=false;d.RenderUpdate();
+                d.claudeState.Auth=false;d.claudeState.WebsiteWarning=true;d.RenderUpdate();
                 if(!d.claudeOpen.Enabled||!d.codexOpen.Enabled)return false;
-                d.claudeState.Auth=true;
+                d.claudeState.WebsiteWarning=false;d.claudeState.Auth=true;d.RenderUpdate();
                 // A pending termination must block only that client's check and launch.
                 // Directly inspect route controls: a rendered empty job would complete immediately.
                 d.codexState.DisconnectPending=true;
@@ -2940,7 +2962,7 @@ namespace VaumisDevLauncher
             string exe=claudeState.Exe,project=claudeState.Folder,path=claudeState.SearchPath,chosenMode=mode.Text,chosenProxy=proxy.Text;
             var endpoints=new[]{new Uri("https://api.anthropic.com/"),new Uri("https://claude.ai/")};
             var own=new CancellationTokenSource();claudeRefresh=own;
-            bool renewed=false,transient=false;string failure="Claude network checks were not confirmed.";
+            bool renewed=false,transient=false,websiteWarning=false,apiReachable=false;string failure="Claude network checks were not confirmed.";
             try
             {
                 Write("[claude] Automatic network recheck started; no model request, login change or console launch.");
@@ -2958,6 +2980,7 @@ namespace VaumisDevLauncher
                     HttpsProbe probe=await Task.Run(delegate{return profile.Probe(endpoints[i],own.Token);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     Write("[claude] "+endpoints[i].Host+": "+probe.Detail+"; origin status="+probe.Status+"; proxy CONNECT="+probe.ConnectStatus);
+                    if(endpoints[i].Host=="api.anthropic.com"&&probe.Reachable)apiReachable=true;
                     if(!probe.Reachable&&probe.TransientTransportFailure)
                     {
                         transient=true;
@@ -2979,6 +3002,12 @@ namespace VaumisDevLauncher
                     }
                     if(!probe.Reachable)
                     {
+                        if(apiReachable&&IsAdvisoryClaudeWebsiteFailure(endpoints[i],probe))
+                        {
+                            websiteWarning=true;
+                            Write("[claude] claude.ai origin HTTP 403; api.anthropic.com remains reachable. Keeping explicit CLI troubleshooting available; no account or model access inferred.");
+                            continue;
+                        }
                         transient=probe.TransientTransportFailure;
                         failure=probe.ExitCode==28?"Network request timed out. Review diagnostic details.":"Claude network check failed; account status and model access remain unverified.";
                         return;
@@ -2991,10 +3020,11 @@ namespace VaumisDevLauncher
                 bool completed=recovery?claudeState.Guard.TryComplete(recoveryGeneration):claudeState.Guard.TryCompleteRefresh(lease,startedAt);
                 if(!completed)return;
                 claudeState.Auth=authState==ClaudeAuthState.Configured;
+                claudeState.WebsiteWarning=websiteWarning;
                 claudeState.Stage="Network checks passed";
-                claudeState.Status=authState==ClaudeAuthState.Configured?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed";
+                claudeState.Status=websiteWarning?"HTTPS reachable; tool network readiness not fully verified.":authState==ClaudeAuthState.Configured?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed";
                 ScheduleClaudeRefresh();renewed=true;
-                Write("[claude] Automatic network recheck passed; existing CLI session was not restarted.");
+                Write(websiteWarning?"[claude] API host recheck passed; claude.ai remains denied. Manual CLI troubleshooting is still available; model access not verified.":"[claude] Automatic network recheck passed; existing CLI session was not restarted.");
             }
             catch(OperationCanceledException){}
             catch(Exception ex){if(!own.IsCancellationRequested&&!closing){failure="Claude network recheck failed; see diagnostics.";Write("[claude] Automatic network recheck failed: "+ex.GetType().Name);}}
@@ -3168,7 +3198,7 @@ namespace VaumisDevLauncher
         private bool CanOpenCli(ClientCheck state)
         {
             // Claude preview permits explicit official-client sign-in or troubleshooting after fresh startup and HTTPS checks. No account or model readiness implied.
-            return !closing&&active==null&&!updating&&!launchPending&&ValidRouteInput(mode.Text,proxy.Text)&&!state.DisconnectPending&&state.Route!=null&&state.Exe!=null&&(state==codexState?ToneFor(state,true,false,true)=="success":state==claudeState&&state.Guard.IsFresh()&&!state.WebsiteWarning);
+            return !closing&&active==null&&!updating&&!launchPending&&ValidRouteInput(mode.Text,proxy.Text)&&!state.DisconnectPending&&state.Route!=null&&state.Exe!=null&&(state==codexState?ToneFor(state,true,false,true)=="success":state==claudeState&&state.Guard.IsFresh());
         }
         private void OpenDesktopRepair()
         {
@@ -3351,12 +3381,10 @@ namespace VaumisDevLauncher
             if(active!=null||updating||launchPending||CurrentCheck.DisconnectPending)return;
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             if(selectedTool=="claude"&&!CanOpenCli(claudeState))return;
-            if (!DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool, guard.IsFresh(), verifiedAuth, verifiedDoctor))
-            {
-                if (!guard.IsFresh()) { RecordLaunchFailure("Check expired. Verify again.","verification expired before open"); return; }
-                if (MessageBox.Show(this,L("Required checks are not confirmed. Open the official CLI for manual troubleshooting only?"),L("Unconfirmed readiness"), MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
-            }
-            if(verifiedWebsiteWarning&&MessageBox.Show(this,L("The public website check failed, but official Codex diagnostics passed on the selected route. Open the official client?"),L("Unconfirmed readiness"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
+            bool readinessConfirmed=DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool,guard.IsFresh(),verifiedAuth,verifiedDoctor);
+            if(!guard.IsFresh()){RecordLaunchFailure("Check expired. Verify again.","verification expired before open");return;}
+            if(!readinessConfirmed||verifiedWebsiteWarning)
+                if(MessageBox.Show(this,L("Required checks are not confirmed. Open the official CLI for manual troubleshooting only?"),L("Unconfirmed readiness"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
             await LaunchVerified();
         }
         private async Task LaunchVerified()
