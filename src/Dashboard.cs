@@ -347,7 +347,8 @@ namespace VaumisDevLauncher
                 if(desktopActivationPending!=null&&desktopActivationPending.IsCompleted&&!desktopChecking){GC.KeepAlive(desktopActivationPending.Exception);desktopActivationPending=null;RenderUpdate();}
                 if(!inventoryRunning&&DateTime.UtcNow>=inventoryDue)RunInventory();
                 MaintainCodexReadiness();
-                bool expired=false;foreach(var state in new[]{codexState,claudeState})if(state.Route!=null&&!state.Guard.IsFresh()){state.Reset();state.Status="Launch verification expired; existing sessions are unaffected.";expired=true;}
+                bool expired=false;foreach(var state in new[]{codexState,claudeState})if(state.Route!=null&&!state.Guard.IsFresh()&&!(state==codexState&&codexRefresh!=null)){state.Reset();state.Status="Launch verification expired; existing sessions are unaffected.";expired=true;}
+                if(codexRefresh!=null&&codexState.Route!=null&&!codexState.Guard.IsFresh())RenderUpdate();
                 if(expired){progress.Value=CurrentCheck.Progress;phase.Text=CurrentCheck.Stage;status.Text=CurrentCheck.Status;routeSummary.Text=mode.Text+" route • "+(guard.IsFresh()?"Checks completed":"Not verified");RefreshClients();RenderUpdate();}
                 MaintainDesktopReadiness();
                 if(updates.Expire())RenderUpdate();
@@ -2214,8 +2215,8 @@ namespace VaumisDevLauncher
         }
         private async void RefreshCodexReadiness()
         {
-            long lease;
-            if(closing||codexRefresh!=null||codexState.Route==null||!codexState.Guard.TryCaptureFresh(out lease))return;
+            long lease,startedAt;
+            if(closing||codexRefresh!=null||codexState.Route==null||!codexState.Guard.TryCaptureRefresh(out lease,out startedAt))return;
             RouteProfile prior=codexState.Route;
             string exe=codexState.Exe,project=codexState.Folder,path=codexState.SearchPath,chosenMode=mode.Text,chosenProxy=proxy.Text;
             var own=new CancellationTokenSource();codexRefresh=own;
@@ -2258,7 +2259,7 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if(!profile.SameRoute(current)){failure="Configured route changed. Verify again.";return;}
                 if(closing||codexState.Route!=prior||codexState.Exe!=exe||mode.Text!=chosenMode||proxy.Text!=chosenProxy||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
-                if(!codexState.Guard.TryRenew(lease))return;
+                if(!codexState.Guard.TryCompleteRefresh(lease,startedAt))return;
                 ScheduleCodexRefresh();renewed=true;Write("[codex] Automatic network recheck passed; readiness renewed.");
             }
             catch(OperationCanceledException){}
