@@ -2342,6 +2342,27 @@ namespace VaumisDevLauncher
                 d.managedPendingLaunch=null;d.launchPending=false;d.RenderUpdate();
                 d.chooseClaude.PerformClick();Application.DoEvents();
                 if(d.codexDisconnect.Visible||!d.claudeDisconnect.Visible||!d.claudeDesktopInventoryButton.Visible)return false;
+                // Desktop monitoring controls cancel only their own operations.
+                d.claudeDesktopVerifiedId="Claude_pzs8sxrjxfjjc!Claude";
+                var desktopRoute=new RouteProfile(null);
+                d.desktopRegistration="OpenAI.Codex_2p2nqsd0c76g0!App";
+                if(!d.desktopGuard.TryComplete(d.desktopGuard.Begin()))return false;
+                d.RecordDesktopNetworkSuccess(desktopRoute);
+                using(var claudeDesktopCheck=new CancellationTokenSource())
+                {
+                    d.claudeDesktopInventoryOperation=claudeDesktopCheck;
+                    d.StopClaudeDesktopMonitoring();
+                    if(!claudeDesktopCheck.IsCancellationRequested||d.claudeDesktopVerifiedId!=null||!d.claudeDesktopMonitoringStopped||!d.desktopGuard.IsFresh()||d.desktopVerifiedRoute!=desktopRoute||!d.claudeState.Guard.IsFresh())return false;
+                    d.claudeDesktopInventoryOperation=null;
+                }
+                using(var codexDesktopCheck=new CancellationTokenSource())
+                using(var claudeDesktopCheck=new CancellationTokenSource())
+                {
+                    d.desktopRefresh=codexDesktopCheck;d.claudeDesktopInventoryOperation=claudeDesktopCheck;
+                    d.StopDesktopMonitoring();
+                    if(!codexDesktopCheck.IsCancellationRequested||claudeDesktopCheck.IsCancellationRequested||d.desktopGuard.IsFresh()||!d.codexDesktopMonitoringStopped||!d.claudeState.Guard.IsFresh())return false;
+                    d.desktopRefresh=null;d.claudeDesktopInventoryOperation=null;
+                }
                 d.DisconnectOwnedCli("claude",true);
                 if(d.claudeState.Guard.IsFresh()||d.claudeOpen.Enabled||d.claudeDisconnect.Enabled)return false;
                 d.Close();return true;
