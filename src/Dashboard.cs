@@ -84,7 +84,7 @@ namespace VaumisDevLauncher
         private readonly ClientCheck codexState=new ClientCheck(),claudeState=new ClientCheck();
         private readonly DiagnosticRunner.OwnedCliRegistry ownedCli=new DiagnosticRunner.OwnedCliRegistry();
         // Explicit experimental opt-in; production launch remains unchanged.
-        private readonly bool managedCliPreview=Environment.GetEnvironmentVariable("VAUMIS_MANAGED_CLI_PREVIEW")=="1";
+        private readonly bool managedCliPreview;
         private string managedPendingLaunch;
         private int codexDisconnectGeneration,claudeDisconnectGeneration;
         private int DisconnectGeneration(string client){return client=="codex"?codexDisconnectGeneration:claudeDisconnectGeneration;}
@@ -143,9 +143,10 @@ namespace VaumisDevLauncher
         private bool restoringRepair;
         private readonly CheckBox autoUpdates=new CheckBox{Text="Automatic release checks",AutoSize=true,Checked=true};
         internal Dashboard() : this(false) { }
-        private Dashboard(bool offline,Action<bool> scanOverride=null,Action launchOverride=null,Action desktopOverride=null,Action desktopCheckOverride=null)
+        private Dashboard(bool offline,Action<bool> scanOverride=null,Action launchOverride=null,Action desktopOverride=null,Action desktopCheckOverride=null,bool? managedPreviewOverride=null)
         {
             offlineMode=offline;
+            managedCliPreview=managedPreviewOverride??(!offline&&Environment.GetEnvironmentVariable("VAUMIS_MANAGED_CLI_PREVIEW")=="1");
             Text = "VAUMIS Dev Launcher | " + ReleaseUpdate.Current.ToString(3) + " Preview | " + (BuildIdentity.Source=="local-unverified"?"local":BuildIdentity.Source.Substring(0,8));
             // Load the actual approved mark directly from this assembly, not the shell icon cache.
             using(var stream=typeof(Dashboard).Assembly.GetManifestResourceStream("VAUMIS.Launcher.ico"))
@@ -232,19 +233,22 @@ namespace VaumisDevLauncher
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=12;progress.MinimumSize=new Size(0,12);progress.Dock=DockStyle.Top;progress.AccessibleName="Connection check progress";AddWide(home,progress);
             ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";
             daily.Text="Check environment";((WorkspaceButton)daily).Glyph="Check";daily.Tag="secondary";
-            openAiActions=ToolGroup(6);
+            openAiActions=ToolGroup(managedCliPreview?6:4);
             AddToolRow(openAiActions,0,"Codex Desktop",desktopCheck,desktopHome);
             AddToolState(openAiActions,1,desktopStateText);
             AddToolRow(openAiActions,2,"Codex CLI",daily,codexOpen);
             AddToolState(openAiActions,3,codexStateText);
-            AddToolDisconnect(openAiActions,4,codexDisconnect);codexDisconnect.Visible=managedCliPreview;
-            AddToolDisconnect(openAiActions,5,desktopStopMonitoring);desktopStopMonitoring.Visible=managedCliPreview;
+            if(managedCliPreview)
+            {
+                AddToolDisconnect(openAiActions,4,codexDisconnect);
+                AddToolDisconnect(openAiActions,5,desktopStopMonitoring);
+            }
             desktopStopMonitoring.Click+=delegate{StopDesktopMonitoring();};
             AddWide(home,openAiActions);
-            anthropicActions=ToolGroup(3);
+            anthropicActions=ToolGroup(managedCliPreview?3:2);
             AddToolRow(anthropicActions,0,"Claude Code",claudeCheck,claudeOpen);
             AddToolState(anthropicActions,1,claudeStateText);
-            AddToolDisconnect(anthropicActions,2,claudeDisconnect);claudeDisconnect.Visible=managedCliPreview;
+            if(managedCliPreview)AddToolDisconnect(anthropicActions,2,claudeDisconnect);
             codexDisconnect.Click+=delegate{DisconnectOwnedCli("codex");};
             claudeDisconnect.Click+=delegate{DisconnectOwnedCli("claude");};
             AddWide(home,anthropicActions);
@@ -1229,7 +1233,8 @@ namespace VaumisDevLauncher
         }
         private bool CanDisconnectOwnedCli(string client)
         {
-            return managedCliPreview&&!closing&&(managedPendingLaunch==client||ownedCli.ActiveTrees(client)>0);
+            var state=client=="codex"?codexState:claudeState;
+            return managedCliPreview&&!closing&&(managedPendingLaunch==client||ownedCli.ActiveTrees(client)>0||state.Route!=null||(client=="codex"&&(codexRecoveryPending||codexRefresh!=null))||(active!=null&&activityRunning&&activityIsCli&&activityClient==client&&!updating));
         }
         private void DisconnectOwnedCli(string client)
         {
@@ -2576,7 +2581,7 @@ namespace VaumisDevLauncher
         {return DesktopCanCheck()&&desktopTone=="success"&&desktopVerifiedRoute!=null&&desktopGuard.IsFresh()&&DesktopActivation.IsSupportedId(desktopRegistration);}
         private bool CanOpenCli(ClientCheck state)
         {
-            // Gate the existing launch surface only. Claude stays locked until a verified connection exists.
+            // Claude preview permits only explicit troubleshooting after fresh HTTPS/auth evidence; no model readiness implied.
             return !closing&&active==null&&!updating&&!launchPending&&ValidRouteInput(mode.Text,proxy.Text)&&state.Route!=null&&state.Exe!=null&&(state==codexState?ToneFor(state,true,false,true)=="success":managedCliPreview&&state==claudeState&&state.Guard.IsFresh()&&state.Auth&&!state.WebsiteWarning);
         }
         private void OpenDesktopRepair()
