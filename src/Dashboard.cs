@@ -2704,7 +2704,14 @@ namespace VaumisDevLauncher
                 if(!confirmed&&ProviderDiagnostics.CodexSameRouteRetryEligible(doctor)&&(recovery||codexState.Guard.IsFresh()))
                 {
                     transient=true;
-                    Write("[codex] Temporary HTTP/WebSocket warning during renewal; one bounded recheck on unchanged route.");
+                    if(!recovery)
+                    {
+                        long nextGeneration;
+                        if(!codexState.Guard.TryBeginRefreshRecovery(lease,startedAt,out nextGeneration))
+                        {failure="Connection verification expired during recovery preparation.";return;}
+                        lease=nextGeneration;recovery=true;recoveryStarted=codexRefreshClock.ElapsedMilliseconds;
+                    }
+                    Write("[codex] Temporary HTTP/WebSocket warning; launch authorization revoked. One bounded recheck on unchanged route.");
                     await Task.Delay(1500,own.Token);
                     RouteProfile retryRoute=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
@@ -2815,7 +2822,14 @@ namespace VaumisDevLauncher
                     if(!probe.Reachable&&probe.TransientTransportFailure)
                     {
                         transient=true;
-                        Write("[claude] Temporary transport interruption; one bounded recheck on unchanged route.");
+                        if(!recovery)
+                        {
+                            long nextGeneration;
+                            if(!claudeState.Guard.TryBeginRefreshRecovery(lease,startedAt,out nextGeneration))
+                            {failure="Connection verification expired during recovery preparation.";return;}
+                            recoveryGeneration=nextGeneration;lease=nextGeneration;recovery=true;
+                        }
+                        Write("[claude] Temporary transport interruption; launch authorization revoked. One bounded recheck on unchanged route.");
                         await Task.Delay(1500,own.Token);
                         RouteProfile retryRoute=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
                         own.Token.ThrowIfCancellationRequested();
