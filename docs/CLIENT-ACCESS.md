@@ -26,17 +26,6 @@ Claude CLI can be opened after executable startup and route checks even when loc
 
 Claude Desktop is a separate graphical application. The launcher checks the exact registered package identity, supported signature type, package integrity and Windows network route before offering activation. A successful HTTPS probe is not proof of Claude Code access or an authenticated Desktop session. The Desktop app uses its own Windows network settings; manual CLI proxy settings are not applied to it. “Stop monitoring” stops launcher diagnostics only; it does not close or disconnect the official Desktop app.
 
-
-## Claude Code API and web sign-in endpoints
-
-The Claude Code CLI check treats `api.anthropic.com` as the required model-API host and `claude.ai` as a separate web sign-in surface. A root-path HTTP 404 from `api.anthropic.com` proves only that the origin returned an HTTP response; it does not prove that an authenticated API request or model request will succeed. HTTP 401 likewise establishes reachability, not authentication or entitlement.
-
-An origin HTTP 403 from `claude.ai` is advisory for the CLI only after the `api.anthropic.com` probe succeeded, curl completed successfully, and any proxy CONNECT was accepted. In that narrow case, the launcher keeps the website warning separate, permits only an explicit user-confirmed launch of the official CLI for manual troubleshooting, and continues to report account and model access as unverified. It does not retry the denial, change routes, bypass provider controls or claim a successful session. The Home status and Desktop diagnostic status display the exact `claude.ai` HTTP 403/API-host-response distinction; those messages are localized for all 16 supported UI languages and do not imply API or model access.
-
-The read-only Claude Desktop network check uses the same distinction for its status display: an API-host response followed by a `claude.ai` origin 403 becomes a warning, while Desktop session and model access remain unverified. Desktop activation remains a separate explicit user action.
-
-A 403 from `api.anthropic.com`, proxy-side denial (including HTTP 407), TLS failures, transport timeouts, HTTP 429 rate limits and HTTP 451 access restrictions remain blocking. The periodic Claude readiness refresh applies the same distinction and never restarts or terminates an existing CLI process.
-
 ## Installation and live validation
 
 Claude CLI setup is user-initiated from the official setup action and may require Windows App Installer/WinGet agreements and network access. Cancelling setup is not a successful installation. Re-run local discovery and `claude --version` after setup. Never paste API keys, OAuth tokens, raw auth output or account files into diagnostics.
@@ -50,10 +39,36 @@ The latest user-device run showed Codex CLI HTTPS and official Doctor HTTP/WebSo
 
 Claude Desktop registration succeeded but its integrity probe returned exit 97. In the previous implementation, non-Store package validation rejected any manifest with other than exactly one executable application entry, even if a single primary `Claude.exe` was present. The updated check selects exactly one `Claude.exe` entry among manifest applications, keeps package-root containment, Anthropic Authenticode signer, publisher equality, Windows package identity and content-integrity checks, and binds the returned Start menu ID to that manifest entry. Exit 97/99 now has a sanitized explanation. Unknown or ambiguous identities remain blocked; no trust check is bypassed.
 
-Claude Code was not discovered, so no provider network check occurred. The user cancelled WinGet while its output indicated package download. Cancellation before the five-minute process timeout is not proof of installation failure. The launcher now enables WinGet verbose logs and passes the exact OS-resolved route to WinGet with `--proxy` or `--no-proxy`. It checks that the Windows route is consistent for the WinGet source and the official Claude Code download host; mixed routes are refused rather than silently bypassed. Windows App Installer writes verbose logs locally under:
+Claude Code was not discovered, so no provider network check occurred. No valid existing official npm package metadata was present, so automatic repair was unavailable. The final device report shows two explicit WinGet attempts ending immediately with `-1978335230` / `0x8A150002`. Microsoft defines this as `APPINSTALLER_CLI_ERROR_INVALID_CL_ARGUMENTS` (invalid command-line arguments), not cancellation (`0x8A150005`) or download failure (`0x8A150008`). Do not conflate this final result with the separate earlier run that was cancelled during download. The exact rejected argument is not yet known because the supplied report does not include the installed App Installer version or the local verbose parser log.
+
+The launcher uses the official `Anthropic.ClaudeCode` package, user scope, explicit agreements, verbose logging, and the selected Windows route via `--proxy` or `--no-proxy`; mixed routes are refused rather than silently bypassed. The current report-driven change records a sanitized WinGet version and the validated option names while redacting the proxy value. Windows App Installer writes verbose logs locally under:
 
 `%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir`
 
-Do not paste raw logs: they may contain local paths, source URLs or machine-specific details. After cancellation, check whether the package was installed before starting another installation. The launcher must not infer success from a download-stage message; it verifies local discovery and `claude --version` after the installer exits.
+Do not paste raw logs: they may contain local paths, source URLs or machine-specific details. Inspect the local verbose log and recorded App Installer version before another attempt. The launcher must verify local discovery and `claude --version` after the installer exits; a download-stage message is never proof of installation.
 
-Microsoft documents `--verbose-logs`, `--log`, and the default log directory in the WinGet install/troubleshooting documentation. Claude Code documents WinGet as a supported Windows installation method. These are installation/diagnostic paths, not proof of account or model access.
+Microsoft documents the WinGet return codes, install arguments, proxy options and verbose log location in its official documentation. These are installation/diagnostic paths, not proof of account or model access.
+
+
+## Managed CLI root-exit diagnosis
+
+The launcher observes the original CLI root process handle separately from Windows Job Object accounting. A root exit does not prove that the entire owned process tree has ended. When the root exits, diagnostics record its exit code, the number of still-running roots, active owned job trees, active owned processes, and whether an explicit Disconnect was pending. A Windows console-control exit (`0xC000013A`) does not identify who initiated the event.
+
+Natural root exit never triggers an automatic restart or termination. Remaining descendants stay tracked in their owned job until they exit naturally or the user explicitly confirms Disconnect. Completed jobs are reaped only after job accounting reports zero active processes. Readiness expiry is separate from process lifetime and must not terminate an interactive CLI session.
+
+The offline process-lifecycle tests start synthetic owned roots that exit while a child remains alive. They verify that the child stays in the owned job, that the exact observed Windows console-control status `0xC000013A` is classified without guessing its initiator, and that each job is reaped only after the child exits naturally. This does not certify the behavior of a live Codex account or a long-running provider session; those still require target-device acceptance.
+
+
+## Claude Code API and web sign-in endpoints
+
+The Claude Code CLI check treats `api.anthropic.com` as the required model-API host and `claude.ai` as a separate web sign-in surface. A root-path HTTP 404 from `api.anthropic.com` proves only that the origin returned an HTTP response; it does not prove that an authenticated API request or model request will succeed. HTTP 401 likewise establishes reachability, not authentication or entitlement.
+
+An origin HTTP 403 from `claude.ai` is advisory for the CLI only after the `api.anthropic.com` probe succeeded, curl completed successfully, and any proxy CONNECT was accepted. In that narrow case, the launcher keeps the website warning separate, permits only an explicit user-confirmed launch of the official CLI for manual troubleshooting, and continues to report account and model access as unverified. It does not retry the denial, change routes, bypass provider controls or claim a successful session. The Home status and Desktop diagnostic status display the exact `claude.ai` HTTP 403/API-host-response distinction; those messages are localized for all 16 supported UI languages and do not imply API or model access.
+
+The read-only Claude Desktop network check uses the same distinction for its status display: an API-host response followed by a `claude.ai` origin 403 becomes a warning, while Desktop session and model access remain unverified. Desktop activation remains a separate explicit user action.
+
+A 403 from `api.anthropic.com`, proxy-side denial (including HTTP 407), TLS failures, transport timeouts, HTTP 429 rate limits and HTTP 451 access restrictions remain blocking. The periodic Claude readiness refresh applies the same distinction and never restarts or terminates an existing CLI process.
+
+## December 4 Claude endpoint observation
+
+The final device report returned origin HTTP 404 from `api.anthropic.com` and origin HTTP 403 from `claude.ai`, with proxy CONNECT 200 for both. The 404 confirms only an HTTP response from the API host, not API functionality or model access. The 403 cause is unknown and is not proof of a geographic restriction. Claude CLI was not installed, so no CLI provider request was made. Claude Desktop registration and package integrity passed, but its authenticated session and model access remain unverified.
