@@ -37,6 +37,9 @@ namespace VaumisDevLauncher
         private readonly WorkspaceButton desktopStopMonitoring=new WorkspaceButton{Text="Stop Desktop monitoring",Enabled=false};
         private readonly WorkspaceButton claudeDesktopInventoryButton=new WorkspaceButton{Text="Check installation"},claudeDesktopCancelButton=new WorkspaceButton{Text="Cancel check",Enabled=false};
         private readonly Label claudeDesktopInventoryLabel=new Label();
+        private readonly WorkspaceButton claudeDesktopOpen=new WorkspaceButton{Text="Open Claude Desktop",Enabled=false};
+        private string claudeDesktopVerifiedId;
+        private Task<uint> claudeDesktopActivationPending;
         private CancellationTokenSource claudeDesktopInventoryOperation;
         private string claudeDesktopInventoryEvidence="Installation not checked.";
         private string desktopRegistration,desktopTone="neutral";
@@ -244,9 +247,11 @@ namespace VaumisDevLauncher
             codexDisconnect.Click+=delegate{DisconnectOwnedCli("codex");};
             claudeDisconnect.Click+=delegate{DisconnectOwnedCli("claude");};
             AddWide(home,anthropicActions);
-            var claudeDesktopInventoryCard=ToolGroup(2);
+            var claudeDesktopInventoryCard=ToolGroup(3);
             AddToolRow(claudeDesktopInventoryCard,0,"Claude Desktop",claudeDesktopInventoryButton,claudeDesktopCancelButton);
             AddToolState(claudeDesktopInventoryCard,1,claudeDesktopInventoryLabel);
+            AddToolDisconnect(claudeDesktopInventoryCard,2,claudeDesktopOpen);
+            claudeDesktopOpen.Click+=delegate{OpenClaudeDesktop();};
             claudeDesktopInventoryButton.Click+=delegate{CheckClaudeDesktopInventory();};
             claudeDesktopCancelButton.Click+=delegate{if(claudeDesktopInventoryOperation!=null)claudeDesktopInventoryOperation.Cancel();};
             AddWide(home,claudeDesktopInventoryCard);
@@ -373,6 +378,7 @@ namespace VaumisDevLauncher
                 if(activityRunning)RenderActivityClock();
                 if(desktopActivationPending!=null&&desktopActivationPending.IsCompleted&&!desktopChecking){GC.KeepAlive(desktopActivationPending.Exception);desktopActivationPending=null;RenderUpdate();}
                 if(!inventoryRunning&&DateTime.UtcNow>=inventoryDue)RunInventory();
+                if(claudeDesktopActivationPending!=null&&claudeDesktopActivationPending.IsCompleted&&claudeDesktopInventoryOperation==null){GC.KeepAlive(claudeDesktopActivationPending.Exception);claudeDesktopActivationPending=null;RenderUpdate();}
                 RefreshOwnedCliControls();
                 MaintainCodexReadiness();
                 bool expired=false;foreach(var state in new[]{codexState,claudeState})if(state.Route!=null&&!state.Guard.IsFresh()&&!(state==codexState&&codexRefresh!=null)){state.Reset();state.Status="Launch verification expired; existing sessions are unaffected.";expired=true;}
@@ -508,9 +514,9 @@ namespace VaumisDevLauncher
         }
         private async void CheckClaudeDesktopInventory()
         {
-            if(closing||offlineMode||!managedCliPreview||claudeDesktopInventoryOperation!=null)return;
+            if(closing||offlineMode||!managedCliPreview||claudeDesktopInventoryOperation!=null||claudeDesktopActivationPending!=null)return;
             var own=new CancellationTokenSource();claudeDesktopInventoryOperation=own;
-            claudeDesktopInventoryEvidence="Checking installation";RenderUpdate();
+            claudeDesktopVerifiedId=null;claudeDesktopInventoryEvidence="Checking installation";RenderUpdate();
             try
             {
                 var result=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.ClaudeDesktopInventory(),15000,own.Token);},own.Token);
@@ -529,7 +535,9 @@ namespace VaumisDevLauncher
                         var integrity=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.ClaudeDesktopIntegrity(),40000,own.Token);},own.Token);
                         own.Token.ThrowIfCancellationRequested();
                         string verifiedId=DesktopActivation.SelectClaudeDesktopId(integrity);
-                        evidence=String.Equals(id,verifiedId,StringComparison.OrdinalIgnoreCase)?"Registered Store package integrity verified; Code access and connectivity not tested.":"Desktop registration found; package integrity not confirmed.";
+                        bool verified=String.Equals(id,verifiedId,StringComparison.OrdinalIgnoreCase);
+                        if(verified&&!closing)claudeDesktopVerifiedId=verifiedId;
+                        evidence=verified?"Registered Store package integrity verified; Code access and connectivity not tested.":"Desktop registration found; package integrity not confirmed.";
                     }
                 }
                 if(!closing)claudeDesktopInventoryEvidence=evidence;
@@ -539,6 +547,49 @@ namespace VaumisDevLauncher
             finally
             {
                 claudeDesktopInventoryOperation=null;own.Dispose();
+                if(!closing&&!IsDisposed)RenderUpdate();
+            }
+        }
+        private bool CanOpenClaudeDesktop()
+        {
+            return managedCliPreview&&!offlineMode&&!closing&&!updating&&claudeDesktopInventoryOperation==null&&claudeDesktopActivationPending==null&&DesktopActivation.IsClaudeDesktopId(claudeDesktopVerifiedId)&&(mode.Text=="System"||mode.Text=="Direct");
+        }
+        private async void OpenClaudeDesktop()
+        {
+            if(!CanOpenClaudeDesktop())return;
+            if(MessageBox.Show(this,L("Windows opens Claude Desktop using its own network settings. Verify Code access in the official app. Existing sessions are not restarted. Open the app?"),L("Open Claude Desktop"),MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
+            if(!CanOpenClaudeDesktop())return;
+            var own=new CancellationTokenSource();claudeDesktopInventoryOperation=own;
+            string expected=claudeDesktopVerifiedId;
+            claudeDesktopVerifiedId=null;
+            claudeDesktopInventoryEvidence="Checking Desktop package integrity";RenderUpdate();
+            try
+            {
+                var integrity=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.ClaudeDesktopIntegrity(),40000,own.Token);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                string id=DesktopActivation.SelectClaudeDesktopId(integrity);
+                if(closing)return;
+                if(id==null||!String.Equals(id,expected,StringComparison.OrdinalIgnoreCase)){claudeDesktopInventoryEvidence="Desktop registration changed or package integrity not confirmed. Check installation again.";return;}
+                if(updating||(mode.Text!="System"&&mode.Text!="Direct")){claudeDesktopInventoryEvidence="Desktop activation withheld; check installation again.";return;}
+                claudeDesktopInventoryEvidence="Opening registered Claude Desktop";RenderUpdate();
+                var activation=DesktopActivation.RequestClaudeAsync(id,own.Token);
+                claudeDesktopActivationPending=activation;
+                if(await Task.WhenAny(activation,Task.Delay(20000,own.Token))!=activation)
+                {
+                    claudeDesktopInventoryEvidence="Windows activation may still complete. Check the official app before trying again.";
+                    GC.KeepAlive(activation.ContinueWith(t=>GC.KeepAlive(t.Exception),TaskContinuationOptions.OnlyOnFaulted));
+                    return;
+                }
+                await activation;
+                own.Token.ThrowIfCancellationRequested();
+                if(!closing){claudeDesktopVerifiedId=id;claudeDesktopInventoryEvidence="Windows activation accepted; Code access and connectivity not verified.";}
+            }
+            catch(OperationCanceledException){if(!closing)claudeDesktopInventoryEvidence="Cancelled; an issued Windows activation may still complete.";}
+            catch(Exception ex){if(!closing){claudeDesktopInventoryEvidence="Claude Desktop activation failed. Check the official app.";Write("[claude-desktop] Activation failed: "+ex.GetType().Name);}}
+            finally
+            {
+                claudeDesktopInventoryOperation=null;own.Dispose();
+                if(claudeDesktopActivationPending!=null&&claudeDesktopActivationPending.IsCompleted){GC.KeepAlive(claudeDesktopActivationPending.Exception);claudeDesktopActivationPending=null;}
                 if(!closing&&!IsDisposed)RenderUpdate();
             }
         }
@@ -785,7 +836,8 @@ namespace VaumisDevLauncher
             claudeCheck.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             codexOpen.Enabled=CanOpenCli(codexState);claudeOpen.Enabled=CanOpenCli(claudeState);
             RefreshOwnedCliControls();
-            claudeDesktopInventoryButton.Enabled=managedCliPreview&&!closing&&claudeDesktopInventoryOperation==null;
+            claudeDesktopOpen.Enabled=CanOpenClaudeDesktop();
+            claudeDesktopInventoryButton.Enabled=managedCliPreview&&!closing&&claudeDesktopInventoryOperation==null&&claudeDesktopActivationPending==null;
             claudeDesktopCancelButton.Enabled=managedCliPreview&&!closing&&claudeDesktopInventoryOperation!=null&&!claudeDesktopInventoryOperation.IsCancellationRequested;
             SetToolState(claudeDesktopInventoryLabel,claudeDesktopInventoryOperation!=null?"busy":"neutral",claudeDesktopInventoryEvidence);
             string hint=mode.Text=="Manual"?"Desktop does not inherit the manual CLI proxy.":desktopTone=="error"?"Desktop verification expired or unavailable.":desktopRegistration!=null?"Supported Desktop registration found; activation does not verify connectivity.":"Desktop uses its own network settings. CLI checks are separate.";
