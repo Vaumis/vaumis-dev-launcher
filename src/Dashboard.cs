@@ -2572,7 +2572,8 @@ namespace VaumisDevLauncher
                 if(owner.SessionWatch!=null)owner.SessionWatch.Cancel();
                 owner.SessionWatch=watch;
                 int request=++owner.LaunchGeneration;
-                sessionStatus.Text="Latest CLI process is running; model connectivity is not continuously verified.";
+                owner.Session="Latest CLI process is running; model connectivity is not continuously verified.";
+                if(CurrentCheck==owner)sessionStatus.Text=owner.Session;
                 status.Text = "CLI process started. Actual account and model status are shown by the official client.";
                 Write("CLI start requested; existing sessions not modified. The new console may have its own Windows taskbar icon.");
                 ObserveLaunch(observation,owner,request,watch);
