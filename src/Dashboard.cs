@@ -599,13 +599,21 @@ namespace VaumisDevLauncher
                     own.Token.ThrowIfCancellationRequested();
                     claudeDesktopTone="error";claudeDesktopInventoryEvidence="Configured local proxy is unavailable.";return;
                 }
+                bool apiReachable=false,websiteWarning=false;
                 foreach(var endpoint in endpoints)
                 {
                     var probe=await Task.Run(delegate{return route.Probe(endpoint,own.Token);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     Write("[claude-desktop] "+endpoint.Host+": "+probe.Detail+"; origin status="+probe.Status+"; proxy CONNECT="+probe.ConnectStatus);
+                    if(endpoint.Host=="api.anthropic.com"&&probe.Reachable)apiReachable=true;
                     if(!probe.Reachable)
                     {
+                        if(apiReachable&&IsAdvisoryClaudeWebsiteFailure(apiReachable,endpoint,probe))
+                        {
+                            websiteWarning=true;
+                            Write("[claude-desktop] claude.ai origin HTTP 403 after api.anthropic.com responded. Desktop web sign-in, session and model access remain unverified.");
+                            continue;
+                        }
                         claudeDesktopTone="error";
                         claudeDesktopInventoryEvidence=probe.ExitCode==28?"Network request timed out. Review diagnostic details.":"Windows network check failed; Desktop session not verified.";
                         return;
@@ -615,7 +623,7 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if(!route.SameRoute(finalRoute)){claudeDesktopTone="warning";claudeDesktopInventoryEvidence="Configured route changed. Verify again.";return;}
                 claudeDesktopTone="warning";
-                claudeDesktopInventoryEvidence="Windows HTTPS verified; Desktop session not verified.";
+                claudeDesktopInventoryEvidence=websiteWarning?"Connection unconfirmed":"Windows HTTPS verified; Desktop session not verified.";
             }
             catch(OperationCanceledException){if(!closing&&!claudeDesktopMonitoringStopped){claudeDesktopTone="neutral";claudeDesktopInventoryEvidence="Cancelled";}}
             catch(Exception ex){if(!closing&&!claudeDesktopMonitoringStopped){claudeDesktopTone="error";claudeDesktopInventoryEvidence="Check failed — see diagnostics";Write("[claude-desktop] Inventory or network check failed: "+ex.GetType().Name);}}
