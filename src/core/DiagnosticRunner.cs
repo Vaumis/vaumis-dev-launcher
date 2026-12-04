@@ -26,6 +26,7 @@ namespace VaumisDevLauncher
         [DllImport("kernel32.dll", SetLastError=true)] private static extern IntPtr CreateJobObject(IntPtr attributes, string name);
         [DllImport("kernel32.dll", SetLastError=true)] private static extern bool SetInformationJobObject(IntPtr job, int kind, IntPtr data, uint length);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll",SetLastError=true)] private static extern bool TerminateJobObject(IntPtr job,uint exitCode);
         [StructLayout(LayoutKind.Sequential)] private struct JobAccounting
         {
             public long TotalUserTime,TotalKernelTime,ThisPeriodTotalUserTime,ThisPeriodTotalKernelTime;
@@ -294,6 +295,16 @@ namespace VaumisDevLauncher
                     }
                 }
             }
+            // Explicit termination keeps the owned job handle available for subsequent
+            // accounting. Closing a handle alone cannot prove that all processes exited.
+            internal void RequestTermination()
+            {
+                lock(gate)
+                {
+                    if(job==IntPtr.Zero||!HasActiveProcesses)return;
+                    Require(TerminateJobObject(job,1),"owned job termination");
+                }
+            }
             // Wait for the official client to finish naturally after the user requests exit.
             // No console control event is broadcast and no other process is addressed by PID.
             // This observes the root only; descendants remain owned until explicit cleanup.
@@ -381,9 +392,23 @@ namespace VaumisDevLauncher
                 sessions.Clear();
             }
             // Explicit forceful cleanup only, after the caller has handled user confirmation.
-            internal void Disconnect(string client)
+            internal bool Disconnect(string client)
             {
-                lock(gate){Stop(Select(client));}
+                lock(gate)
+                {
+                    var sessions=Select(client);
+                    Exception failure=null;
+                    foreach(var session in sessions)
+                    {
+                        try{session.RequestTermination();}
+                        catch(Exception ex){if(failure==null)failure=ex;}
+                    }
+                    if(failure!=null)throw new InvalidOperationException("One or more owned termination requests could not be confirmed.",failure);
+                    // Only the timer/reaper releases handles once job accounting is empty.
+                    // Do not wait on the UI thread, and do not touch another provider.
+                    foreach(var session in sessions)if(session.HasActiveProcesses)return false;
+                    return true;
+                }
             }
             public void Dispose()
             {
