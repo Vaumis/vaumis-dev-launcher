@@ -2760,6 +2760,9 @@ namespace VaumisDevLauncher
         private async void RefreshDesktopReadiness()
         {
             if(desktopRefresh!=null||desktopVerifiedRoute==null||!desktopGuard.IsFresh()||!DesktopCanCheck())return;
+            long lease,startedAt,recoveryGeneration=0;
+            if(!desktopGuard.TryCaptureRefresh(out lease,out startedAt))return;
+            bool recovering=false;
             RouteProfile prior=desktopVerifiedRoute;string expectedId=desktopRegistration;
             var own=new CancellationTokenSource();desktopRefresh=own;
             bool renewed=false;string failure="Check failed — see diagnostics";
@@ -2782,13 +2785,34 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 Write("[desktop] "+DesktopActivation.BundledDoctorSummary(doctor));
                 bool confirmed;ProviderDiagnostics.CodexJsonSummary(doctor,out confirmed);
+                if(!confirmed&&managedCliPreview&&ProviderDiagnostics.CodexWebSocketWarningRetryEligible(doctor))
+                {
+                    if(!desktopGuard.TryBeginRefreshRecovery(lease,startedAt,out recoveryGeneration))return;
+                    recovering=true;
+                    desktopTone="warning";desktopEvidence="Connection unconfirmed";RenderUpdate();
+                    Write("[desktop] WebSocket warning; launch locked. One bounded recheck on the unchanged Windows route; no app restart.");
+                    await Task.Delay(10000,own.Token);
+                    var retryRoute=await Task.Run(delegate{return RouteProfile.Select("System",null,endpoints);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    if(!profile.SameRoute(retryRoute)){failure="Configured route changed. Verify again.";return;}
+                    var retryRegistration=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.Discovery(),10000,own.Token);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    if(!String.Equals(expectedId,DesktopActivation.SelectId(retryRegistration),StringComparison.OrdinalIgnoreCase)){failure="Desktop verification expired or unavailable.";return;}
+                    var retryHealth=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.HealthCheck(),10000,own.Token);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    if(DesktopActivation.PackageHealth(retryHealth)!="ok"){failure="Desktop package or registration needs attention.";return;}
+                    var retry=DesktopActivation.BundledDoctor();retryRoute.Apply(retry);
+                    doctor=await Task.Run(delegate{return DiagnosticRunner.Run(retry,45000,own.Token);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    Write("[desktop] Recovery: "+DesktopActivation.BundledDoctorSummary(doctor));
+                    ProviderDiagnostics.CodexJsonSummary(doctor,out confirmed);
+                }
                 if(!confirmed){failure="Desktop found; connection not verified.";return;}
                 RouteProfile current=await Task.Run(delegate{return RouteProfile.Select("System",null,endpoints);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if(!profile.SameRoute(current)){failure="Configured route changed. Verify again.";return;}
                 if(closing||desktopVerifiedRoute!=prior||desktopRegistration!=expectedId||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
-                long generation=desktopGuard.Begin();
-                if(!desktopGuard.TryComplete(generation))return;
+                if(!(recovering?desktopGuard.TryComplete(recoveryGeneration):desktopGuard.TryCompleteRefresh(lease,startedAt)))return;
                 RecordDesktopNetworkSuccess(profile);renewed=true;
                 Write("[desktop] Automatic network recheck passed; readiness renewed.");
             }
