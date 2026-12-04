@@ -2407,6 +2407,7 @@ namespace VaumisDevLauncher
                 d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
                 d.Show();Application.DoEvents();d.ShowPage("Home");
                 if(d.openAiActions.RowCount!=6||d.anthropicActions.RowCount!=6||!d.codexDisconnect.Visible||d.codexDisconnect.Enabled)return false;
+                if(d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2||d.claudeDesktopClientsCheck.Parent==null||d.claudeDesktopClientsOpen.Parent==null||d.claudeDesktopClientsState.Parent==null)return false;
                 var route=new RouteProfile(null);
                 foreach(var state in new[]{d.codexState,d.claudeState})
                 {
