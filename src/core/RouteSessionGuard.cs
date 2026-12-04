@@ -86,6 +86,26 @@ namespace VaumisDevLauncher
             }
         }
 
+        // Complete a fresh, independently verified background scan even if the old
+        // launch authorization expired during the scan. A newer generation always wins.
+        internal bool TryCompleteRefresh(long capturedGeneration, long startedAt)
+        {
+            lock(gate)
+            {
+                long now=clock();
+                if(capturedGeneration!=generation||pending||startedAt<verifiedAt||now<startedAt||now-startedAt>=maxAgeMs)return false;
+                verifiedAt=now;verified=true;generation++;return true;
+            }
+        }
+
+        internal bool TryCaptureRefresh(out long capturedGeneration,out long startedAt)
+        {
+            lock(gate)
+            {
+                capturedGeneration=generation;startedAt=clock();return IsFresh();
+            }
+        }
+
         internal bool TryRevoke(long capturedGeneration)
         {
             lock(gate)
