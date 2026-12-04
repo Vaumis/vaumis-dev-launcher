@@ -54,9 +54,11 @@ try {
     if (@(Get-ChildItem -LiteralPath $render -Filter '*.png').Count -ne 60) { throw 'UI render inventory mismatch.' }
     $report.ui_render = 'Passed'
     $report.readiness_self_test = 'Failed or incomplete'
-    $readiness = & (Join-Path $dist 'Device-Readiness.ps1') -ExpectedSha256 $hash -RunSelfTest | ConvertFrom-Json
-    if ($readiness.LauncherSelfTest -ne 'Passed' -or $readiness.LiveServiceTests -ne 'Not executed by this script') { throw 'Offline readiness report failed.' }
-    $report.readiness_self_test = 'Passed'
+    # build.ps1 already runs the full self-test against the hash-verified installed copy.
+    # This final report is a read-only local inventory; do not run the same 57-second UI suite a third time.
+    $readiness = & (Join-Path $dist 'Device-Readiness.ps1') -ExpectedSha256 $hash | ConvertFrom-Json
+    if ($readiness.LauncherSelfTest -ne 'Not executed' -or $readiness.LiveServiceTests -ne 'Not executed by this script') { throw 'Offline readiness inventory failed.' }
+    $report.readiness_self_test = 'Passed in hash-verified installed-executable test; not repeated by inventory'
     $finalSource = (& git rev-parse --verify HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $finalSource -ne $source) { throw 'Checkout changed during validation.' }
     $dirty = @(git status --porcelain --untracked-files=normal)
