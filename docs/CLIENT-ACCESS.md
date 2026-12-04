@@ -46,3 +46,12 @@ Claude Code was not discovered, so no provider network check occurred. The user 
 Do not paste raw logs: they may contain local paths, source URLs or machine-specific details. After cancellation, check whether the package was installed before starting another installation. The launcher must not infer success from a download-stage message; it verifies local discovery and `claude --version` after the installer exits.
 
 Microsoft documents `--verbose-logs`, `--log`, and the default log directory in the WinGet install/troubleshooting documentation. Claude Code documents WinGet as a supported Windows installation method. These are installation/diagnostic paths, not proof of account or model access.
+
+
+## Managed CLI root-exit diagnosis
+
+The launcher observes the original CLI root process handle separately from Windows Job Object accounting. A root exit does not prove that the entire owned process tree has ended. When the root exits, diagnostics record its exit code, the number of still-running roots, active owned job trees, active owned processes, and whether an explicit Disconnect was pending. A Windows console-control exit (`0xC000013A`) does not identify who initiated the event.
+
+Natural root exit never triggers an automatic restart or termination. Remaining descendants stay tracked in their owned job until they exit naturally or the user explicitly confirms Disconnect. Completed jobs are reaped only after job accounting reports zero active processes. Readiness expiry is separate from process lifetime and must not terminate an interactive CLI session.
+
+The offline process-lifecycle test starts a synthetic owned root that exits while a child remains alive, verifies that the child stays in the owned job, and verifies that the job is reaped only after the child exits. This does not certify the behavior of a live Codex account or a long-running provider session; those still require target-device acceptance.
