@@ -1117,14 +1117,22 @@ namespace VaumisDevLauncher
         }
         private void DisconnectOwnedCli(string client)
         {
-            if(closing||launchPending)return;
-            if(ownedCli.ActiveTrees(client)==0)return;
-            if(MessageBox.Show(this,L("Exit active work in the official client first. Disconnect will stop all remaining launcher-owned processes for this CLI."),L("Disconnect"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
-            var state=client=="codex"?codexState:claudeState;
-            foreach(var entry in new List<KeyValuePair<DiagnosticRunner.OwnedInteractiveSession,ClientCheck>>(managedObservations))if(entry.Value==state)managedObservations.Remove(entry.Key);
-            ownedCli.Disconnect(client);
-            state.Session="Launcher-owned CLI sessions disconnected.";
-            if(CurrentCheck==state)sessionStatus.Text=state.Session;
+            if(closing||launchPending||active!=null||updating)return;
+            try
+            {
+                if(ownedCli.ActiveTrees(client)==0)return;
+                if(MessageBox.Show(this,L("Exit active work in the official client first. Disconnect will stop all remaining launcher-owned processes for this CLI."),L("Disconnect"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
+                if(closing||launchPending||active!=null||updating)return;
+                var state=client=="codex"?codexState:claudeState;
+                if(state==codexState){StopCodexRefresh();codexRefreshDue=Int64.MaxValue;}
+                state.Reset();
+                ownedCli.Disconnect(client);
+                foreach(var entry in new List<KeyValuePair<DiagnosticRunner.OwnedInteractiveSession,ClientCheck>>(managedObservations))if(entry.Value==state)managedObservations.Remove(entry.Key);
+                state.Session="Launcher-owned CLI sessions disconnected.";
+                if(CurrentCheck==state)sessionStatus.Text=state.Session;
+                Write("["+client+"] Explicit managed CLI disconnect requested.");
+            }
+            catch(Exception ex){Write("["+client+"] Managed disconnect could not be confirmed: "+ex.GetType().Name);}
             RefreshOwnedCliControls();RenderUpdate();
         }
         private void RefreshOwnedCliControls()
@@ -1138,13 +1146,14 @@ namespace VaumisDevLauncher
                     if(!entry.Key.TryGetRootExit(out exit))continue;
                     managedObservations.Remove(entry.Key);
                     var owner=entry.Value;
-                    owner.Session=entry.Key.HasActiveProcesses?"CLI root ended; owned descendants remain active.":exit==0?"Latest CLI process ended.":DiagnosticRunner.IsConsoleControlExit(exit)?"CLI console interrupted; source unknown.":"Latest CLI process ended with an error. Review diagnostics.";
+                    string provider=owner==codexState?"codex":"claude";
+                    owner.Session=ownedCli.RunningRoots(provider)>0?"Latest CLI process is running; model connectivity is not continuously verified.":ownedCli.ActiveTrees(provider)>0?"CLI root ended; owned descendants remain active.":exit==0?"Latest CLI process ended.":DiagnosticRunner.IsConsoleControlExit(exit)?"CLI console interrupted; source unknown.":"Latest CLI process ended with an error. Review diagnostics.";
                     if(CurrentCheck==owner)sessionStatus.Text=owner.Session;
                     Write("["+(owner==codexState?"codex":"claude")+"] Managed CLI root exited; exit code "+exit+"; "+DiagnosticRunner.DescribeInteractiveExit(exit)+".");
                 }
                 ownedCli.ReapCompleted("codex");ownedCli.ReapCompleted("claude");
-                codexDisconnect.Enabled=!closing&&!launchPending&&ownedCli.ActiveTrees("codex")>0;
-                claudeDisconnect.Enabled=!closing&&!launchPending&&ownedCli.ActiveTrees("claude")>0;
+                codexDisconnect.Enabled=!closing&&!launchPending&&active==null&&!updating&&ownedCli.ActiveTrees("codex")>0;
+                claudeDisconnect.Enabled=!closing&&!launchPending&&active==null&&!updating&&ownedCli.ActiveTrees("claude")>0;
             }
             catch(Exception)
             {
