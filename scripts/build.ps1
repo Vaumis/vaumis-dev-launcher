@@ -2,6 +2,22 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (!(Test-Path -LiteralPath $csc)) { throw 'Framework compiler not found' }
+# Exclusive filesystem lock covers shared generated sources and final output.
+# The zero-byte lock file persists; Windows releases its handle if the process exits.
+$buildLockPath = Join-Path (Get-Location).Path '.vaumis-build.lock'
+$buildLock = $null
+try {
+    if (Test-Path -LiteralPath $buildLockPath) {
+        $lockItem = Get-Item -LiteralPath $buildLockPath -Force
+        if ($lockItem.PSIsContainer -or ($lockItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Build lock is not a normal file; refusing build'
+        }
+    }
+    try {
+        $buildLock = [IO.File]::Open($buildLockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    } catch [IO.IOException] {
+        throw 'Build lock unavailable; another build may be running. No generated output was changed.'
+    }
 $dist = Join-Path (Get-Location).Path 'dist'
 $core = @((Resolve-Path 'src\core\RouteSessionGuard.cs').Path,(Resolve-Path 'src\core\CliPathGuard.cs').Path,(Resolve-Path 'src\core\RouteProfile.cs').Path,(Resolve-Path 'src\core\DiagnosticRunner.cs').Path,(Resolve-Path 'src\core\ProviderDiagnostics.cs').Path,(Resolve-Path 'src\core\DesktopActivation.cs').Path,(Resolve-Path 'src\core\LauncherPreferences.cs').Path,(Resolve-Path 'src\core\WindowsCurlProbe.cs').Path,(Resolve-Path 'src\core\ReleaseUpdate.cs').Path,(Resolve-Path 'src\core\UpdateActivation.cs').Path,(Resolve-Path 'src\core\PackageIdentity.cs').Path,(Resolve-Path 'src\core\DeviceReadiness.cs').Path,(Resolve-Path 'src\core\UpdateStatus.cs').Path,(Resolve-Path 'src\core\UiLanguage.cs').Path,(Resolve-Path 'src\core\PreviewInstall.cs').Path,(Resolve-Path 'src\core\PreviewNotice.cs').Path)
 $tests = @(
@@ -109,4 +125,8 @@ try {
     Write-Host "Validated unsigned development preview: $dist"
 } finally {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+} finally {
+    if ($null -ne $buildLock) { $buildLock.Dispose() }
 }
