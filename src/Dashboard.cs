@@ -74,6 +74,8 @@ namespace VaumisDevLauncher
             internal void Reset(){Guard.Invalidate();Route=null;Exe=Folder=SearchPath=null;Auth=Doctor=WebsiteWarning=RepairEligible=false;InstallerResult=null;Stage="Connection not verified";Progress=0;Status="Check the selected environment to begin.";}
         }
         private readonly ClientCheck codexState=new ClientCheck(),claudeState=new ClientCheck();
+        private readonly DiagnosticRunner.OwnedCliRegistry ownedCli=new DiagnosticRunner.OwnedCliRegistry();
+        private readonly WorkspaceButton codexDisconnect=new WorkspaceButton{Text="Disconnect",Enabled=false},claudeDisconnect=new WorkspaceButton{Text="Disconnect",Enabled=false};
         private readonly Stopwatch codexRefreshClock=Stopwatch.StartNew();
         private long codexRefreshDue=Int64.MaxValue;
         private CancellationTokenSource codexRefresh;
@@ -215,15 +217,19 @@ namespace VaumisDevLauncher
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=12;progress.MinimumSize=new Size(0,12);progress.Dock=DockStyle.Top;progress.AccessibleName="Connection check progress";AddWide(home,progress);
             ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";
             daily.Text="Check environment";((WorkspaceButton)daily).Glyph="Check";daily.Tag="secondary";
-            openAiActions=ToolGroup(4);
+            openAiActions=ToolGroup(5);
             AddToolRow(openAiActions,0,"Codex Desktop",desktopCheck,desktopHome);
             AddToolState(openAiActions,1,desktopStateText);
             AddToolRow(openAiActions,2,"Codex CLI",daily,codexOpen);
             AddToolState(openAiActions,3,codexStateText);
+            AddToolDisconnect(openAiActions,4,codexDisconnect);codexDisconnect.Visible=false;
             AddWide(home,openAiActions);
-            anthropicActions=ToolGroup(2);
+            anthropicActions=ToolGroup(3);
             AddToolRow(anthropicActions,0,"Claude Code",claudeCheck,claudeOpen);
             AddToolState(anthropicActions,1,claudeStateText);
+            AddToolDisconnect(anthropicActions,2,claudeDisconnect);claudeDisconnect.Visible=false;
+            codexDisconnect.Click+=delegate{DisconnectOwnedCli("codex");};
+            claudeDisconnect.Click+=delegate{DisconnectOwnedCli("claude");};
             AddWide(home,anthropicActions);
             missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;repairNow.Visible=false;repairNow.Click+=delegate{RequestRepair();};installClaude.Visible=false;installClaude.Click+=delegate{InstallMissingClaude();};AddWide(home,Actions(repairNow,installClaude,missingClientSetup));
             desktopCheck.Click+=delegate{if(desktopCheckOverride!=null)desktopCheckOverride();else CheckDesktop();};
@@ -346,6 +352,7 @@ namespace VaumisDevLauncher
                 if(activityRunning)RenderActivityClock();
                 if(desktopActivationPending!=null&&desktopActivationPending.IsCompleted&&!desktopChecking){GC.KeepAlive(desktopActivationPending.Exception);desktopActivationPending=null;RenderUpdate();}
                 if(!inventoryRunning&&DateTime.UtcNow>=inventoryDue)RunInventory();
+                RefreshOwnedCliControls();
                 MaintainCodexReadiness();
                 bool expired=false;foreach(var state in new[]{codexState,claudeState})if(state.Route!=null&&!state.Guard.IsFresh()&&!(state==codexState&&codexRefresh!=null)){state.Reset();state.Status="Launch verification expired; existing sessions are unaffected.";expired=true;}
                 if(codexRefresh!=null&&codexState.Route!=null&&!codexState.Guard.IsFresh())RenderUpdate();
@@ -372,7 +379,7 @@ namespace VaumisDevLauncher
             Disposed += delegate
             {
                 if (!offline) { NetworkChange.NetworkAddressChanged -= NetworkChanged; SystemEvents.PowerModeChanged -= PowerChanged; }
-                timer.Dispose();activityAnimation.Dispose();
+                ownedCli.Dispose();timer.Dispose();activityAnimation.Dispose();
                 if(smallWindowIcon!=null)smallWindowIcon.Dispose();if(largeWindowIcon!=null)largeWindowIcon.Dispose();
             };
         }
@@ -716,6 +723,7 @@ namespace VaumisDevLauncher
             if(!sourceText.TryGetValue(launch,out oldTitle)||oldTitle!=openTitle)launch.Text=openTitle;
             claudeCheck.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             codexOpen.Enabled=CanOpenCli(codexState);claudeOpen.Enabled=CanOpenCli(claudeState);
+            RefreshOwnedCliControls();
             string hint=mode.Text=="Manual"?"Desktop does not inherit the manual CLI proxy.":desktopTone=="error"?"Desktop verification expired or unavailable.":desktopRegistration!=null?"Supported Desktop registration found; activation does not verify connectivity.":"Desktop uses its own network settings. CLI checks are separate.";
             string hintPrior;if(!sourceText.TryGetValue(desktopHint,out hintPrior)||hintPrior!=hint)desktopHint.Text=hint;
             daily.Tag="secondary";
@@ -1095,6 +1103,36 @@ namespace VaumisDevLauncher
             string old;if(!sourceText.TryGetValue(label,out old)||old!=value)label.Text=value;
             label.Tag=tone=="success"?"success-text":tone=="error"?"error-text":tone=="warning"?"warning-text":"muted";
             ApplyTheme(label,theme.Text!="Light");
+        }
+        private static void AddToolDisconnect(TableLayoutPanel grid,int row,Button button)
+        {
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            button.Height=38;button.Dock=DockStyle.Fill;button.Margin=new Padding(3);
+            grid.Controls.Add(button,2,row);
+        }
+        private void DisconnectOwnedCli(string client)
+        {
+            if(closing||launchPending)return;
+            if(ownedCli.ActiveTrees(client)==0)return;
+            if(MessageBox.Show(this,L("Exit active work in the official client first. Disconnect will stop all remaining launcher-owned processes for this CLI."),L("Disconnect"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
+            ownedCli.Disconnect(client);
+            var state=client=="codex"?codexState:claudeState;
+            state.Session="Launcher-owned CLI sessions disconnected.";
+            if(CurrentCheck==state)sessionStatus.Text=state.Session;
+            RefreshOwnedCliControls();RenderUpdate();
+        }
+        private void RefreshOwnedCliControls()
+        {
+            try
+            {
+                ownedCli.ReapCompleted("codex");ownedCli.ReapCompleted("claude");
+                codexDisconnect.Enabled=!closing&&!launchPending&&ownedCli.ActiveTrees("codex")>0;
+                claudeDisconnect.Enabled=!closing&&!launchPending&&ownedCli.ActiveTrees("claude")>0;
+            }
+            catch(Exception)
+            {
+                codexDisconnect.Enabled=claudeDisconnect.Enabled=false;
+            }
         }
         private static void AddToolRow(TableLayoutPanel grid,int row,string name,Button check,Button open)
         {
