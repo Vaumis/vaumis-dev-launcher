@@ -41,6 +41,8 @@ internal static class RouteProfileTests
         Check(!psi.EnvironmentVariables.ContainsKey("HTTPS_PROXY"), "direct child clears inherited proxy");
         Check(RouteProfile.IsReachableStatus(200), "success");
         Check(RouteProfile.IsReachableStatus(401), "auth required is reachability only");
+        Check(RouteProfile.IsReachableStatus(404), "root-path not found still proves HTTP host reachability, not API access");
+        Check(RouteProfile.IsReachableStatus(405), "method not allowed still proves HTTP host reachability, not API access");
         Check(!RouteProfile.IsReachableStatus(403), "blocked");
         Check(!RouteProfile.IsReachableStatus(407), "proxy auth required");
         Check(!RouteProfile.IsReachableStatus(429), "rate limit");
