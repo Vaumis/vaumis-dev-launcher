@@ -748,7 +748,7 @@ namespace VaumisDevLauncher
             if(route==null)return "Selected Windows network route is unavailable; no installation request was sent.";
             if(String.IsNullOrWhiteSpace(globalHelp)||String.IsNullOrWhiteSpace(installHelp)||globalHelp.Length>65536||installHelp.Length>65536)
                 return "Windows App Installer command capabilities could not be verified. No installation request was sent.";
-            string help=globalHelp+"\\n"+installHelp;
+            string help=globalHelp+"\n"+installHelp;
             string[] required={"--id","--exact","--source","--scope","--silent","--accept-package-agreements","--accept-source-agreements","--verbose-logs"};
             foreach(string option in required)
                 if(help.IndexOf(option,StringComparison.OrdinalIgnoreCase)<0)
