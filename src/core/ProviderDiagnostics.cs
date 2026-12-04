@@ -72,6 +72,47 @@ namespace VaumisDevLauncher
             catch(ArgumentException){return "unrecognized structured output; exit "+result.ExitCode;}
             catch(InvalidOperationException){return "unrecognized structured output; exit "+result.ExitCode;}
         }
+        // Classify only fixed categories; never return arbitrary provider text or URLs.
+        internal static string CodexFailureEvidence(ProbeResult result)
+        {
+            if(result==null)return "No diagnostic result.";
+            if(result.TimedOut)return "Diagnostic timed out; retry on the same configured route.";
+            if(!result.OutputComplete)return "Diagnostic output incomplete; no cause confirmed.";
+            string text=(result.StandardOutput??result.Output??"").Trim();
+            if(text.Length==0||text.Length>24000)return "Diagnostic report unavailable.";
+            try
+            {
+                var root=new JavaScriptSerializer{MaxJsonLength=24000,RecursionLimit=24}.DeserializeObject(text) as Dictionary<string,object>;
+                object schema,raw;
+                if(root==null||!root.TryGetValue("schemaVersion",out schema)||!Object.Equals(schema,1)||!root.TryGetValue("checks",out raw))return "Unsupported diagnostic schema.";
+                var checks=raw as Dictionary<string,object>;
+                if(checks==null||CheckStatus(checks,"network.provider_reachability")!="fail")return "No confirmed provider HTTP failure category.";
+                var item=checks["network.provider_reachability"] as Dictionary<string,object>;
+                string evidence=new JavaScriptSerializer{MaxJsonLength=24000,RecursionLimit=24}.Serialize(item);
+                var causes=new List<string>();
+                if(Regex.IsMatch(evidence,@"(?i)\b407\b|proxy authentication required"))causes.Add("Possible proxy authentication failure");
+                if(Regex.IsMatch(evidence,@"(?i)certificate verify|certificate validation|unknown issuer|certificate chain|invalid peer certificate"))causes.Add("Possible TLS certificate validation failure");
+                if(Regex.IsMatch(evidence,@"(?i)dns lookup|name resolution|failed to resolve|no such host"))causes.Add("Possible DNS resolution failure");
+                if(Regex.IsMatch(evidence,@"(?i)timed out|timeout|deadline exceeded"))causes.Add("Possible transport timeout");
+                if(Regex.IsMatch(evidence,@"(?i)connection refused|connection reset|broken pipe"))causes.Add("Possible transport interruption");
+                if(Regex.IsMatch(evidence,@"(?i)\b401\b|unauthorized"))causes.Add("Possible authentication rejection");
+                if(Regex.IsMatch(evidence,@"(?i)\b403\b|forbidden"))causes.Add("Possible provider access denial");
+                if(Regex.IsMatch(evidence,@"(?i)\b429\b|rate limit"))causes.Add("Possible rate limit");
+                return causes.Count==0?"Provider HTTP failed; detailed cause not classified. Inspect official Doctor locally.":String.Join("; ",causes.ToArray())+". Review official Doctor locally before changing settings.";
+            }
+            catch(ArgumentException){return "Unrecognized diagnostic report.";}
+            catch(InvalidOperationException){return "Unrecognized diagnostic report.";}
+        }
+        internal static bool CodexTransientRetryEligible(ProbeResult result)
+        {
+            // Fixed classifier output, not raw diagnostic strings. Mixed causes
+            // are not eligible. A diagnostic timeout itself is not proof of a transport fault.
+            string evidence=CodexFailureEvidence(result);
+            const string suffix=". Review official Doctor locally before changing settings.";
+            return evidence=="Possible transport timeout"+suffix||
+                evidence=="Possible transport interruption"+suffix||
+                evidence=="Possible transport timeout; Possible transport interruption"+suffix;
+        }
         private static string SafeStatus(object value)
         {return Object.Equals(value,"ok")?"ok":Object.Equals(value,"warning")?"warning":Object.Equals(value,"fail")?"fail":"unknown";}
         private static string CheckStatus(Dictionary<string,object> checks,string key)

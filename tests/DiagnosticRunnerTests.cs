@@ -19,6 +19,7 @@ internal static class DiagnosticRunnerTests
             if (args[0] == "--instant") { Console.WriteLine("INSTANT"); return 0; }
             Thread.Sleep(250);
             if (args[0] == "--ok") { Console.WriteLine("SYNTHETIC OUT"); Console.Error.WriteLine("SYNTHETIC ERR"); return 0; }
+            if (args[0] == "--live") { Console.Write("STAGE ONE\r"); Console.Out.Flush(); Thread.Sleep(1800); Console.WriteLine("STAGE TWO"); return 0; }
             if (args[0] == "--wait") { Thread.Sleep(15000); return 0; }
             if (args[0] == "--child") { using (Process child = Process.Start(Child("--wait"))) { Console.WriteLine(child.Id); Console.Out.Flush(); } return 0; }
             if (args[0] == "--long-line") { Console.Write(new string('x', 100000)); return 0; }
@@ -51,6 +52,15 @@ internal static class DiagnosticRunnerTests
             try { DiagnosticRunner.Run(Child("--wait"), 10000, c.Token); } catch (OperationCanceledException) { cancelled = true; }
             Check(cancelled, "cancellation");
         }
+        bool intermediate=false,finalObserved=false;
+        ProbeResult live=DiagnosticRunner.Run(Child("--live"),8000,CancellationToken.None,delegate(string snapshot)
+        {
+            if(snapshot.Contains("STAGE ONE")&&!snapshot.Contains("STAGE TWO"))intermediate=true;
+            if(snapshot.Contains("STAGE TWO"))finalObserved=true;
+        });
+        Check(intermediate&&finalObserved&&live.OutputComplete&&live.ExitCode==0,"live carriage-return stage observed before exit");
+        ProbeResult bounded=DiagnosticRunner.Run(Child("--long-line"),5000,CancellationToken.None,delegate(string snapshot){if(snapshot.Length>24000)throw new Exception("observer output unbounded");});
+        Check(!bounded.OutputComplete,"live observer preserves truncation failure");
         ProbeResult large = DiagnosticRunner.Run(Child("--large"), 5000, CancellationToken.None);
         Check(!large.OutputComplete && large.Output.Length <= 24000, "truncation cannot be interpreted as complete");
         var report = new ProbeResult { ExitCode=0, OutputComplete=true, Output="  websocket connected (HTTP 101 Switching Protocols)\n  reachability active provider endpoints are reachable over HTTP" };
@@ -86,6 +96,20 @@ internal static class DiagnosticRunnerTests
         Check(!confirmed,"unknown structured schema refused");
         structured.Output=doctorJson;structured.OutputComplete=false;ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
         Check(!confirmed,"truncated structured output refused");
+        structured.OutputComplete=true;
+        structured.Output=doctorJson.Replace("\"status\":\"ok\"},","\"status\":\"fail\",\"details\":{\"error\":\"proxy authentication required HTTP 407\",\"secret\":\"never-export-this\"}},");
+        string evidence=ProviderDiagnostics.CodexFailureEvidence(structured);
+        Check(evidence.Contains("Possible proxy authentication failure"),"provider failure classified");
+        Check(!evidence.Contains("never-export-this"),"provider failure secrets not exported");
+        structured.Output=structured.Output.Replace("proxy authentication required HTTP 407","certificate validation failed");
+        Check(ProviderDiagnostics.CodexFailureEvidence(structured).Contains("Possible TLS"),"TLS failure classified");
+        Check(!ProviderDiagnostics.CodexTransientRetryEligible(structured),"TLS failure never retried automatically");
+        structured.Output=structured.Output.Replace("certificate validation failed","connection reset");
+        Check(ProviderDiagnostics.CodexTransientRetryEligible(structured),"transport-only failure eligible");
+        structured.Output=structured.Output.Replace("connection reset","connection reset HTTP 403");
+        Check(!ProviderDiagnostics.CodexTransientRetryEligible(structured),"mixed access denial and transport failure not eligible");
+        structured.OutputComplete=false;
+        Check(ProviderDiagnostics.CodexFailureEvidence(structured).Contains("incomplete"),"incomplete evidence refused");
         var ca=new ProbeResult { ExitCode=0, OutputComplete=true, Output="{\"authMethod\":\"claude.ai\",\"email\":\"synthetic@example.invalid\"}" };
         Check(ProviderDiagnostics.ClaudeAuth(ca)==ClaudeAuthState.Configured,"Claude structured local auth");
         ca.StandardOutput="{\"authMethod\":\"claude.ai\",\"loggedIn\":false}";ca.Output="synthetic stderr";

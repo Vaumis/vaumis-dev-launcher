@@ -5,6 +5,16 @@ using System.Windows.Forms;
 
 namespace VaumisDevLauncher
 {
+    // Shared light-only appearance tokens. No client/network state is owned here.
+    internal static class WorkspaceLight
+    {
+        internal static readonly Color Canvas=Color.FromArgb(245,242,235),Rail=Color.FromArgb(231,226,216),
+            Card=Color.FromArgb(255,253,248),Field=Color.FromArgb(250,248,242),Border=Color.FromArgb(201,196,185),FieldBorder=Color.FromArgb(140,145,139),
+            Ink=Color.FromArgb(38,52,56),Muted=Color.FromArgb(82,96,98),Accent=Color.FromArgb(18,109,112),
+            Selected=Color.FromArgb(221,239,235),Success=Color.FromArgb(30,104,61),SuccessSurface=Color.FromArgb(224,241,226),
+            Warning=Color.FromArgb(126,79,14),WarningSurface=Color.FromArgb(251,239,207),Error=Color.FromArgb(155,43,43),
+            ErrorSurface=Color.FromArgb(250,229,224),Disabled=Color.FromArgb(235,231,222);
+    }
     // Preserve native Button semantics and keyboard access; paint only the visual surface.
     internal sealed class WorkspaceButton : Button
     {
@@ -37,6 +47,10 @@ namespace VaumisDevLauncher
                     else if(Glyph=="Theme"){g.DrawEllipse(p,6,6,8,8);for(int i=0;i<8;i++){double t=i*Math.PI/4;g.DrawLine(p,(float)(10+6*Math.Cos(t)),(float)(10+6*Math.Sin(t)),(float)(10+9*Math.Cos(t)),(float)(10+9*Math.Sin(t)));}}
                     else if(Glyph=="Claude"){g.DrawLine(p,3,10,17,10);g.DrawLine(p,10,3,10,17);g.DrawLine(p,5,5,15,15);g.DrawLine(p,15,5,5,15);}
                     else if(Glyph=="Check"){g.DrawLines(p,new[]{new Point(3,10),new Point(8,15),new Point(17,5)});}
+                    else if(Glyph=="Plug"){g.DrawLine(p,7,2,7,7);g.DrawLine(p,13,2,13,7);g.DrawLines(p,new[]{new Point(4,7),new Point(16,7),new Point(16,11),new Point(10,15),new Point(4,11),new Point(4,7)});g.DrawLine(p,10,15,10,19);}
+                    else if(Glyph=="Error"||Glyph=="Cancel"){g.DrawEllipse(p,2,2,16,16);if(Glyph=="Error"){g.DrawLine(p,6,6,14,14);g.DrawLine(p,14,6,6,14);}else g.DrawLine(p,5,15,15,5);}
+                    else if(Glyph=="Warning"){g.DrawLines(p,new[]{new Point(10,2),new Point(18,17),new Point(2,17),new Point(10,2)});g.DrawLine(p,10,7,10,11);g.DrawLine(p,10,14,10,14);}
+                    else if(Glyph=="Download"){g.DrawLine(p,10,2,10,13);g.DrawLines(p,new[]{new Point(5,8),new Point(10,13),new Point(15,8)});g.DrawLines(p,new[]{new Point(3,14),new Point(3,18),new Point(17,18),new Point(17,14)});}
                 }
             }
             finally{g.Restore(old);}
@@ -56,17 +70,19 @@ namespace VaumisDevLauncher
         protected override void OnPaint(PaintEventArgs e)
         {
             if(SystemInformation.HighContrast&&String.IsNullOrEmpty(Provider)){base.OnPaint(e);return;}
-            Color bg=Enabled?BackColor:Dark?Color.FromArgb(43,46,50):Color.FromArgb(225,221,213);
+            // A disabled action cannot be invoked, but its last verified result remains visible.
+            bool liveStatus=(StatusTone=="busy"||StatusTone=="success"||StatusTone=="warning"||StatusTone=="error")&&!SystemInformation.HighContrast;
+            Color bg=Enabled||liveStatus?BackColor:Dark?Color.FromArgb(43,46,50):WorkspaceLight.Disabled;
             if(Enabled&&(hover||pressed))bg=pressed?ControlPaint.Dark(bg,0.15f):Dark?ControlPaint.Light(bg,0.12f):ControlPaint.Dark(bg,0.06f);
-            Color fg=Enabled?ForeColor:Dark?Color.FromArgb(157,166,176):Color.FromArgb(108,112,116);
-            Color border=Enabled?FlatAppearance.BorderColor:Dark?Color.FromArgb(65,70,76):Color.FromArgb(194,190,182);
+            Color fg=Enabled||liveStatus?ForeColor:Dark?Color.FromArgb(157,166,176):Color.FromArgb(108,112,116);
+            Color border=Enabled||liveStatus?FlatAppearance.BorderColor:Dark?Color.FromArgb(65,70,76):WorkspaceLight.Border;
             if(Width<4||Height<4)return;
             if(!String.IsNullOrEmpty(Provider)){PaintClient(e,bg,fg,border);return;}
             e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
             using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),7))
             {
-                using(var brush=new SolidBrush(bg))e.Graphics.FillPath(brush,path);
+                using(Brush brush=!Dark&&!SystemInformation.HighContrast&&Enabled? (Brush)new LinearGradientBrush(ClientRectangle,ControlPaint.Light(bg,0.07f),bg,90f):new SolidBrush(bg))e.Graphics.FillPath(brush,path);
                 if(FlatAppearance.BorderSize>0)using(var pen=new Pen(border))e.Graphics.DrawPath(pen,path);
             }
             bool rtl=RightToLeft==RightToLeft.Yes;
@@ -92,69 +108,267 @@ namespace VaumisDevLauncher
             TextRenderer.DrawText(e.Graphics,Text,Font,text,fg,flags);
             if(Focused&&ShowFocusCues&&Width>8&&Height>8)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-4,-4),fg,bg);
         }
+        // One symmetric content axis for both provider cards, independent of reading direction.
+        internal static Rectangle[] ClientLayout(Size size,float scale,int titleHeight,int providerHeight,bool rtl)
+        {
+            int inset=Math.Max(4,(int)Math.Round(12*scale));
+            int icon=Math.Max(1,Math.Min((int)Math.Round(28*scale),size.Width-2*inset));
+            int gap=Math.Max(2,(int)Math.Round(5*scale)),smallGap=Math.Max(1,(int)Math.Round(2*scale));
+            int title=Math.Max(1,titleHeight),provider=Math.Max(1,providerHeight);
+            int total=icon+gap+title+smallGap+provider;
+            int top=Math.Max(1,(size.Height-total)/2);
+            int width=Math.Max(1,size.Width-2*inset);
+            int marker=Math.Max(8,(int)Math.Round(14*scale));
+            return new[]{
+                new Rectangle((size.Width-icon)/2,top,icon,icon),
+                new Rectangle(inset,top+icon+gap,width,title),
+                new Rectangle(inset,top+icon+gap+title+smallGap,width,provider),
+                new Rectangle(rtl?inset:size.Width-inset-marker,inset,marker,marker)
+            };
+        }
         private void PaintClient(PaintEventArgs e,Color bg,Color fg,Color border)
         {
             bool hc=SystemInformation.HighContrast;
             bool rtl=RightToLeft==RightToLeft.Yes;
             float scale=e.Graphics.DpiX/96f;
             int unit=Math.Max(1,(int)Math.Round(scale));
-            int inset=(int)Math.Round(14*scale),icon=(int)Math.Round(22*scale);
+
             Color accent=hc?SystemColors.Highlight:Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117);
-            if(SelectedClient&&Enabled){bg=hc?SystemColors.Highlight:Dark?Color.FromArgb(37,54,57):Color.FromArgb(222,239,235);border=accent;}
+            if(SelectedClient&&Enabled){bg=hc?SystemColors.Highlight:Dark?Color.FromArgb(37,54,57):WorkspaceLight.Selected;border=accent;}
             if(hc){fg=SelectedClient&&Enabled?SystemColors.HighlightText:SystemColors.ControlText;bg=SelectedClient&&Enabled?SystemColors.Highlight:SystemColors.Control;}
             e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
             using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),(int)Math.Round(10*scale)))
             {
-                using(var brush=new SolidBrush(bg))e.Graphics.FillPath(brush,path);
+                using(Brush brush=!Dark&&!SystemInformation.HighContrast&&Enabled? (Brush)new LinearGradientBrush(ClientRectangle,ControlPaint.Light(bg,0.07f),bg,90f):new SolidBrush(bg))e.Graphics.FillPath(brush,path);
                 using(var pen=new Pen(border,SelectedClient?2f:1f))e.Graphics.DrawPath(pen,path);
             }
             Color glyph=hc?fg:Glyph=="Claude"?(Dark?Color.FromArgb(226,168,139):Color.FromArgb(153,81,49)):accent;
-            DrawGlyph(e.Graphics,new Rectangle(rtl?Width-inset-icon:inset,inset,icon,icon),glyph);
-            int marker=(int)Math.Round(14*scale),x=rtl?inset:Width-inset-marker,y=inset+3*unit;
-            using(var p=new Pen(hc?fg:SelectedClient?accent:border,1.5f))e.Graphics.DrawEllipse(p,x,y,marker,marker);
-            if(SelectedClient)using(var b=new SolidBrush(hc?fg:accent))e.Graphics.FillEllipse(b,x+3*unit,y+3*unit,Math.Max(1,marker-6*unit),Math.Max(1,marker-6*unit));
-            var flags=TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|(rtl?TextFormatFlags.Right:TextFormatFlags.Left);
-            int titleY=inset+icon+7*unit,titleH=Font.Height+4*unit;
-            TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle(inset,titleY,Math.Max(1,Width-2*inset),titleH),fg,flags);
-            using(var secondary=new Font("Segoe UI",9F))TextRenderer.DrawText(e.Graphics,Provider,secondary,new Rectangle(inset,titleY+titleH,Math.Max(1,Width-2*inset),secondary.Height+3*unit),hc?fg:Dark?Color.FromArgb(168,180,185):Color.FromArgb(86,99,104),flags);
+            using(var secondary=new Font("Segoe UI",9F))
+            {
+                Rectangle[] layout=ClientLayout(ClientSize,scale,Font.Height+2*unit,secondary.Height+2*unit,rtl);
+                // GDI+ geometry uses pixel centers (0..Width-1), unlike integer rectangle extents.
+                // Match the actual painted card border axis, including its half-pixel inset.
+                GraphicsState glyphState=e.Graphics.Save();
+                try
+                {
+                    float dx=(Width-1)/2f-(layout[0].Left+layout[0].Width/2f);
+                    e.Graphics.TranslateTransform(dx,0);
+                    DrawGlyph(e.Graphics,layout[0],glyph);
+                }
+                finally{e.Graphics.Restore(glyphState);}
+                Rectangle marker=layout[3];
+                using(var p=new Pen(hc?fg:SelectedClient?accent:border,1.5f))e.Graphics.DrawEllipse(p,marker);
+                if(SelectedClient)using(var b=new SolidBrush(hc?fg:accent))e.Graphics.FillEllipse(b,Rectangle.Inflate(marker,-3*unit,-3*unit));
+                var flags=TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter;
+                TextRenderer.DrawText(e.Graphics,Text,Font,layout[1],fg,flags);
+                TextRenderer.DrawText(e.Graphics,Provider,secondary,layout[2],hc?fg:Dark?Color.FromArgb(168,180,185):Color.FromArgb(86,99,104),flags);
+            }
             if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-5,-5),fg,bg);
         }
     }
-    // Center a constrained, scrollable content column rather than stretching forms
-    // across the monitor. Reserve the scrollbar gutter to avoid width oscillation.
+    // Managed scroll rail: no private Windows theme APIs or changes to OS preferences.
+    internal sealed class WorkspaceScrollRail : Control
+    {
+        internal bool Dark=true;
+        private int value,maximum,pageSize=1,dragOrigin,dragValue;
+        private bool dragging;
+        internal event Action<int> ScrollRequested;
+        internal WorkspaceScrollRail()
+        {
+            SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
+            AccessibleRole=AccessibleRole.ScrollBar;AccessibleName="Page scroll";TabStop=true;
+        }
+        internal void Configure(int offset,int range,int page)
+        {
+            maximum=Math.Max(0,range);value=Math.Max(0,Math.Min(maximum,offset));pageSize=Math.Max(1,page);
+            Enabled=maximum>0;Invalidate();
+        }
+        private Rectangle Thumb()
+        {
+            int track=Math.Max(1,Height-8),length=Math.Min(track,Math.Max(28,(int)Math.Round(track*pageSize/(double)(pageSize+(long)maximum))));
+            int y=4+(maximum==0?0:(int)Math.Round((track-length)*value/(double)maximum));
+            return new Rectangle(Math.Min(3,Math.Max(0,Width-1)),y,Math.Max(1,Width-6),length);
+        }
+        private void Request(int offset)
+        {
+            offset=Math.Max(0,Math.Min(maximum,offset));
+            if(ScrollRequested!=null)ScrollRequested(offset);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Color track=SystemInformation.HighContrast?SystemColors.Control:Dark?Color.FromArgb(29,32,36):WorkspaceLight.Rail;
+            Color thumb=SystemInformation.HighContrast?SystemColors.Highlight:Dark?Color.FromArgb(83,92,101):Color.FromArgb(156,152,145);
+            e.Graphics.Clear(track);
+            if(maximum>0)using(var brush=new SolidBrush(thumb))e.Graphics.FillRectangle(brush,Thumb());
+            if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,ClientRectangle);
+        }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);if(e.Button!=MouseButtons.Left||maximum<=0)return;Focus();
+            Rectangle thumb=Thumb();
+            if(thumb.Contains(e.Location)){dragging=true;dragOrigin=e.Y;dragValue=value;Capture=true;}
+            else Request(value+(e.Y<thumb.Top?-pageSize:pageSize));
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);if(!dragging)return;
+            int span=Math.Max(1,Height-8-Thumb().Height);
+            Request((int)Math.Max(0,Math.Min(maximum,dragValue+(e.Y-dragOrigin)*(double)maximum/span)));
+        }
+        protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);dragging=false;Capture=false;}
+        protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture)dragging=false;}
+        protected override bool IsInputKey(Keys keyData)
+        {
+            switch(keyData&Keys.KeyCode){case Keys.Up:case Keys.Down:case Keys.PageUp:case Keys.PageDown:case Keys.Home:case Keys.End:return true;default:return base.IsInputKey(keyData);}
+        }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            switch(e.KeyCode){case Keys.Up:Request(value-36);break;case Keys.Down:Request(value+36);break;case Keys.PageUp:Request(value-pageSize);break;case Keys.PageDown:Request(value+pageSize);break;case Keys.Home:Request(0);break;case Keys.End:Request(maximum);break;default:return;}
+            e.Handled=true;e.SuppressKeyPress=true;
+        }
+    }
+    // A clipped, centered content viewport with a stable gutter in both directions.
     internal sealed class WorkspacePage : Panel
     {
         private TableLayoutPanel content;
+        private readonly Panel viewport;
+        private readonly WorkspaceScrollRail rail;
         private bool arranging;
-        internal WorkspacePage(){AutoScroll=true;DoubleBuffered=true;}
+        private int offset,range;
+        internal WorkspacePage()
+        {
+            AutoScroll=false;DoubleBuffered=true;
+            viewport=new Panel{AutoScroll=false,TabStop=false,Margin=new Padding(0)};
+            rail=new WorkspaceScrollRail{Visible=false};
+            Controls.Add(viewport);Controls.Add(rail);
+            rail.ScrollRequested+=SetOffset;
+            viewport.MouseWheel+=Wheel;
+            rail.MouseWheel+=Wheel;
+        }
         internal void Attach(TableLayoutPanel grid)
         {
             content=grid;grid.Dock=DockStyle.None;grid.Anchor=AnchorStyles.Top|AnchorStyles.Left;
-            Controls.Add(grid);PerformLayout();
+            viewport.Controls.Add(grid);grid.SizeChanged+=delegate{if(!arranging)PerformLayout();};
+            grid.MouseWheel+=Wheel;WatchFocus(grid);PerformLayout();
         }
+        private void WatchFocus(Control control)
+        {
+            control.GotFocus+=delegate{Reveal(control);};
+            control.ControlAdded+=delegate(object sender,ControlEventArgs e){WatchFocus(e.Control);};
+            foreach(Control child in control.Controls)WatchFocus(child);
+        }
+        private void Reveal(Control control)
+        {
+            if(arranging||range==0||!viewport.IsHandleCreated||!control.IsHandleCreated||control==content||!control.Focused)return;
+            Rectangle bounds=viewport.RectangleToClient(control.RectangleToScreen(control.ClientRectangle));
+            if(bounds.Top<0)SetOffset(offset+bounds.Top);
+            else if(bounds.Bottom>viewport.Height)SetOffset(offset+bounds.Bottom-viewport.Height);
+        }
+        private void Wheel(object sender,MouseEventArgs e)
+        {
+            if(range==0)return;
+            var handled=e as HandledMouseEventArgs;if(handled!=null&&handled.Handled)return;
+            int lines=SystemInformation.MouseWheelScrollLines;
+            int amount=lines<0?viewport.Height:Math.Max(0,lines)*24;
+            if(amount==0)return;
+            SetOffset(offset-(int)Math.Round(e.Delta/120.0*amount));
+            if(handled!=null)handled.Handled=true;
+        }
+        protected override void OnMouseWheel(MouseEventArgs e){Wheel(this,e);base.OnMouseWheel(e);}
+        protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(Visible)PerformLayout();}
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            if(arranging||content==null||IsDisposed)return;
+            if(arranging||content==null||viewport==null||rail==null||IsDisposed)return;
             arranging=true;
             try
             {
                 float scale=1f;
                 if(IsHandleCreated)using(Graphics g=CreateGraphics())scale=g.DpiX/96f;
                 int cap=(int)Math.Round(820*scale);
-                int gutter=VerticalScroll.Visible?0:SystemInformation.VerticalScrollBarWidth;
-                int available=Math.Max(1,ClientSize.Width-Padding.Horizontal-gutter);
+                int gutter=Math.Max(12,SystemInformation.VerticalScrollBarWidth);
+                bool rtl=RightToLeft==RightToLeft.Yes;
+                viewport.Bounds=new Rectangle(rtl?gutter:0,0,Math.Max(0,ClientSize.Width-gutter),ClientSize.Height);
+                rail.Bounds=new Rectangle(rtl?0:Math.Max(0,ClientSize.Width-gutter),0,gutter,ClientSize.Height);
+                int available=Math.Max(1,viewport.Width-Padding.Horizontal);
                 int width=Math.Min(cap,available);
                 if(content.MaximumSize.Width!=width)content.MaximumSize=new Size(width,0);
                 if(content.MinimumSize.Width!=width)content.MinimumSize=new Size(width,0);
                 if(content.Width!=width)content.Width=width;
-                int x=Padding.Left+Math.Max(0,(available-width)/2)+AutoScrollPosition.X;
-                int y=Padding.Top+AutoScrollPosition.Y;
-                if(content.Left!=x||content.Top!=y)content.Location=new Point(x,y);
+                content.PerformLayout();
+                int x=Padding.Left+Math.Max(0,(available-width)/2);
+                range=Math.Max(0,content.Height+Padding.Vertical-viewport.Height);
+                offset=Math.Max(0,Math.Min(range,offset));
+                content.Location=new Point(x,Padding.Top-offset);
+                rail.Visible=range>0;rail.Configure(offset,range,viewport.Height);
             }
             finally{arranging=false;}
         }
+        internal void SetOffset(int requested)
+        {
+            offset=Math.Max(0,Math.Min(range,requested));
+            if(content!=null)content.Top=Padding.Top-offset;
+            rail.Configure(offset,range,viewport.Height);
+        }
+        internal int ScrollOffset{get{return offset;}}
+        internal int ScrollRange{get{return range;}}
         internal int ContentWidth{get{return content==null?0:content.Width;}}
+    }
+    // Keep native RichEdit selection, copying and keyboard navigation. The
+    // adjacent managed rail uses the documented RichEdit scroll-position API.
+    internal sealed class WorkspaceLog : RichTextBox
+    {
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct ScrollPoint { internal int X,Y; }
+        [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Auto)]
+        private static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr parameter,ref ScrollPoint point);
+        internal event Action ScrollPositionChanged;
+        internal WorkspaceLog(){ScrollBars=RichTextBoxScrollBars.None;ReadOnly=true;WordWrap=true;}
+        internal int ScrollOffset
+        {
+            get
+            {
+                if(!IsHandleCreated)return 0;
+                var point=new ScrollPoint();
+                SendMessage(Handle,0x04DD,IntPtr.Zero,ref point);
+                return Math.Max(0,point.Y);
+            }
+        }
+        internal int ScrollRange
+        {
+            get
+            {
+                if(!IsHandleCreated||TextLength==0)return 0;
+                // Position of the final character is relative to the visible client.
+                Point end=GetPositionFromCharIndex(TextLength);
+                return Math.Max(0,ScrollOffset+end.Y+Font.Height+4-ClientSize.Height);
+            }
+        }
+        internal void SetScrollOffset(int offset)
+        {
+            if(!IsHandleCreated)return;
+            var point=new ScrollPoint{X=0,Y=Math.Max(0,Math.Min(ScrollRange,offset))};
+            SendMessage(Handle,0x04DE,IntPtr.Zero,ref point);
+            NotifyPosition();
+        }
+        private void NotifyPosition(){if(ScrollPositionChanged!=null)ScrollPositionChanged();}
+        protected override void OnVScroll(EventArgs e){base.OnVScroll(e);NotifyPosition();}
+        protected override void OnTextChanged(EventArgs e){base.OnTextChanged(e);NotifyPosition();}
+        protected override void OnResize(EventArgs e){base.OnResize(e);NotifyPosition();}
+        protected override void OnSelectionChanged(EventArgs e){base.OnSelectionChanged(e);NotifyPosition();}
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            int before=ScrollOffset;
+            base.OnMouseWheel(e);
+            if(ScrollOffset==before&&ScrollRange>0)
+            {
+                int lines=SystemInformation.MouseWheelScrollLines;
+                int distance=lines<0?ClientSize.Height:Math.Max(0,lines)*Font.Height;
+                SetScrollOffset(before-(int)Math.Round(e.Delta/120.0*distance));
+            }
+            NotifyPosition();
+        }
     }
     internal sealed class WorkspaceCard : TableLayoutPanel
     {
@@ -164,18 +378,74 @@ namespace VaumisDevLauncher
         {
             base.OnPaint(e);
             if(SystemInformation.HighContrast||Width<3||Height<3)return;
-            using(var pen=new Pen(Dark?Color.FromArgb(52,56,62):Color.FromArgb(215,209,199)))
+            using(var pen=new Pen(Dark?Color.FromArgb(52,56,62):WorkspaceLight.Border))
                 e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
+            if(!Dark&&Width>8&&Height>8)
+            {
+                using(var highlight=new Pen(Color.White))e.Graphics.DrawLine(highlight,1,1,Width-2,1);
+                using(var shadow=new Pen(Color.FromArgb(224,219,209)))e.Graphics.DrawLine(shadow,1,Height-2,Width-2,Height-2);
+            }
+        }
+    }
+    // Native edit control inside a single themed field; no extra nested border.
+    internal sealed class WorkspacePathField : Panel
+    {
+        private readonly TextBox edit;
+        internal bool Dark=true;
+        internal WorkspacePathField(TextBox value)
+        {
+            edit=value;SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+            TabStop=false;Height=36;MinimumSize=new Size(0,36);
+            edit.BorderStyle=BorderStyle.None;edit.AutoSize=true;edit.Margin=new Padding(0);
+            Controls.Add(edit);
+            edit.GotFocus+=delegate{Invalidate();};edit.LostFocus+=delegate{Invalidate();};
+        }
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);if(edit==null)return;int inset=Math.Max(8,Font.Height/2);
+            edit.SetBounds(inset,Math.Max(1,(ClientSize.Height-edit.PreferredHeight)/2),Math.Max(1,ClientSize.Width-inset*2),edit.PreferredHeight);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Color border=SystemInformation.HighContrast?SystemColors.WindowText:edit.Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):WorkspaceLight.FieldBorder;
+            if(Width>2&&Height>2)using(var pen=new Pen(border))e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
         }
     }
     internal sealed class WorkspaceCombo : ComboBox
     {
         internal bool Dark=true;
+        internal bool StyledRoute;
+        internal bool DisplayRtl;
+        internal Func<string> DisplayText;
+        internal static Rectangle RouteArrowBounds(Size size,int fontHeight)
+        {
+            int w=Math.Min(size.Width,Math.Max(26,fontHeight+10));
+            return new Rectangle(size.Width-w,0,w,size.Height);
+        }
+        private void PaintRouteSurface(Graphics g)
+        {
+            Rectangle area=ClientRectangle;if(area.Width<24||area.Height<10)return;
+            Color bg=BackColor,fg=Enabled?ForeColor:Dark?Color.FromArgb(150,160,169):Color.FromArgb(110,116,122);
+            Color border=Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):WorkspaceLight.FieldBorder;
+            Rectangle arrow=RouteArrowBounds(area.Size,Font.Height);
+            using(var brush=new SolidBrush(bg))g.FillRectangle(brush,area);
+            using(var p=new Pen(border)){g.DrawRectangle(p,0,0,area.Width-1,area.Height-1);g.DrawLine(p,arrow.Left,6,arrow.Left,area.Height-7);}
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            int x=arrow.Left+arrow.Width/2,y=area.Height/2;
+            using(var p=new Pen(fg,1.5f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round})
+                g.DrawLines(p,new[]{new Point(x-4,y-2),new Point(x,y+2),new Point(x+4,y-2)});
+            Rectangle text=new Rectangle(9,1,Math.Max(1,arrow.Left-18),Math.Max(1,area.Height-2));
+            TextRenderer.DrawText(g,DisplayText==null?Text:DisplayText(),Font,text,fg,TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|(DisplayRtl?TextFormatFlags.Right|TextFormatFlags.RightToLeft:TextFormatFlags.Left));
+            if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(text,-2,-3),fg,bg);
+        }
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            // The drop-down remains the native accessible list; paint only its closed arrow.
-            if(m.Msg!=0x000F||!Dark||SystemInformation.HighContrast||!IsHandleCreated||Width<24||Height<10)return;
+            // The drop-down remains the native accessible list; only the closed surface is themed.
+            if(m.Msg!=0x000F||SystemInformation.HighContrast||!IsHandleCreated||Width<24||Height<10)return;
+            if(StyledRoute){using(Graphics g=Graphics.FromHwnd(Handle))PaintRouteSurface(g);return;}
+            if(!Dark)return;
             using(Graphics g=Graphics.FromHwnd(Handle))
             {
                 int w=SystemInformation.VerticalScrollBarWidth;
@@ -190,22 +460,40 @@ namespace VaumisDevLauncher
     internal sealed class WorkspaceProgress : Control
     {
         internal int Minimum,Maximum=6,Value;
-        internal WorkspaceProgress(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);AccessibleRole=AccessibleRole.ProgressBar;}
+        internal bool Indeterminate;
+        internal long AnimationMilliseconds;
+        internal WorkspaceProgress(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);AccessibleRole=AccessibleRole.ProgressBar;}
         protected override void OnPaint(PaintEventArgs e)
         {
+            if(Width<=0||Height<=0)return;
             Color bg=SystemInformation.HighContrast?SystemColors.Control:BackColor;
             Color fill=SystemInformation.HighContrast?SystemColors.Highlight:ForeColor;
-            int steps=Math.Max(1,Maximum-Minimum);
-            int gap=3,available=Math.Max(0,Width-gap*(steps-1));
+            Color border=SystemInformation.HighContrast?SystemColors.WindowText:Color.FromArgb(110,fill);
+            int inset=Height>=8?1:0;
+            int available=Math.Max(0,Width-2*inset),h=Math.Max(0,Height-2*inset);
+            int span=Math.Max(1,Maximum-Minimum);
             using(var empty=new SolidBrush(bg))
             using(var complete=new SolidBrush(fill))
+            using(var outline=new Pen(border))
             {
-                for(int i=0;i<steps;i++)
+                e.Graphics.FillRectangle(empty,0,0,Width,Height);
+                if(Indeterminate)
                 {
-                    int start=i*available/steps+i*gap,end=(i+1)*available/steps+i*gap;
-                    int x=RightToLeft==RightToLeft.Yes?Width-end:start;
-                    e.Graphics.FillRectangle(i<Value-Minimum?complete:empty,x,0,end-start,Height);
+                    int band=Math.Max(1,available/4);
+                    // Smooth bouncing indicator; position is time, never an estimated percentage.
+                    double phase=(AnimationMilliseconds%1800)/900.0;
+                    double fraction=phase<=1?phase:2-phase;
+                    int x=(int)Math.Round(Math.Max(0,available-band)*fraction);
+                    if(RightToLeft==RightToLeft.Yes)x=available-band-x;
+                    e.Graphics.FillRectangle(complete,inset+x,inset,band,h);
                 }
+                else
+                {
+                    int amount=(int)Math.Round(available*Math.Max(0,Math.Min(span,Value-Minimum))/(double)span);
+                    int x=RightToLeft==RightToLeft.Yes?available-amount:0;
+                    if(amount>0)e.Graphics.FillRectangle(complete,inset+x,inset,amount,h);
+                }
+                if(inset>0)e.Graphics.DrawRectangle(outline,0,0,Width-1,Height-1);
             }
         }
     }

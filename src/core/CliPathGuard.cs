@@ -75,11 +75,32 @@ namespace VaumisDevLauncher
         internal static string ResolveInstalled(string tool,string project,string path,string home,string localAppData)
         {
             string found=Resolve(tool,path,project);
+            // Preserve a selected PATH client; only use the exact known WinGet
+            // package directory when no command is discoverable.
             if(found!=null)return found;
+            if(tool=="claude")
+            {
+                string portable=ResolveClaudePortable(project,localAppData);
+                if(portable!=null)return portable;
+            }
             // Documented official standalone installer paths, never Desktop internals.
             string root=NormalizeDirectory(tool=="codex"?localAppData:home);
             if(root==null||root.IndexOf(';')>=0)return null;
             return Resolve(tool,Path.Combine(root,tool=="codex"?@"Programs\OpenAI\Codex\bin":@".local\bin"),project);
+        }
+
+        internal static string ResolveClaudePortable(string project,string localAppData)
+        {
+            string local=NormalizeDirectory(localAppData);
+            if(local==null||local.IndexOf(';')>=0)return null;
+            // WinGet can expose its portable command through a user Links directory
+            // that has not yet been added to the current process or persisted PATH.
+            foreach(string relative in new[]{@"Microsoft\WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe",@"Microsoft\WinGet\Links"})
+            {
+                string portable=Resolve("claude",Path.Combine(local,relative),project);
+                if(portable!=null&&String.Equals(Path.GetExtension(portable),".exe",StringComparison.OrdinalIgnoreCase))return portable;
+            }
+            return null;
         }
 
         private static string NormalizeDirectory(string raw)

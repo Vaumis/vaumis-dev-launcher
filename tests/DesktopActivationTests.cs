@@ -45,6 +45,65 @@ internal static class DesktopActivationTests
         bool invalidAsync=false;
         try{DesktopActivation.RequestAsync("Codex.exe",System.Threading.CancellationToken.None);}catch(ArgumentException){invalidAsync=true;}
         Check(invalidAsync,"async activation rejects unsupported package");
+        Check(DesktopActivation.ObserveProcess(0)=="unknown","zero process ID not evidence");
+        Check(DesktopActivation.ObserveProcess(UInt32.MaxValue)=="unknown","out of range process ID rejected");
+        using(var current=Process.GetCurrentProcess())
+            Check(DesktopActivation.ObserveProcess((uint)current.Id)=="running; session not verified","process presence is not model readiness");
+        string evidence=DesktopActivation.ClassifyDesktopLog("ERR_TUNNEL_CONNECTION_FAILED token=private-secret\nWebSocket handshake failed\nunexpected status 403");
+        Check(evidence.Contains("proxy/tunnel")&&evidence.Contains("WebSocket transport")&&evidence.Contains("access denial"),"specific local error classes");
+        Check(!evidence.Contains("private-secret"),"no raw Desktop log contents exported");
+        Check(DesktopActivation.ClassifyDesktopLog("Codex app-server is not available").Contains("app-server handshake"),"actual app-server unavailable pattern");
+        Check(DesktopActivation.ClassifyDesktopLog("unsupported feature enablement workspace_dependencies").Contains("feature mismatch"),"known Desktop app-server feature mismatch");
+
+        Check(DesktopActivation.ClassifyDesktopLog("403 unrelated number")=="No classified recent Desktop error.","unrelated numeric data not an HTTP rejection");
+        string root=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"vaumis-desktop-"+Guid.NewGuid().ToString("N"));
+        try
+        {
+            DateTime now=DateTime.UtcNow;
+            string directory=System.IO.Path.Combine(root,@"Packages\OpenAI.Codex_2p2nqsd0c76g0\LocalCache\Local\Codex\Logs",now.ToString("yyyy",System.Globalization.CultureInfo.InvariantCulture),now.ToString("MM",System.Globalization.CultureInfo.InvariantCulture),now.ToString("dd",System.Globalization.CultureInfo.InvariantCulture));
+            System.IO.Directory.CreateDirectory(directory);
+            string log=System.IO.Path.Combine(directory,"codex-desktop-fixture.log");
+            System.IO.File.WriteAllText(log,"app-server handshake timed out; private-secret");
+            System.IO.File.SetLastWriteTimeUtc(log,now);
+            string emptyLog=System.IO.Path.Combine(directory,"codex-desktop-empty.log");
+            System.IO.File.WriteAllText(emptyLog,"");
+            System.IO.File.SetLastWriteTimeUtc(emptyLog,now.AddSeconds(1));
+            evidence=DesktopActivation.RecentLogEvidence(root,now,System.Threading.CancellationToken.None);
+            Check(evidence.Contains("app-server handshake")&&!evidence.Contains("private-secret"),"packaged Desktop log read only and sanitized");
+            System.IO.File.SetLastWriteTimeUtc(log,now.AddHours(-2));
+            Check(DesktopActivation.RecentLogEvidence(root,now,System.Threading.CancellationToken.None).Contains("No recent"),"old evidence excluded");
+        }
+        finally{if(System.IO.Directory.Exists(root))System.IO.Directory.Delete(root,true);}
+        string audit=DesktopActivation.RuntimeAuditSummary(Report("VERSION=26.1021.3705.0\nBUNDLED_PRESENT\nOVERRIDE_USER\nprivate-path-or-token\nAUDIT_COMPLETE"));
+        Check(audit.Contains("26.1021.3705.0")&&audit.Contains("bundled engine=present")&&audit.Contains("override=user"),"specific runtime audit evidence");
+        Check(!audit.Contains("private-path-or-token"),"runtime audit never exports raw paths or values");
+        Check(DesktopActivation.RuntimeAuditSummary(Report("VERSION=26.1021.3705.0\nOVERRIDE_USER")).Contains("inconclusive"),"partial runtime audit not trusted");
+        Check(DesktopActivation.RuntimeAuditSummary(Report("BUNDLED_NOT_FOUND\nAUDIT_COMPLETE")).Contains("not observed"),"no override inferred without evidence");
+        string encoded=DesktopActivation.RuntimeAudit().Arguments.Split(' ')[4];
+        string script=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(encoded));
+        Check(script.Contains("Get-AppxPackage")&&script.Contains("CODEX_CLI_PATH")&&!script.Contains("SetEnvironmentVariable")&&!script.Contains("Remove-Item"),"read-only runtime audit");
+        Check(DesktopActivation.ClassifyDesktopLog("Desktop startup policy read failed attempt=1 phase=policy-read reason=protocol").Contains("startup protocol mismatch"),"specific Desktop startup protocol failure");
+        var doctor=Report("{\"schemaVersion\":1,\"overallStatus\":\"ok\",\"checks\":{\"network.provider_reachability\":{\"id\":\"network.provider_reachability\",\"status\":\"ok\"},\"network.websocket_reachability\":{\"id\":\"network.websocket_reachability\",\"status\":\"ok\"}}}");
+        string native=DesktopActivation.BundledDoctorSummary(doctor);
+        Check(native.Contains("HTTP=ok; WebSocket=ok")&&native.Contains("not the running GUI session"),"bundled engine success never implies GUI connection");
+        doctor.ExitCode=93;Check(DesktopActivation.BundledDoctorSummary(doctor).Contains("skipped"),"unverified runtime not executed");
+        string nativeScript=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(DesktopActivation.BundledDoctor().Arguments.Split(' ')[4]));
+        Check(nativeScript.Contains("Get-AuthenticodeSignature")&&nativeScript.Contains("WindowsApps")&&nativeScript.Contains("doctor --network-only --json")&&!nativeScript.Contains("CODEX_CLI_PATH"),"protected and signed bundled engine only");
+        Check(nativeScript.Contains("VerifyContentIntegrityAsync")&&nativeScript.Contains("SignatureKind -ne 'Store'")&&nativeScript.Contains("IsDevelopmentMode")&&nativeScript.Contains("FindPackageForUser"),"unsigned member requires exact verified Store package");
+        Check(nativeScript.IndexOf("Status -ne 'Valid' -and",StringComparison.Ordinal)<nativeScript.IndexOf("VerifyContentIntegrityAsync",StringComparison.Ordinal)&&nativeScript.Contains("Status -ne 'NotSigned'"),"invalid individual signatures rejected before package verification");
+        Check(nativeScript.Contains("if (-not $individualTrusted)")&&nativeScript.Contains("VDL_TRUST_STORE")&&nativeScript.Contains("VDL_TRUST_INDIVIDUAL"),"valid differing signer or unsigned member requires independent package verification");
+        Check(nativeScript.IndexOf("if (-not $task.Result)",StringComparison.Ordinal)<nativeScript.IndexOf("& $exe doctor",StringComparison.Ordinal),"integrity rejection precedes bundled invocation");
+        foreach(string reason in new[]{"IDENTITY","API","TIMEOUT","INTEGRITY"})
+        {
+            var refusal=Report("VDL_SKIP_STORE_"+reason);refusal.ExitCode=93;
+            Check(DesktopActivation.BundledDoctorSummary(refusal).Contains("skipped"),"Store validation failures remain closed");
+        }
+        // Parse the actual generated PowerShell command on Windows, without executing the package probe.
+        string payload=Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(nativeScript));
+        string parse="$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('"+payload+"')); $tokens=$null; $errors=$null; [void][System.Management.Automation.Language.Parser]::ParseInput($s,[ref]$tokens,[ref]$errors); if($errors.Count -ne 0){ $errors | ForEach-Object { $_.Message }; exit 1 }; 'PARSE_OK'";
+        var parseInfo=new ProcessStartInfo(DesktopActivation.BundledDoctor().FileName,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(parse))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+        var parsed=DiagnosticRunner.Run(parseInfo,15000,System.Threading.CancellationToken.None);
+        Check(parsed.ExitCode==0&&parsed.OutputComplete&&!parsed.TimedOut&&(parsed.StandardOutput??parsed.Output).Trim()=="PARSE_OK","actual bundled diagnostic PowerShell syntax");
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
