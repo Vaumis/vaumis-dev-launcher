@@ -1309,18 +1309,19 @@ namespace VaumisDevLauncher
         {
             string source=tone=="busy"?"Checking environment":tone=="error"?(evidence??"Check failed — see diagnostics"):evidence??(tone=="warning"?"Review check results":tone=="success"?"Readiness checks passed":"Not checked");
             string value=L(source),old;
+            bool previousTranslating=translating;
             if(!sourceText.TryGetValue(label,out old)||old!=source)
             {
                 sourceText[label]=source;
                 translating=true;
                 try{if(label.Text!=value)label.Text=value;}
-                finally{translating=false;}
+                finally{translating=previousTranslating;}
             }
             else if(label.Text!=value)
             {
                 translating=true;
                 try{label.Text=value;}
-                finally{translating=false;}
+                finally{translating=previousTranslating;}
             }
             label.Tag=tone=="success"?"success-text":tone=="error"?"error-text":tone=="warning"?"warning-text":"muted";
             ApplyTheme(label,theme.Text!="Light");
@@ -2525,16 +2526,19 @@ namespace VaumisDevLauncher
                 TraceTest("Light palette across all pages");
                 if(!SystemInformation.HighContrast)
                 {
-                    if(d.navigation["Home"].Parent.BackColor!=WorkspaceLight.Rail||d.navigation["Home"].BackColor!=WorkspaceLight.Selected)return false;
-                    if(d.openAiActions.BackColor!=WorkspaceLight.Card||d.desktopCheck.ForeColor!=WorkspaceLight.Muted)return false;
+                    TraceTest("Light palette navigation rail");
+                    if(d.navigation["Home"].Parent.BackColor!=WorkspaceLight.Rail||d.navigation["Home"].BackColor!=WorkspaceLight.Selected)throw new InvalidOperationException("Light navigation palette mismatch.");
+                    TraceTest("Light palette provider card and action");
+                    if(d.openAiActions.BackColor!=WorkspaceLight.Card||d.desktopCheck.ForeColor!=WorkspaceLight.Muted)throw new InvalidOperationException("Light provider card or action color mismatch.");
                 }
                 foreach(string lang in new[]{"fa","en"})
                 {
                     d.SetLanguage(lang);
                     foreach(string page in new[]{"Home","Connection","Clients","Settings"})
                     {
+                        TraceTest("Light palette "+lang+" "+page);
                         d.ShowPage(page);Application.DoEvents();
-                        if(!SystemInformation.HighContrast&&(d.pages[page].BackColor!=WorkspaceLight.Canvas||!d.VerifyLightSurfaces(d.pages[page])))return false;
+                        if(!SystemInformation.HighContrast&&(d.pages[page].BackColor!=WorkspaceLight.Canvas||!d.VerifyLightSurfaces(d.pages[page])))throw new InvalidOperationException("Light page surface mismatch: "+lang+" "+page);
                     }
                 }
                 d.ShowPage("Home");d.quickTheme.PerformClick();if(d.theme.Text!="Dark")return false;
