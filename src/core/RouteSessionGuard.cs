@@ -65,6 +65,37 @@ namespace VaumisDevLauncher
             }
         }
 
+        // Background renewal must never revive an invalidated or expired generation.
+        internal bool TryCaptureFresh(out long capturedGeneration)
+        {
+            lock(gate)
+            {
+                capturedGeneration=generation;
+                return IsFresh();
+            }
+        }
+
+        internal bool TryRenew(long capturedGeneration)
+        {
+            lock(gate)
+            {
+                if(capturedGeneration!=generation||!IsFresh())return false;
+                verifiedAt=clock();
+                generation++;
+                return true;
+            }
+        }
+
+        internal bool TryRevoke(long capturedGeneration)
+        {
+            lock(gate)
+            {
+                if(capturedGeneration!=generation)return false;
+                Invalidate();
+                return true;
+            }
+        }
+
         internal bool IsFresh()
         {
             lock (gate)
