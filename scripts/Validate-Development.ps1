@@ -33,6 +33,8 @@ try {
     $ps = Join-Path $PSHOME 'powershell.exe'
     if (!(Test-Path -LiteralPath $ps -PathType Leaf)) { throw 'Run this script in Windows PowerShell 5.1.' }
     $build = Join-Path $PSScriptRoot 'build.ps1'
+    Write-Host 'Offline build and tests started. Synthetic CLI test consoles may open; do not close them manually.'
+    $report.build_and_install = 'Failed or incomplete'
     $p = Start-Process -FilePath $ps -ArgumentList ('-NoLogo -NoProfile -NonInteractive -File "' + $build + '"') -WorkingDirectory $root -RedirectStandardOutput (Join-Path $evidence 'build.stdout.log') -RedirectStandardError (Join-Path $evidence 'build.stderr.log') -PassThru -Wait
     try { if ($p.ExitCode -ne 0) { throw "Build or installer validation failed (exit $($p.ExitCode)). See local logs." } } finally { $p.Dispose() }
     $dist = Join-Path $root 'dist'
@@ -42,6 +44,7 @@ try {
     if ($manifest.source_commit -ne $source -or $manifest.sha256 -ne $hash -or $manifest.channel -ne 'development-preview' -or $manifest.signed -ne $false) { throw 'Output manifest mismatch.' }
     $report.build_and_install = 'Passed'
     $report.executable_sha256 = $hash
+    $report.ui_render = 'Failed or incomplete'
     $render = Join-Path $evidence 'ui-preview'
     $p = Start-Process -FilePath $exe -ArgumentList ('--ui-preview "' + $render + '"') -PassThru
     try {
@@ -50,6 +53,7 @@ try {
     } finally { $p.Dispose() }
     if (@(Get-ChildItem -LiteralPath $render -Filter '*.png').Count -ne 60) { throw 'UI render inventory mismatch.' }
     $report.ui_render = 'Passed'
+    $report.readiness_self_test = 'Failed or incomplete'
     $readiness = & (Join-Path $dist 'Device-Readiness.ps1') -ExpectedSha256 $hash -RunSelfTest | ConvertFrom-Json
     if ($readiness.LauncherSelfTest -ne 'Passed' -or $readiness.LiveServiceTests -ne 'Not executed by this script') { throw 'Offline readiness report failed.' }
     $report.readiness_self_test = 'Passed'
