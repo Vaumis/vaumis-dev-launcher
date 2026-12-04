@@ -39,7 +39,7 @@ The latest user-device run showed Codex CLI HTTPS and official Doctor HTTP/WebSo
 
 Claude Desktop registration succeeded but its integrity probe returned exit 97. In the previous implementation, non-Store package validation rejected any manifest with other than exactly one executable application entry, even if a single primary `Claude.exe` was present. The updated check selects exactly one `Claude.exe` entry among manifest applications, keeps package-root containment, Anthropic Authenticode signer, publisher equality, Windows package identity and content-integrity checks, and binds the returned Start menu ID to that manifest entry. Exit 97/99 now has a sanitized explanation. Unknown or ambiguous identities remain blocked; no trust check is bypassed.
 
-Claude Code was not discovered, so no provider network check occurred. The user cancelled WinGet while its output indicated package download. Cancellation before the five-minute process timeout is not proof of installation failure. The launcher now enables WinGet verbose logs; Windows App Installer writes them locally under:
+Claude Code was not discovered, so no provider network check occurred. The user cancelled WinGet while its output indicated package download. Cancellation before the five-minute process timeout is not proof of installation failure. The launcher now enables WinGet verbose logs and passes the exact OS-resolved route to WinGet with `--proxy` or `--no-proxy`. It checks that the Windows route is consistent for the WinGet source and the official Claude Code download host; mixed routes are refused rather than silently bypassed. Windows App Installer writes verbose logs locally under:
 
 `%LOCALAPPDATA%\Packages\\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\\DiagOutputDir`
 

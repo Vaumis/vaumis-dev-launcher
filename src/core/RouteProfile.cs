@@ -65,6 +65,16 @@ namespace VaumisDevLauncher
                 return "--proxy \""+p+"\" --noproxy \""+(proxy==null?"*":"")+"\"";
             }
         }
+        internal string WinGetProxyArguments
+        {
+            get
+            {
+                if(proxy==null)return "--no-proxy";
+                string value=proxy.AbsoluteUri;
+                if(value.IndexOfAny(new[]{'"','\r','\n','\\'})>=0)throw new ArgumentException("Invalid WinGet proxy argument.");
+                return "--proxy \""+value+"\"";
+            }
+        }
         internal bool SameRoute(RouteProfile other)
         {
             return other != null && (proxy == null ? other.proxy == null : proxy.Equals(other.proxy));

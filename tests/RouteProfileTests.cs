@@ -57,6 +57,8 @@ internal static class RouteProfileTests
         Check(direct.SameRoute(new RouteProfile(null)), "equal direct routes");
         Check(!direct.SameRoute(profile), "proxy differs from direct");
         Check(profile.SameRoute(new RouteProfile(uri)), "equal configured proxies");
+        Check(profile.WinGetProxyArguments=="--proxy \""+uri.AbsoluteUri+"\"", "WinGet receives the exact configured proxy");
+        Check(direct.WinGetProxyArguments=="--no-proxy", "WinGet direct route is explicit and cannot inherit another proxy");
         Check(!profile.SameRoute(new RouteProfile(RouteProfile.ParseProxy("http://127.0.0.1:8081"))), "changed proxy port");
         Check(direct.CheckLocalListener(100, CancellationToken.None), "direct route skips local check");
         var listener = new TcpListener(IPAddress.Loopback, 0);
