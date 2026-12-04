@@ -2541,11 +2541,17 @@ namespace VaumisDevLauncher
                         if(!SystemInformation.HighContrast&&(d.pages[page].BackColor!=WorkspaceLight.Canvas||!d.VerifyLightSurfaces(d.pages[page])))throw new InvalidOperationException("Light page surface mismatch: "+lang+" "+page);
                     }
                 }
+                TraceTest("Restore dark palette after localization matrix");
                 d.ShowPage("Home");d.quickTheme.PerformClick();if(d.theme.Text!="Dark")return false;
+                TraceTest("Manual route invalidation and recovery");
                 d.mode.SelectedItem="Manual";if(d.daily.Enabled||d.desktopHome.Enabled)return false;d.desktopHome.PerformClick();if(graphical!=0||desktopChecks!=2)return false;d.proxy.Text="http://127.0.0.1:8080";if(!d.daily.Enabled)return false;d.mode.SelectedItem="System";
+                TraceTest("Connection fault state and localized evidence");
                 d.status.Text="Synthetic fault";d.Stage(0,"Check failed");if(d.readinessSummary.Text!="Review check results"||d.connectionTone!="error"||d.codexStateText.Text!="Synthetic fault")return false;d.Invalidate("Synthetic invalidation");
+                TraceTest("Manual connection check action");
                 d.daily.PerformClick();d.ShowPage("Connection");if(!d.scan.Visible||!d.scan.Enabled||d.scan.Text!="Connect"||!d.desktopActionHeading.Visible||d.cliActionHeading.Text!="Codex CLI"||!d.desktopDetailsCheck.Visible||!d.desktopDetailsOpen.Visible)return false;d.scan.PerformClick();
+                TraceTest("Diagnostic result mirror");
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
+                TraceTest("Session status survives provider switching");
                 d.sessionStatus.Text="Latest CLI process ended.";d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;
                 d.chooseClaude.PerformClick();if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
                 if(checkAndLaunch!=0||check!=2||d.launch.Enabled)return false;
