@@ -732,12 +732,32 @@ namespace VaumisDevLauncher
             catch(Exception){codexCard.Text=claudeCard.Text=selectedClient.Text="Local inventory unavailable.";}
         }
         private static ProcessStartInfo ClaudeInstallCommand(string winget,RouteProfile route)
+        {return ClaudeInstallCommand(winget,route,true);}
+        private static ProcessStartInfo ClaudeInstallCommand(string winget,RouteProfile route,bool disableInteractivity)
         {
             if(String.IsNullOrEmpty(winget)||!Path.IsPathRooted(winget)||!String.Equals(Path.GetFileName(winget),"winget.exe",StringComparison.OrdinalIgnoreCase)||!File.Exists(winget))
                 throw new InvalidOperationException("Windows App Installer is unavailable.");
             if(route==null)throw new ArgumentNullException("route");
-            return new ProcessStartInfo(winget,"install --id Anthropic.ClaudeCode --exact --source winget --scope user --silent --disable-interactivity --accept-package-agreements --accept-source-agreements --verbose-logs "+route.WinGetProxyArguments)
+            string nonInteractive=disableInteractivity?" --disable-interactivity":"";
+            return new ProcessStartInfo(winget,"install --id Anthropic.ClaudeCode --exact --source winget --scope user --silent"+nonInteractive+" --accept-package-agreements --accept-source-agreements --verbose-logs "+route.WinGetProxyArguments)
                 {UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+        }
+        internal static string ClaudeInstallCompatibility(string globalHelp,string installHelp,RouteProfile route,out bool disableInteractivity)
+        {
+            disableInteractivity=false;
+            if(route==null)return "Selected Windows network route is unavailable; no installation request was sent.";
+            if(String.IsNullOrWhiteSpace(globalHelp)||String.IsNullOrWhiteSpace(installHelp)||globalHelp.Length>65536||installHelp.Length>65536)
+                return "Windows App Installer command capabilities could not be verified. No installation request was sent.";
+            string help=globalHelp+"\\n"+installHelp;
+            string[] required={"--id","--exact","--source","--scope","--silent","--accept-package-agreements","--accept-source-agreements","--verbose-logs"};
+            foreach(string option in required)
+                if(help.IndexOf(option,StringComparison.OrdinalIgnoreCase)<0)
+                    return "Installed Windows App Installer does not advertise required option "+option+". Update App Installer before retrying; no installation request was sent.";
+            string routeOption=route.IsDirect?"--no-proxy":"--proxy";
+            if(help.IndexOf(routeOption,StringComparison.OrdinalIgnoreCase)<0)
+                return "Installed Windows App Installer cannot enforce the selected network route because "+routeOption+" is unavailable. Update App Installer; no alternate route attempted.";
+            disableInteractivity=help.IndexOf("--disable-interactivity",StringComparison.OrdinalIgnoreCase)>=0;
+            return null;
         }
         internal static string ClaudeInstallerStage(string snapshot)
         {
@@ -766,6 +786,7 @@ namespace VaumisDevLauncher
             if(result.ExitCode!=0&&unchecked((uint)result.ExitCode)==0x80190193u)return "Installer request denied (HTTP 403). No alternate download attempted.";
             switch(unchecked((uint)result.ExitCode))
             {
+                case 0x8A150002u: return "WinGet rejected one or more installation command-line arguments. Check the installed App Installer version and local logs; no alternate source attempted.";
                 case 0x8A150007u: return "Windows App Installer is too old for the manifest. Update App Installer.";
                 case 0x8A150008u: return "Installer download failed. Check the configured network and Windows App Installer logs.";
                 case 0x8A150010u: return "No compatible installer for this system or user scope. Review official setup.";
@@ -814,7 +835,25 @@ namespace VaumisDevLauncher
                 RouteProfile installRoute=await Task.Run(delegate{return RouteProfile.Select("System",null,installEndpoints);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if(!await Task.Run(delegate{return installRoute.CheckLocalListener(1500,own.Token);},own.Token))throw new InvalidOperationException("Selected Windows proxy listener is unavailable; no installation request was sent.");
-                ProcessStartInfo installInfo=ClaudeInstallCommand(alias,installRoute);installRoute.Apply(installInfo);
+                WriteActivity("Checking Windows App Installer version and supported install options before installation.");
+                ProcessStartInfo versionInfo=new ProcessStartInfo(alias,"--version"){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};installRoute.Apply(versionInfo);
+                ProbeResult versionResult=await Task.Run(delegate{return DiagnosticRunner.Run(versionInfo,10000,own.Token);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(versionResult.TimedOut||!versionResult.OutputComplete||versionResult.ExitCode!=0)throw new InvalidOperationException("Windows App Installer version could not be verified. No installation request was sent.");
+                WriteActivity("Windows App Installer version query passed.");
+                ProcessStartInfo globalHelpInfo=new ProcessStartInfo(alias,"--help"){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};installRoute.Apply(globalHelpInfo);
+                ProbeResult globalHelp=await Task.Run(delegate{return DiagnosticRunner.Run(globalHelpInfo,10000,own.Token);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(globalHelp.TimedOut||!globalHelp.OutputComplete||globalHelp.ExitCode!=0)throw new InvalidOperationException("Windows App Installer global options could not be verified. No installation request was sent.");
+                ProcessStartInfo installHelpInfo=new ProcessStartInfo(alias,"install --help"){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};installRoute.Apply(installHelpInfo);
+                ProbeResult installHelp=await Task.Run(delegate{return DiagnosticRunner.Run(installHelpInfo,10000,own.Token);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(installHelp.TimedOut||!installHelp.OutputComplete||installHelp.ExitCode!=0)throw new InvalidOperationException("Windows App Installer install options could not be verified. No installation request was sent.");
+                bool disableInteractivity;
+                string compatibility=ClaudeInstallCompatibility(globalHelp.Output,installHelp.Output,installRoute,out disableInteractivity);
+                if(compatibility!=null)throw new InvalidOperationException(compatibility);
+                WriteActivity(disableInteractivity?"WinGet supports required install and route options, including non-interactive mode.":"WinGet supports required install and route options; --disable-interactivity is unavailable, using --silent and explicit agreement acceptance.");
+                ProcessStartInfo installInfo=ClaudeInstallCommand(alias,installRoute,disableInteractivity);installRoute.Apply(installInfo);
                 WriteActivity("WinGet route: "+installRoute.Description+"; exact Windows-selected route applied; no alternate route.");
                 ProbeResult result=await Task.Run(delegate{return DiagnosticRunner.Run(installInfo,300000,own.Token,delegate(string snapshot){string stage=ClaudeInstallerStage(snapshot);if(stage!=null&&stage!=lastStage){lastStage=stage;((IProgress<string>)reporter).Report(stage);}});},own.Token);
                 own.Token.ThrowIfCancellationRequested();
@@ -2183,6 +2222,7 @@ namespace VaumisDevLauncher
             try
             {
                 string fake=Path.Combine(fixture,"winget.exe");File.WriteAllText(fake,"fixture");
+                if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150002u)}).Contains("command-line arguments"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150008u)}).Contains("download failed"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150011u)}).Contains("Do not bypass"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150014u)}).Contains("not found"))return false;
@@ -2196,9 +2236,18 @@ namespace VaumisDevLauncher
                 if(!ClaudeInstallFailure(new ProbeResult{ExitCode=unchecked((int)0x8A150105u)}).Contains("disk space"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{TimedOut=true}).Contains("timed out"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=false}).Contains("incomplete"))return false;
-                var install=ClaudeInstallCommand(fake,new RouteProfile(null));
-                if(install.FileName!=fake||install.UseShellExecute||!install.Arguments.Contains("--id Anthropic.ClaudeCode --exact --source winget --scope user")||!install.Arguments.Contains("--verbose-logs")||!install.Arguments.Contains("--no-proxy")||install.Arguments.Contains("--force")||install.Arguments.Contains("--ignore-security-hash"))return false;
-                var proxyInstall=ClaudeInstallCommand(fake,new RouteProfile(RouteProfile.ParseProxy("http://127.0.0.1:8080")));
+                string globalOptions="Global options: --disable-interactivity --proxy --no-proxy";
+                string installOptions="Options: --id --exact --source --scope --silent --accept-package-agreements --accept-source-agreements --verbose-logs";
+                bool disableInteractivity;
+                if(ClaudeInstallCompatibility(globalOptions,installOptions,new RouteProfile(null),out disableInteractivity)!=null||!disableInteractivity)return false;
+                if(ClaudeInstallCompatibility(globalOptions.Replace("--no-proxy",""),installOptions,new RouteProfile(null),out disableInteractivity)==null)return false;
+                if(ClaudeInstallCompatibility(globalOptions,installOptions,new RouteProfile(RouteProfile.ParseProxy("http://127.0.0.1:8080")),out disableInteractivity)!=null)return false;
+                if(ClaudeInstallCompatibility(globalOptions.Replace("--disable-interactivity",""),installOptions,new RouteProfile(null),out disableInteractivity)!=null||disableInteractivity)return false;
+                var install=ClaudeInstallCommand(fake,new RouteProfile(null),disableInteractivity);
+                if(install.FileName!=fake||install.UseShellExecute||!install.Arguments.Contains("--id Anthropic.ClaudeCode --exact --source winget --scope user")||!install.Arguments.Contains("--verbose-logs")||!install.Arguments.Contains("--no-proxy")||install.Arguments.Contains("--disable-interactivity")||install.Arguments.Contains("--force")||install.Arguments.Contains("--ignore-security-hash"))return false;
+                var modernInstall=ClaudeInstallCommand(fake,new RouteProfile(null),true);
+                if(!modernInstall.Arguments.Contains("--disable-interactivity"))return false;
+                var proxyInstall=ClaudeInstallCommand(fake,new RouteProfile(RouteProfile.ParseProxy("http://127.0.0.1:8080")),true);
                 if(!proxyInstall.Arguments.Contains("--proxy \"http://127.0.0.1:8080/\""))return false;
                 bool rejected=false;try{ClaudeInstallCommand(Path.Combine(fixture,"other.exe"),new RouteProfile(null));}catch(InvalidOperationException){rejected=true;}if(!rejected)return false;
             }
