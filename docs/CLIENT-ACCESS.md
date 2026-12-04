@@ -57,3 +57,18 @@ The launcher observes the original CLI root process handle separately from Windo
 Natural root exit never triggers an automatic restart or termination. Remaining descendants stay tracked in their owned job until they exit naturally or the user explicitly confirms Disconnect. Completed jobs are reaped only after job accounting reports zero active processes. Readiness expiry is separate from process lifetime and must not terminate an interactive CLI session.
 
 The offline process-lifecycle tests start synthetic owned roots that exit while a child remains alive. They verify that the child stays in the owned job, that the exact observed Windows console-control status `0xC000013A` is classified without guessing its initiator, and that each job is reaped only after the child exits naturally. This does not certify the behavior of a live Codex account or a long-running provider session; those still require target-device acceptance.
+
+
+## Claude Code API and web sign-in endpoints
+
+The Claude Code CLI check treats `api.anthropic.com` as the required model-API host and `claude.ai` as a separate web sign-in surface. A root-path HTTP 404 from `api.anthropic.com` proves only that the origin returned an HTTP response; it does not prove that an authenticated API request or model request will succeed. HTTP 401 likewise establishes reachability, not authentication or entitlement.
+
+An origin HTTP 403 from `claude.ai` is advisory for the CLI only after the `api.anthropic.com` probe succeeded, curl completed successfully, and any proxy CONNECT was accepted. In that narrow case, the launcher keeps the website warning separate, permits only an explicit user-confirmed launch of the official CLI for manual troubleshooting, and continues to report account and model access as unverified. It does not retry the denial, change routes, bypass provider controls or claim a successful session. The Home status and Desktop diagnostic status display the exact `claude.ai` HTTP 403/API-host-response distinction; those messages are localized for all 16 supported UI languages and do not imply API or model access.
+
+The read-only Claude Desktop network check uses the same distinction for its status display: an API-host response followed by a `claude.ai` origin 403 becomes a warning, while Desktop session and model access remain unverified. Desktop activation remains a separate explicit user action.
+
+A 403 from `api.anthropic.com`, proxy-side denial (including HTTP 407), TLS failures, transport timeouts, HTTP 429 rate limits and HTTP 451 access restrictions remain blocking. The periodic Claude readiness refresh applies the same distinction and never restarts or terminates an existing CLI process.
+
+## December 4 Claude endpoint observation
+
+The final device report returned origin HTTP 404 from `api.anthropic.com` and origin HTTP 403 from `claude.ai`, with proxy CONNECT 200 for both. The 404 confirms only an HTTP response from the API host, not API functionality or model access. The 403 cause is unknown and is not proof of a geographic restriction. Claude CLI was not installed, so no CLI provider request was made. Claude Desktop registration and package integrity passed, but its authenticated session and model access remain unverified.
