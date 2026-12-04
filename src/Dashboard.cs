@@ -2039,7 +2039,7 @@ namespace VaumisDevLauncher
                         WriteActivity("[codex] "+evidence);
                         // Only retry a diagnosed transient failure, never an access denial,
                         // authentication failure or unknown report, and never switch routes.
-                        if(ProviderDiagnostics.CodexTransientRetryEligible(doctor))
+                        if(ProviderDiagnostics.CodexSameRouteRetryEligible(doctor))
                         {
                             WriteActivity("[codex] Temporary transport failure; one bounded retry on the unchanged route.");
                             await Task.Delay(1500,own.Token);
@@ -2069,6 +2069,7 @@ namespace VaumisDevLauncher
                 if (!guard.TryComplete(generation)) throw new OperationCanceledException();
                 verifiedRoute = profile; verifiedSearchPath=searchPath;verifiedExe = exe; verifiedFolder = full; verifiedAuth = authOk; verifiedDoctor = doctorOk;verifiedWebsiteWarning=websiteWarning;
                 if(selectedTool=="codex"&&authOk&&doctorOk&&!websiteWarning)ScheduleCodexRefresh();
+                if(selectedTool=="claude"&&managedCliPreview)ScheduleClaudeRefresh();
                 launch.Enabled = false; // RenderUpdate exposes explicit troubleshooting only when idle and fresh.
                 routeSummary.Text=selectedMode+" route • Checks completed";
                 RefreshClients();
