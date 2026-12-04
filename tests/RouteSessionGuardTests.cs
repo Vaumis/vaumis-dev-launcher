@@ -41,6 +41,25 @@ internal static class RouteSessionGuardTests
         Check(g.TryComplete(e), "scan after clock rollback recovers");
         g.Invalidate();
         Check(!g.IsFresh(), "resume or network event clears authorization");
+        // Renewal extends only an existing live generation and cannot restore a revoked lease.
+        now=2000;
+        long first=g.Begin(), captured;
+        Check(g.TryComplete(first)&&g.TryCaptureFresh(out captured),"capture verified generation");
+        Check(g.TryCaptureFresh(out captured)&&captured==first,"capture stable generation");
+        now=2500;
+        Check(g.TryRenew(captured),"renew live lease");
+        Check(!g.TryRenew(captured)&&!g.TryRevoke(captured),"old refresh cannot renew or revoke new generation");
+        now=3000;
+        Check(g.IsFresh(),"renewal extends original expiration");
+        Check(g.TryCaptureFresh(out captured),"capture renewed lease");
+        now=3500;
+        Check(!g.TryRenew(captured)&&!g.IsFresh(),"late result cannot revive expired lease");
+        first=g.Begin();Check(g.TryComplete(first)&&g.TryCaptureFresh(out captured),"new verified lease");
+        g.Invalidate();Check(!g.TryRenew(captured)&&!g.TryRevoke(captured),"network invalidation wins against refresh");
+        first=g.Begin();Check(g.TryComplete(first)&&g.TryCaptureFresh(out captured),"capture before explicit recheck");
+        long second=g.Begin();Check(g.TryComplete(second),"explicit recheck succeeds");
+        Check(!g.TryRenew(captured)&&!g.TryRevoke(captured)&&g.IsFresh(),"obsolete refresh cannot change explicit success");
+        Check(g.TryCaptureFresh(out captured)&&g.TryRevoke(captured)&&!g.IsFresh(),"real refresh failure revokes current lease");
         bool threw = false;
         try { new RouteSessionGuard(0); } catch (ArgumentOutOfRangeException) { threw = true; }
         Check(threw, "invalid age rejected");
