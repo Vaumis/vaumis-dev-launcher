@@ -9,7 +9,7 @@ namespace VaumisDevLauncher
     internal static class WorkspaceLight
     {
         internal static readonly Color Canvas=Color.FromArgb(245,242,235),Rail=Color.FromArgb(231,226,216),
-            Card=Color.FromArgb(255,253,248),Field=Color.FromArgb(250,248,242),Border=Color.FromArgb(201,196,185),
+            Card=Color.FromArgb(255,253,248),Field=Color.FromArgb(250,248,242),Border=Color.FromArgb(201,196,185),FieldBorder=Color.FromArgb(140,145,139),
             Ink=Color.FromArgb(38,52,56),Muted=Color.FromArgb(82,96,98),Accent=Color.FromArgb(18,109,112),
             Selected=Color.FromArgb(221,239,235),Success=Color.FromArgb(30,104,61),SuccessSurface=Color.FromArgb(224,241,226),
             Warning=Color.FromArgb(126,79,14),WarningSurface=Color.FromArgb(251,239,207),Error=Color.FromArgb(155,43,43),
@@ -408,7 +408,7 @@ namespace VaumisDevLauncher
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            Color border=SystemInformation.HighContrast?SystemColors.WindowText:edit.Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):WorkspaceLight.Border;
+            Color border=SystemInformation.HighContrast?SystemColors.WindowText:edit.Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):WorkspaceLight.FieldBorder;
             if(Width>2&&Height>2)using(var pen=new Pen(border))e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
         }
     }
@@ -427,7 +427,7 @@ namespace VaumisDevLauncher
         {
             Rectangle area=ClientRectangle;if(area.Width<24||area.Height<10)return;
             Color bg=BackColor,fg=Enabled?ForeColor:Dark?Color.FromArgb(150,160,169):Color.FromArgb(110,116,122);
-            Color border=Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):WorkspaceLight.Border;
+            Color border=Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):WorkspaceLight.FieldBorder;
             Rectangle arrow=RouteArrowBounds(area.Size,Font.Height);
             using(var brush=new SolidBrush(bg))g.FillRectangle(brush,area);
             using(var p=new Pen(border)){g.DrawRectangle(p,0,0,area.Width-1,area.Height-1);g.DrawLine(p,arrow.Left,6,arrow.Left,area.Height-7);}
