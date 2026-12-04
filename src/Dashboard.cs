@@ -914,9 +914,6 @@ namespace VaumisDevLauncher
             installClaude.Enabled=installClaudeDetails.Enabled=idle&&!codexSelected&&mode.Text=="System";
             repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=desktopDetailsOpen.Enabled=desktop.Enabled=DesktopCanOpen();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopCanCheck();
-            claudeDesktopClientsCheck.Enabled=claudeDesktopInventoryButton.Enabled;
-            claudeDesktopClientsOpen.Enabled=claudeDesktopOpen.Enabled;
-            SetToolState(claudeDesktopClientsState,claudeDesktopInventoryOperation!=null?"busy":claudeDesktopTone,claudeDesktopInventoryEvidence);
             desktopStopMonitoring.Enabled=managedCliPreview&&!closing&&!codexDesktopMonitoringStopped&&(desktopChecking||desktopRefresh!=null||desktopVerifiedRoute!=null||desktopActivationPending!=null);
             launch.Enabled=CanOpenCli(CurrentCheck);
             if(desktopDiagnosticActions!=null)desktopDiagnosticActions.Visible=codexSelected;
@@ -938,6 +935,9 @@ namespace VaumisDevLauncher
             claudeDesktopOpen.Enabled=CanOpenClaudeDesktop();
             claudeDesktopStopMonitoring.Enabled=!closing&&!claudeDesktopMonitoringStopped&&(claudeDesktopVerifiedId!=null||claudeDesktopInventoryOperation!=null||claudeDesktopActivationPending!=null);
             claudeDesktopInventoryButton.Enabled=managedCliPreview&&!offlineMode&&!closing&&!updating&&claudeDesktopInventoryOperation==null&&claudeDesktopActivationPending==null;
+            claudeDesktopClientsCheck.Enabled=claudeDesktopInventoryButton.Enabled;
+            claudeDesktopClientsOpen.Enabled=claudeDesktopOpen.Enabled;
+            SetToolState(claudeDesktopClientsState,claudeDesktopInventoryOperation!=null?"busy":claudeDesktopTone,claudeDesktopInventoryEvidence);
             string claudeDesktopCaption=claudeDesktopInventoryOperation!=null?"Connecting…":claudeDesktopTone=="error"?"Connection failed":claudeDesktopTone=="warning"?"Connection unconfirmed":"Connect";
             SetStatusButton(claudeDesktopInventoryButton,claudeDesktopInventoryOperation!=null?"busy":claudeDesktopTone,claudeDesktopCaption,"Claude Desktop");
             SetToolState(claudeDesktopInventoryLabel,claudeDesktopInventoryOperation!=null?"busy":claudeDesktopTone,claudeDesktopInventoryEvidence);
