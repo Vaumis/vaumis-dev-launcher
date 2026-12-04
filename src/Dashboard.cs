@@ -3390,6 +3390,8 @@ namespace VaumisDevLauncher
                 if(!expected.SameRoute(current)){Write("["+ (tool.SelectedIndex==1?"claude":"codex")+"] CLI launch stopped: configured route changed.");Invalidate("Configured route changed. Verify again.");return;}
                 if(managedCliPreview)
                 {
+                    string launchTargetType=String.Equals(Path.GetExtension(executable),".cmd",StringComparison.OrdinalIgnoreCase)?"Windows command shim (cmd.exe)":"native executable";
+                    Write("["+launchClient+"] CLI launch target type: "+launchTargetType+"; root and descendant processes are tracked separately.");
                     var managedOwner=CurrentCheck;
                     var session=ownedCli.Start(managedOwner==codexState?"codex":"claude",psi,CancellationToken.None);
                     managedObservations.Add(session,managedOwner);
