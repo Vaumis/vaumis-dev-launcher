@@ -55,6 +55,8 @@ jobs:
           path: |
             ui-preview/*.png
             ui-preview/render-dimensions.csv
+            ui-preview/managed-preview/**/*.png
+            ui-preview/managed-preview/render-dimensions.csv
           if-no-files-found: error
           retention-days: 7
       - name: Verify local readiness report without provider traffic
