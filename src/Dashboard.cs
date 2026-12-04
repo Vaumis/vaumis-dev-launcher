@@ -2354,9 +2354,14 @@ namespace VaumisDevLauncher
         // Explicit offline render command for CI review, using fixtures only (no user preferences).
         internal static void RenderWorkspacePreview(string output)
         {
+            RenderWorkspacePreviewMode(output,false);
+            RenderWorkspacePreviewMode(Path.Combine(output,"managed-preview"),true);
+        }
+        private static void RenderWorkspacePreviewMode(string output,bool managedPreview)
+        {
             Directory.CreateDirectory(output);
             File.WriteAllText(Path.Combine(output,"render-dimensions.csv"),"language,theme,page,requested_width,requested_height,actual_width,actual_height"+Environment.NewLine);
-            using(var d=new Dashboard(true))
+            using(var d=new Dashboard(true,null,null,null,null,managedPreview))
             {
                 d.folder.Text=Environment.SystemDirectory;
                 d.selectedClient.Text="Installation not checked.";
@@ -2364,8 +2369,8 @@ namespace VaumisDevLauncher
                 d.StartPosition=FormStartPosition.Manual;
                 d.Location=new Point(10,10);
                 d.Show();
-                if(d.anthropicActions.RowCount!=4||d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2)return false;
-                if(!d.claudeDesktopClientsCheck.Visible||d.claudeDesktopClientsCheck.Enabled||d.claudeDesktopClientsOpen.Enabled)return false;
+                if(d.anthropicActions.RowCount!=(managedPreview?6:4)||d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2)throw new InvalidOperationException("Claude Desktop/CLI home rows are inconsistent.");
+                if(!d.claudeDesktopClientsCheck.Visible||d.claudeDesktopClientsCheck.Enabled||d.claudeDesktopClientsOpen.Enabled)throw new InvalidOperationException("Offline preview unexpectedly enabled live Claude Desktop actions.");
                 foreach(var size in new[]{new Size(1100,740),new Size(820,600),new Size(1920,1080)})
                 {
                 d.Size=size;
@@ -2385,6 +2390,8 @@ namespace VaumisDevLauncher
                                 bool claude=page=="Home-Claude";
                                 if(d.openAiActions.Visible==claude||d.anthropicActions.Visible!=claude||d.desktopHome.Visible==claude||d.claudeOpen.Visible!=claude)
                                     throw new InvalidOperationException("Provider workspace visibility is inconsistent.");
+                                if(managedPreview&&(d.openAiActions.RowCount!=6||d.anthropicActions.RowCount!=6||d.claudeDesktopOpen.Parent!=d.anthropicActions||d.claudeDisconnect.Parent!=d.anthropicActions))
+                                    throw new InvalidOperationException("Managed Codex/Claude workspace parity failed.");
                             }
                             var actual=(WorkspacePage)d.pages[actualPage];
                             if(actual.ContentWidth<=0||actual.ContentWidth>actual.ClientSize.Width||actual.ContentWidth>900)throw new InvalidOperationException("Workspace width outside render bounds.");
