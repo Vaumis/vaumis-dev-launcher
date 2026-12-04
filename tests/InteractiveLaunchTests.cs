@@ -14,6 +14,14 @@ internal static class InteractiveLaunchTests
     private static int Main(string[] args)
     {
         if(args.Length==1 && args[0]=="--synthetic-owned-wait"){Thread.Sleep(30000);return 0;}
+        if(args.Length==1 && args[0]=="--synthetic-owned-descendant")
+        {
+            using(var child=Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--synthetic-owned-wait"){UseShellExecute=false}))
+            {
+                if(child==null)return 1;
+            }
+            return 0;
+        }
         if(args.Length==1 && args[0]=="--synthetic-exit")return 17;
         if(args.Length==1 && args[0]=="--synthetic-control-exit")return unchecked((int)0xC000013AU);
         if(args.Length==1 && args[0]=="--synthetic-delayed-exit"){Thread.Sleep(2600);return 23;}
@@ -139,6 +147,21 @@ internal static class InteractiveLaunchTests
                     try{registry.Start("codex",ownedPsi,CancellationToken.None);}catch(ObjectDisposedException){closedRejected=true;}
                     Check(closedRejected,"closed registry rejects new sessions");
                 }
+            }
+            using(var registry=new DiagnosticRunner.OwnedCliRegistry())
+            {
+                var descendantPsi=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--synthetic-owned-descendant"){UseShellExecute=false,WorkingDirectory=dir};
+                var tree=registry.Start("codex",descendantPsi,CancellationToken.None);
+                Check(tree.WaitForRootExit(5000),"root with live descendant exits");
+                Check(!tree.IsRootRunning&&tree.HasActiveProcesses,"live descendant remains in owned job");
+                Check(registry.ReapCompleted("codex")==0&&tree.HasActiveProcesses,"reaping never terminates live descendant");
+                var finished=registry.Start("codex",naturalPsi,CancellationToken.None);
+                Check(finished.WaitForRootExit(5000),"second root naturally exits");
+                Stopwatch settle=Stopwatch.StartNew();
+                while(finished.HasActiveProcesses&&settle.ElapsedMilliseconds<2000)Thread.Sleep(25);
+                Check(registry.ReapCompleted("codex")==1&&tree.HasActiveProcesses,"only empty tree reaped");
+                registry.Disconnect("codex");
+                Check(!tree.HasActiveProcesses,"explicit cleanup releases owned job");
             }
             Console.WriteLine("PASS: "+count+" interactive-launch assertions");
             return 0;
