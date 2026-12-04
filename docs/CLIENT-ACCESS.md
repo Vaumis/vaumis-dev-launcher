@@ -41,7 +41,7 @@ Claude Desktop registration succeeded but its integrity probe returned exit 97. 
 
 Claude Code was not discovered, so no provider network check occurred. The user cancelled WinGet while its output indicated package download. Cancellation before the five-minute process timeout is not proof of installation failure. The launcher now enables WinGet verbose logs and passes the exact OS-resolved route to WinGet with `--proxy` or `--no-proxy`. It checks that the Windows route is consistent for the WinGet source and the official Claude Code download host; mixed routes are refused rather than silently bypassed. Windows App Installer writes verbose logs locally under:
 
-`%LOCALAPPDATA%\Packages\\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\\DiagOutputDir`
+`%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir`
 
 Do not paste raw logs: they may contain local paths, source URLs or machine-specific details. After cancellation, check whether the package was installed before starting another installation. The launcher must not infer success from a download-stage message; it verifies local discovery and `claude --version` after the installer exits.
 
