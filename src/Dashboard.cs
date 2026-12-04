@@ -2153,7 +2153,7 @@ namespace VaumisDevLauncher
                 status.Text = (websiteWarning?"Public website transport check incomplete; official Codex diagnostics passed on the selected route. ":selectedTool == "codex" && doctorOk ? "Codex network checks passed. " : "HTTPS reachable; tool network readiness not fully verified. ") +
                     (authOk ? "Local auth configured. " : "Auth not confirmed. ") + "No model request was sent.";
                 Stage(6, "6 / 6   Checks finished - review status");
-                WriteActivity(selectedTool=="codex"&&authOk&&doctorOk&&!websiteWarning?"Verified connection is renewed automatically while the launcher is open. No raw authentication output was logged.":"Connection check expires in 120 seconds. No raw authentication output was logged.");
+                WriteActivity(selectedTool=="codex"&&authOk&&doctorOk&&!websiteWarning?"Network and local-auth diagnostics are rechecked while the launcher is open; this does not verify a live model session. No raw authentication output was logged.":"Connection check expires in 120 seconds. No raw authentication output was logged.");
                 openReady=openAfterCheck&&DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool,guard.IsFresh(),authOk,doctorOk);
                 WriteActivity("["+selectedTool+"] "+(openReady?"Explicit Open request: checks completed; preparing official client.":"Readiness check finished. Explicit Open action required; no client started."));
             }
@@ -2870,10 +2870,10 @@ namespace VaumisDevLauncher
                 {
                     if(codexRefreshClock.ElapsedMilliseconds-recoveryStarted>=120000||!codexState.Guard.TryComplete(lease))return;
                     codexState.Stage="6 / 6   Checks finished - review status";
-                    codexState.Status="Network checks passed; readiness renewed.";
+                    codexState.Status="Network diagnostics passed; launch readiness renewed. Live model session not tested.";
                 }
                 else if(!codexState.Guard.TryCompleteRefresh(lease,startedAt))return;
-                ScheduleCodexRefresh();renewed=true;Write("[codex] Automatic network recheck passed; readiness renewed.");
+                ScheduleCodexRefresh();renewed=true;Write("[codex] Automatic network recheck passed; launch readiness renewed. Live model session not tested.");
             }
             catch(OperationCanceledException){}
             catch(Exception){if(!closing&&!own.IsCancellationRequested)Write("[codex] Automatic network recheck failed.");}
@@ -3144,7 +3144,7 @@ namespace VaumisDevLauncher
                 if(closing||desktopVerifiedRoute!=prior||desktopRegistration!=expectedId||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
                 if(!(recovering?desktopGuard.TryComplete(recoveryGeneration):desktopGuard.TryCompleteRefresh(lease,startedAt)))return;
                 RecordDesktopNetworkSuccess(profile);renewed=true;
-                Write("[desktop] Automatic network recheck passed; readiness renewed.");
+                Write("[desktop] Automatic network recheck passed; bundled-engine network readiness renewed. Running Desktop session and model response not verified.");
             }
             catch(OperationCanceledException){}
             catch(Exception){if(!own.IsCancellationRequested&&!closing)Write("[desktop] Automatic network recheck failed.");}
