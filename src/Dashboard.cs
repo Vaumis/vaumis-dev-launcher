@@ -2579,9 +2579,11 @@ namespace VaumisDevLauncher
                 TraceTest("Claude check and cross-provider state isolation");
                 d.chooseClaude.PerformClick();d.claudeCheck.PerformClick();if(check!=3||open!=2||!d.codexOpen.Enabled||d.claudeOpen.Enabled||d.codexOpen.Visible)return false;
                 TraceTest("Claude launch guard");
-                d.claudeOpen.PerformClick();if(checkAndLaunch!=0||open!=2)return false;
-                using(var pending=new CancellationTokenSource()){d.active=pending;d.CancelCurrentCheck();if(!pending.IsCancellationRequested||!d.codexState.Guard.IsFresh())return false;d.active=null;d.RenderUpdate();}
+                d.claudeOpen.PerformClick();TraceTest("Claude launch guard result: open="+open+"; checkAndLaunch="+checkAndLaunch+"; enabled="+d.claudeOpen.Enabled);if(checkAndLaunch!=0||open!=2)return false;
+                TraceTest("Cancel check preserves independent Codex authorization");
+                using(var pending=new CancellationTokenSource()){d.active=pending;d.CancelCurrentCheck();TraceTest("Cancel check result: cancelled="+pending.IsCancellationRequested+"; codexFresh="+d.codexState.Guard.IsFresh());if(!pending.IsCancellationRequested||!d.codexState.Guard.IsFresh())return false;d.active=null;d.RenderUpdate();}
                 d.ShowPage("Connection");
+                TraceTest("Synthetic launch failure handling");
                 d.RecordLaunchFailure("CLI could not be started. Verify again.","synthetic Win32 error 5");
                 if(!d.codexState.Guard.IsFresh()||d.claudeState.Stage!="Check failed"||!d.log.Text.Contains("[claude] CLI launch stopped: synthetic Win32 error 5"))return false;
                 if(!d.log.Visible||d.mode.Visible||d.folder.Visible||d.desktopDetailsCheck.Visible||d.desktopDetailsOpen.Visible||d.scan.Text!="Connection failed"||d.desktopActionHeading.Visible||d.cliActionHeading.Text!="Claude Code")return false;
