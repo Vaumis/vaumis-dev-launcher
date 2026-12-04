@@ -2559,7 +2559,7 @@ namespace VaumisDevLauncher
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
                 TraceTest("Session status survives provider switching");
                 d.sessionStatus.Text="Latest CLI process ended.";if(d.codexState.Session!="Latest CLI process ended.")return false;d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.SetLanguage("fa");if(d.homeSession.Text!=d.L("Latest CLI process ended."))return false;d.SetLanguage("en");if(d.homeSession.Text!="Latest CLI process ended.")return false;
-                d.chooseClaude.PerformClick();TraceTest("Session status after selecting Claude");if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();TraceTest("Session status after returning to Codex");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
+                d.chooseClaude.PerformClick();TraceTest("Session status after selecting Claude");if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();TraceTest("Session status after returning to Codex: visible="+d.homeSession.Visible+"; home="+d.homeSession.Text+"; state="+d.codexState.Session+"; current="+d.CurrentCheck.Session+"; source="+d.sourceText[d.sessionStatus]+"; language="+d.uiLanguage);if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
                 if(checkAndLaunch!=0||check!=2||d.launch.Enabled)return false;
                 long generation=d.guard.Begin();
                 if(!d.guard.TryComplete(generation))return false;
