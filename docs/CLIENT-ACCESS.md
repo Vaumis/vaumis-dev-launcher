@@ -33,6 +33,8 @@ The Claude Code CLI check treats `api.anthropic.com` as the required model-API h
 
 An origin HTTP 403 from `claude.ai` is advisory for the CLI only after the `api.anthropic.com` probe succeeded, curl completed successfully, and any proxy CONNECT was accepted. In that narrow case, the launcher keeps the website warning separate, permits only an explicit user-confirmed launch of the official CLI for manual troubleshooting, and continues to report account and model access as unverified. It does not retry the denial, change routes, bypass provider controls or claim a successful session.
 
+The read-only Claude Desktop network check uses the same distinction for its status display: an API-host response followed by a `claude.ai` origin 403 becomes a warning, while Desktop session and model access remain unverified. Desktop activation remains a separate explicit user action.
+
 A 403 from `api.anthropic.com`, proxy-side denial (including HTTP 407), TLS failures, transport timeouts, HTTP 429 rate limits and HTTP 451 access restrictions remain blocking. The periodic Claude readiness refresh applies the same distinction and never restarts or terminates an existing CLI process.
 
 ## Installation and live validation
