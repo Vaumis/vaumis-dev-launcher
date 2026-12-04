@@ -335,6 +335,15 @@ namespace VaumisDevLauncher
                     return count;
                 }
             }
+            internal int ActiveTrees(string client)
+            {
+                lock(gate)
+                {
+                    int count=0;
+                    foreach(var session in Select(client))if(session.HasActiveProcesses)count++;
+                    return count;
+                }
+            }
             // Never reap based on root exit alone: a live descendant may still own work.
             internal int ReapCompleted(string client)
             {
