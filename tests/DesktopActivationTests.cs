@@ -125,6 +125,28 @@ internal static class DesktopActivationTests
         parseInfo=new ProcessStartInfo(claudeInventory.FileName,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(parse))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         parsed=DiagnosticRunner.Run(parseInfo,15000,System.Threading.CancellationToken.None);
         Check(parsed.ExitCode==0&&parsed.OutputComplete&&!parsed.TimedOut&&(parsed.StandardOutput??parsed.Output).Trim()=="PARSE_OK","Claude inventory PowerShell syntax");
+        string claudeId="Claude_pzs8sxrjxfjjc!Claude";
+        Check(DesktopActivation.SelectClaudeDesktopId(Report(claudeId))==claudeId,"single Claude registration");
+        Check(DesktopActivation.SelectClaudeDesktopId(Report(claudeId+"\r\n"+claudeId.ToUpperInvariant()))==claudeId,"case insensitive duplicate");
+        foreach(string invalid in new[]{id,"Claude_fake!App","Claude_pzs8sxrjxfjjc!","Claude_pzs8sxrjxfjjc!App;command",claudeId+"\nwarning",claudeId+"\nClaude_pzs8sxrjxfjjc!Other",""})
+            Check(DesktopActivation.SelectClaudeDesktopId(Report(invalid))==null,"invalid or ambiguous Claude registration");
+        Check(!DesktopActivation.IsSupportedId(claudeId)&&!DesktopActivation.IsClaudeDesktopId(id),"provider identity boundaries");
+        var registration=Report(claudeId);registration.TimedOut=true;
+        Check(DesktopActivation.SelectClaudeDesktopId(registration)==null,"Claude registration timeout");
+        registration=Report(claudeId);registration.OutputComplete=false;
+        Check(DesktopActivation.SelectClaudeDesktopId(registration)==null,"Claude registration truncated");
+        registration=Report(claudeId);registration.ExitCode=92;
+        Check(DesktopActivation.SelectClaudeDesktopId(registration)==null,"unsupported signature type");
+        registration=Report(claudeId);registration.StandardOutput=id;
+        Check(DesktopActivation.SelectClaudeDesktopId(registration)==null,"Claude identity uses actual stdout");
+        var registrationInfo=DesktopActivation.ClaudeDesktopRegistration();
+        string registrationScript=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(registrationInfo.Arguments.Split(' ')[4]));
+        Check(registrationScript.Contains("Claude_pzs8sxrjxfjjc")&&registrationScript.Contains("IsDevelopmentMode")&&registrationScript.Contains("SignatureKind -ne 'Store'")&&registrationScript.Contains("Get-StartApps")&&!registrationScript.Contains("OpenAI.Codex"),"strict independent package registration");
+        payload=Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(registrationScript));
+        parse="$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('"+payload+"')); $tokens=$null; $errors=$null; [void][System.Management.Automation.Language.Parser]::ParseInput($s,[ref]$tokens,[ref]$errors); if($errors.Count -ne 0){ exit 1 }; 'PARSE_OK'";
+        parseInfo=new ProcessStartInfo(registrationInfo.FileName,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(parse))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+        parsed=DiagnosticRunner.Run(parseInfo,15000,System.Threading.CancellationToken.None);
+        Check(parsed.ExitCode==0&&parsed.OutputComplete&&!parsed.TimedOut&&(parsed.StandardOutput??parsed.Output).Trim()=="PARSE_OK","Claude registration PowerShell syntax");
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
