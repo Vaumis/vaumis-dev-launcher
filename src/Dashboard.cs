@@ -594,9 +594,16 @@ namespace VaumisDevLauncher
                     if(!closing&&!claudeDesktopMonitoringStopped)claudeDesktopInventoryEvidence="Windows activation may still complete. Check the official app before trying again.";
                     return;
                 }
-                await activation;
+                uint processId=await activation;
                 own.Token.ThrowIfCancellationRequested();
-                if(!closing){claudeDesktopVerifiedId=id;claudeDesktopInventoryEvidence="Windows activation accepted; Code access and connectivity not verified.";}
+                string observation=await Task.Run(delegate{return DesktopActivation.ObserveRegisteredProcess(processId,id);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                if(!closing&&!claudeDesktopMonitoringStopped)
+                {
+                    claudeDesktopVerifiedId=id;
+                    claudeDesktopInventoryEvidence="Windows activation accepted; "+observation+". Code access not verified.";
+                    Write("[claude-desktop] Activation observation: "+observation+".");
+                }
             }
             catch(OperationCanceledException){if(!closing&&!claudeDesktopMonitoringStopped)claudeDesktopInventoryEvidence="Cancelled; an issued Windows activation may still complete.";}
             catch(Exception ex){if(!closing&&!claudeDesktopMonitoringStopped){claudeDesktopInventoryEvidence="Claude Desktop activation failed. Check the official app.";Write("[claude-desktop] Activation failed: "+ex.GetType().Name);}}
@@ -2891,9 +2898,10 @@ namespace VaumisDevLauncher
                 {
                     await Task.Delay(1500,own.Token);
                     if(closing)return;
-                    string observation=await Task.Run(delegate{return DesktopActivation.ObserveProcess(processId);},own.Token);
+                    string observation=await Task.Run(delegate{return managedCliPreview?DesktopActivation.ObserveRegisteredProcess(processId,id):DesktopActivation.ObserveProcess(processId);},own.Token);
                     own.Token.ThrowIfCancellationRequested();
                     WriteActivity("[desktop] Activation process: "+observation);
+                    if(managedCliPreview)desktopLaunchEvidence="Windows activation accepted; "+observation+".";
                     if(observation=="not running")
                     {
                         RecordDesktopLaunchObservation(processId,observation);
