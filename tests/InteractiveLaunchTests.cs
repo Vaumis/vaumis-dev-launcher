@@ -88,6 +88,11 @@ internal static class InteractiveLaunchTests
             using(var secondProcess=Process.GetProcessById(second.ProcessId))
             {
                 Check(first.IsRootRunning&&second.IsRootRunning,"independent owned sessions start");
+                Check(!first.WaitForRootExit(100),"bounded wait does not stop running root");
+                Check(first.IsRootRunning&&second.IsRootRunning,"wait leaves both sessions active");
+                bool invalidWait=false;
+                try{first.WaitForRootExit(5001);}catch(ArgumentOutOfRangeException){invalidWait=true;}
+                Check(invalidWait,"unbounded shutdown wait rejected");
                 using(var cancelled=new CancellationTokenSource())
                 {
                     cancelled.Cancel();
@@ -105,6 +110,12 @@ internal static class InteractiveLaunchTests
                 Check(second.IsRootRunning,"repeated disconnect is isolated");
                 second.Dispose();
                 Check(secondProcess.WaitForExit(8000),"second owned root terminates independently");
+            }
+            var naturalPsi=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--synthetic-delayed-exit"){UseShellExecute=false,WorkingDirectory=dir};
+            using(var natural=DiagnosticRunner.StartOwnedInteractive(naturalPsi,CancellationToken.None))
+            {
+                Check(natural.WaitForRootExit(5000),"natural root exit observed");
+                Check(!natural.IsRootRunning,"natural exit is not reported running");
             }
             Console.WriteLine("PASS: "+count+" interactive-launch assertions");
             return 0;
