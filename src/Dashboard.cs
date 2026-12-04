@@ -74,7 +74,7 @@ namespace VaumisDevLauncher
             internal readonly RouteSessionGuard Guard=new RouteSessionGuard(120000);
             internal RouteProfile Route;
             internal string Exe,Folder,SearchPath,Stage="Ready to check",Status="Check the selected environment to begin.";
-            internal bool Auth,Doctor,WebsiteWarning,RepairEligible;
+            internal bool Auth,Doctor,WebsiteWarning,RepairEligible,DisconnectPending;
             internal string InstallerResult;
             internal int Progress,LaunchGeneration;
             internal CancellationTokenSource SessionWatch;
@@ -1234,7 +1234,7 @@ namespace VaumisDevLauncher
         private bool CanDisconnectOwnedCli(string client)
         {
             var state=client=="codex"?codexState:claudeState;
-            return managedCliPreview&&!closing&&(managedPendingLaunch==client||ownedCli.ActiveTrees(client)>0||state.Route!=null||(client=="codex"&&(codexRecoveryPending||codexRefresh!=null))||(active!=null&&activityRunning&&activityIsCli&&activityClient==client&&!updating));
+            return managedCliPreview&&!closing&&(state.DisconnectPending||managedPendingLaunch==client||ownedCli.ActiveTrees(client)>0||state.Route!=null||(client=="codex"&&(codexRecoveryPending||codexRefresh!=null))||(active!=null&&activityRunning&&activityIsCli&&activityClient==client&&!updating));
         }
         private void DisconnectOwnedCli(string client,bool confirmedOfflineFixture=false)
         {
@@ -1253,14 +1253,25 @@ namespace VaumisDevLauncher
                 if(active!=null&&activityRunning&&activityIsCli&&activityClient==client&&!updating)active.Cancel();
                 if(state==codexState){StopCodexRefresh();codexRefreshDue=Int64.MaxValue;}
                 state.Reset();
-                ownedCli.Disconnect(client);
-                foreach(var entry in new List<KeyValuePair<DiagnosticRunner.OwnedInteractiveSession,ClientCheck>>(managedObservations))if(entry.Value==state)managedObservations.Remove(entry.Key);
-                state.Session="Launcher-owned CLI termination requested; final process exit not independently verified.";
+                state.DisconnectPending=true;
+                state.Session="CLI termination requested; waiting for owned process exit.";
                 if(CurrentCheck==state)sessionStatus.Text=state.Session;
+                bool stopped=ownedCli.Disconnect(client);
                 Write("["+client+"] Explicit managed CLI disconnect requested.");
+                if(stopped)CompleteOwnedDisconnect(client,state);
             }
             catch(Exception ex){Write("["+client+"] Managed disconnect could not be confirmed: "+ex.GetType().Name);}
             RefreshOwnedCliControls();RenderUpdate();
+        }
+        private void CompleteOwnedDisconnect(string client,ClientCheck state)
+        {
+            foreach(var entry in new List<KeyValuePair<DiagnosticRunner.OwnedInteractiveSession,ClientCheck>>(managedObservations))
+                if(entry.Value==state)managedObservations.Remove(entry.Key);
+            ownedCli.ReapCompleted(client);
+            state.DisconnectPending=false;
+            state.Session="All launcher-owned CLI processes ended; other sessions unchanged.";
+            if(CurrentCheck==state)sessionStatus.Text=state.Session;
+            Write("["+client+"] Owned job accounting confirms no active processes.");
         }
         private void RefreshOwnedCliControls()
         {
@@ -1273,6 +1284,7 @@ namespace VaumisDevLauncher
                     if(!entry.Key.TryGetRootExit(out exit))continue;
                     managedObservations.Remove(entry.Key);
                     var owner=entry.Value;
+                    if(owner.DisconnectPending)continue;
                     string provider=owner==codexState?"codex":"claude";
                     owner.Session=ownedCli.RunningRoots(provider)>0?"Latest CLI process is running; model connectivity is not continuously verified.":ownedCli.ActiveTrees(provider)>0?"CLI root ended; owned descendants remain active.":exit==0?"Latest CLI process ended.":DiagnosticRunner.IsConsoleControlExit(exit)?"CLI console interrupted; source unknown.":"Latest CLI process ended with an error. Review diagnostics.";
                     if(CurrentCheck==owner)sessionStatus.Text=owner.Session;
@@ -1280,8 +1292,13 @@ namespace VaumisDevLauncher
                 }
                 foreach(string client in new[]{"codex","claude"})
                 {
-                    int reaped=ownedCli.ReapCompleted(client);
                     var state=client=="codex"?codexState:claudeState;
+                    if(state.DisconnectPending)
+                    {
+                        if(ownedCli.ActiveTrees(client)==0)CompleteOwnedDisconnect(client,state);
+                        continue;
+                    }
+                    int reaped=ownedCli.ReapCompleted(client);
                     if(reaped>0&&ownedCli.ActiveTrees(client)==0&&state.Session=="CLI root ended; owned descendants remain active.")
                     {
                         state.Session="All observed launcher-owned CLI processes ended.";
@@ -2647,7 +2664,7 @@ namespace VaumisDevLauncher
         private bool CanOpenCli(ClientCheck state)
         {
             // Claude preview permits only explicit troubleshooting after fresh HTTPS/auth evidence; no model readiness implied.
-            return !closing&&active==null&&!updating&&!launchPending&&ValidRouteInput(mode.Text,proxy.Text)&&state.Route!=null&&state.Exe!=null&&(state==codexState?ToneFor(state,true,false,true)=="success":managedCliPreview&&state==claudeState&&state.Guard.IsFresh()&&state.Auth&&!state.WebsiteWarning);
+            return !closing&&active==null&&!updating&&!launchPending&&ValidRouteInput(mode.Text,proxy.Text)&&!state.DisconnectPending&&state.Route!=null&&state.Exe!=null&&(state==codexState?ToneFor(state,true,false,true)=="success":managedCliPreview&&state==claudeState&&state.Guard.IsFresh()&&state.Auth&&!state.WebsiteWarning);
         }
         private void OpenDesktopRepair()
         {
@@ -2824,7 +2841,7 @@ namespace VaumisDevLauncher
         }
         private async void Launch()
         {
-            if(active!=null||updating||launchPending)return;
+            if(active!=null||updating||launchPending||CurrentCheck.DisconnectPending)return;
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             if (!DailyLaunchPolicy.CanLaunchAfterCheck(selectedTool, guard.IsFresh(), verifiedAuth, verifiedDoctor))
             {
@@ -2836,7 +2853,7 @@ namespace VaumisDevLauncher
         }
         private async Task LaunchVerified()
         {
-            if(launchPending)return;
+            if(launchPending||CurrentCheck.DisconnectPending)return;
             if (verifiedRoute == null || !guard.IsFresh()) { RecordLaunchFailure("Check expired. Verify again.","verification unavailable before launch"); return; }
             string launchClient=CurrentCheck==codexState?"codex":"claude";
             int disconnectGeneration=DisconnectGeneration(launchClient);
