@@ -91,6 +91,7 @@ namespace VaumisDevLauncher
         // Explicit experimental opt-in; production launch remains unchanged.
         private readonly bool managedCliPreview;
         private string managedPendingLaunch;
+        private bool refreshingOwnedCliControls;
         private int codexDisconnectGeneration,claudeDisconnectGeneration;
         private int DisconnectGeneration(string client){return client=="codex"?codexDisconnectGeneration:claudeDisconnectGeneration;}
         private readonly Dictionary<DiagnosticRunner.OwnedInteractiveSession,ClientCheck> managedObservations=new Dictionary<DiagnosticRunner.OwnedInteractiveSession,ClientCheck>();
@@ -837,6 +838,7 @@ namespace VaumisDevLauncher
         }
         private void RenderWorkspaceState()
         {
+            RefreshOwnedCliControls();
             bool idle=active==null&&!updating&&!launchPending;
             chooseCodex.Enabled=chooseClaude.Enabled=idle||installingClaude;
             bool codexSelected=tool.Text=="Codex CLI";
@@ -867,7 +869,6 @@ namespace VaumisDevLauncher
             if(!sourceText.TryGetValue(launch,out oldTitle)||oldTitle!=openTitle)launch.Text=openTitle;
             claudeCheck.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text)&&!claudeState.DisconnectPending;
             codexOpen.Enabled=CanOpenCli(codexState);claudeOpen.Enabled=CanOpenCli(claudeState);
-            RefreshOwnedCliControls();
             claudeDesktopOpen.Enabled=CanOpenClaudeDesktop();
             claudeDesktopStopMonitoring.Enabled=managedCliPreview&&!closing&&!claudeDesktopMonitoringStopped&&(claudeDesktopVerifiedId!=null||claudeDesktopInventoryOperation!=null||claudeDesktopActivationPending!=null);
             claudeDesktopInventoryButton.Enabled=managedCliPreview&&!closing&&claudeDesktopInventoryOperation==null&&claudeDesktopActivationPending==null;
@@ -1315,13 +1316,17 @@ namespace VaumisDevLauncher
                 if(entry.Value==state)managedObservations.Remove(entry.Key);
             ownedCli.ReapCompleted(client);
             state.DisconnectPending=false;state.DisconnectWarningShown=false;
+            RenderRouteInput();
             state.Session="All launcher-owned CLI processes ended; other sessions unchanged.";
             if(CurrentCheck==state)sessionStatus.Text=state.Session;
             Write("["+client+"] Owned job accounting confirms no active processes.");
         }
         private void RefreshOwnedCliControls()
         {
-            if(!managedCliPreview)return;
+            if(!managedCliPreview||closing||refreshingOwnedCliControls)return;
+            refreshingOwnedCliControls=true;
+            try
+            {
             foreach(string client in new[]{"codex","claude"})
             {
                 var state=client=="codex"?codexState:claudeState;
@@ -1369,6 +1374,8 @@ namespace VaumisDevLauncher
                     button.Enabled=!closing;
                 }
             }
+            }
+            finally{refreshingOwnedCliControls=false;}
         }
         private static void AddToolRow(TableLayoutPanel grid,int row,string name,Button check,Button open)
         {
@@ -2329,6 +2336,14 @@ namespace VaumisDevLauncher
                 d.codexState.DisconnectPending=false;
                 d.RenderRouteInput();
                 if(!d.daily.Enabled||!d.scan.Enabled||!d.CanOpenCli(d.codexState))return false;
+                // With no remaining job, the same timer path completes termination.
+                // Its status update may render controls synchronously; it must not re-enter observation.
+                d.codexState.Reset();d.codexState.DisconnectPending=true;
+                d.RenderRouteInput();
+                d.RefreshOwnedCliControls();
+                if(d.refreshingOwnedCliControls||d.codexState.DisconnectPending||!d.daily.Enabled||!d.scan.Enabled||d.CanOpenCli(d.codexState)||!d.CanOpenCli(d.claudeState)||!d.codexState.Session.StartsWith("All launcher-owned CLI processes ended"))return false;
+                d.codexState.Route=route;d.codexState.Exe="synthetic.exe";d.codexState.Auth=d.codexState.Doctor=true;
+                if(!d.codexState.Guard.TryComplete(d.codexState.Guard.Begin()))return false;
                 d.codexState.Guard.Invalidate();d.codexRecoveryPending=true;
                 d.codexRefreshDue=d.codexRefreshClock.ElapsedMilliseconds+30000;d.RenderUpdate();
                 if(d.codexOpen.Enabled||!d.codexDisconnect.Enabled||!d.claudeOpen.Enabled)return false;
