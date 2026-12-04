@@ -554,7 +554,7 @@ namespace VaumisDevLauncher
                         string verifiedId=DesktopActivation.SelectClaudeDesktopId(integrity);
                         bool verified=String.Equals(id,verifiedId,StringComparison.OrdinalIgnoreCase);
                         if(verified&&!closing)claudeDesktopVerifiedId=verifiedId;
-                        evidence=verified?"Registered Store package integrity verified; Code access and connectivity not tested.":"Desktop registration found; package integrity not confirmed.";
+                        evidence=verified?"Supported Desktop registration found; activation does not verify connectivity.":"Desktop registration found; package integrity not confirmed.";
                     }
                 }
                 if(!closing)
