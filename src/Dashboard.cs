@@ -224,7 +224,7 @@ namespace VaumisDevLauncher
             AddWide(home,anthropicActions);
             missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;repairNow.Visible=false;repairNow.Click+=delegate{RequestRepair();};installClaude.Visible=false;installClaude.Click+=delegate{InstallMissingClaude();};AddWide(home,Actions(repairNow,installClaude,missingClientSetup));
             desktopCheck.Click+=delegate{if(desktopCheckOverride!=null)desktopCheckOverride();else CheckDesktop();};
-            claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan(true);};
+            claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan();};
             codexOpen.Click+=delegate{if(codexOpen.Enabled)OpenClientFromHome(0,scanOverride,launchOverride);};
             claudeOpen.Click+=delegate{if(claudeOpen.Enabled)OpenClientFromHome(1,scanOverride,launchOverride);};
             desktopHome.Click+=delegate{if(!DesktopCanOpen())return;if(desktopOverride!=null)desktopOverride();else OpenDesktop(true);};
@@ -1529,7 +1529,7 @@ namespace VaumisDevLauncher
             string selectedTool = tool.Text == "Codex CLI" ? "codex" : "claude";
             BeginActivity(selectedTool,true,"Starting a new readiness check.");
             string selectedMode = mode.Text, manual = proxy.Text, project = folder.Text;
-            bool allowRepair=selectedTool=="codex"?autoRepair.Checked:autoRepairClaude.Checked,repairAttempted=false,offerInstall=false,openReady=false;
+            bool allowRepair=selectedTool=="codex"?autoRepair.Checked:false,repairAttempted=false,offerInstall=false,openReady=false;
             var own = new CancellationTokenSource();
             active = own; scan.Enabled = daily.Enabled = readinessButton.Enabled = false; cancel.Enabled = true; RenderUpdate();
             long generation = guard.Begin();
@@ -1561,7 +1561,8 @@ namespace VaumisDevLauncher
                     CurrentCheck.RepairEligible=await Task.Run(delegate{return ReadRepairVersion(packagePath,selectedTool)!=null;},own.Token);
                     status.Text = npmPackagePresent?"Official npm package found but CLI launcher missing or not discoverable. No network check was performed.":"Client installation not found; no network check was performed.";
                     Stage(0, "Client discovery failed");
-                    offerInstall=offerMissingInstall&&selectedTool=="claude"&&!CurrentCheck.RepairEligible&&selectedMode=="System";
+                    offerInstall=false;
+                    if(selectedTool=="claude")WriteActivity("Claude CLI not located in supported paths. An existing desktop or IDE installation may be separate. No installation or repair started by Connect.");
                     WriteActivity("["+selectedTool+"] "+(npmPackagePresent?"Possible incomplete npm installation. "+(allowRepair?"Recovery did not succeed.":"Enable repair consent in Settings and recheck."):"CLI not installed or not discovered in supported local locations. Use Clients > Official setup. No installation attempted."));
                     return;
                 }
