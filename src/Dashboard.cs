@@ -2503,10 +2503,15 @@ namespace VaumisDevLauncher
             TraceTest("Managed lifecycle production default and opt-out policy");
             if(!ResolveManagedCliPreview(false,null,null)||ResolveManagedCliPreview(true,null,null)||ResolveManagedCliPreview(false,"0",null)||!ResolveManagedCliPreview(false,"0",true)||ResolveManagedCliPreview(false,"1",false))return false;
             TraceTest("Managed preview isolation and cancellation fixture");
+            TraceTest("Managed preview fixture: constructing Dashboard");
             using(var d=new Dashboard(true,null,null,null,null,true))
             {
+                TraceTest("Managed preview fixture: Dashboard constructed");
                 d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
-                d.Show();Application.DoEvents();d.ShowPage("Home");
+                TraceTest("Managed preview fixture: calling Show");
+                d.Show();TraceTest("Managed preview fixture: Show returned");
+                Application.DoEvents();TraceTest("Managed preview fixture: DoEvents returned");
+                d.ShowPage("Home");TraceTest("Managed preview fixture: Home selected");
                 if(d.openAiActions.RowCount!=6||d.anthropicActions.RowCount!=6||!d.codexDisconnect.Visible||d.codexDisconnect.Enabled)return false;
                 if(d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2||d.claudeDesktopClientsCheck.Parent==null||d.claudeDesktopClientsOpen.Parent==null||d.claudeDesktopClientsState.Parent==null)return false;
                 var route=new RouteProfile(null);
