@@ -46,3 +46,12 @@ Claude Code was not discovered, so no provider network check occurred. The user 
 Do not paste raw logs: they may contain local paths, source URLs or machine-specific details. After cancellation, check whether the package was installed before starting another installation. The launcher must not infer success from a download-stage message; it verifies local discovery and `claude --version` after the installer exits.
 
 Microsoft documents `--verbose-logs`, `--log`, and the default log directory in the WinGet install/troubleshooting documentation. Claude Code documents WinGet as a supported Windows installation method. These are installation/diagnostic paths, not proof of account or model access.
+
+
+## Claude Code API and web sign-in endpoints
+
+The Claude Code CLI check treats `api.anthropic.com` as the required model-API host and `claude.ai` as a separate web sign-in surface. A root-path HTTP 404 from `api.anthropic.com` proves only that the origin returned an HTTP response; it does not prove that an authenticated API request or model request will succeed. HTTP 401 likewise establishes reachability, not authentication or entitlement.
+
+An origin HTTP 403 from `claude.ai` is advisory for the CLI only after the `api.anthropic.com` probe succeeded, curl completed successfully, and any proxy CONNECT was accepted. In that narrow case, the launcher keeps the website warning separate, permits only an explicit user-confirmed launch of the official CLI for manual troubleshooting, and continues to report account and model access as unverified. It does not retry the denial, change routes, bypass provider controls or claim a successful session.
+
+A 403 from `api.anthropic.com`, proxy-side denial (including HTTP 407), TLS failures, transport timeouts, HTTP 429 rate limits and HTTP 451 access restrictions remain blocking. The periodic Claude readiness refresh applies the same distinction and never restarts or terminates an existing CLI process.
