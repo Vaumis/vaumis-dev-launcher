@@ -2182,14 +2182,14 @@ namespace VaumisDevLauncher
         }
         // Network readiness and broker/process observations are independent.
         // Independent CLI monitor. Never starts an interactive client or sends a model prompt.
-        private void ScheduleCodexRefresh(){codexRefreshDue=codexRefreshClock.ElapsedMilliseconds+45000;}
+        private void ScheduleCodexRefresh(){codexRefreshDue=codexRefreshClock.ElapsedMilliseconds+30000;}
         private void StopCodexRefresh()
         {
             if(codexRefresh!=null&&!codexRefresh.IsCancellationRequested)codexRefresh.Cancel();
         }
         private void MaintainCodexReadiness()
         {
-            if(offlineMode||closing||codexRefresh!=null||active!=null||updating||launchPending)return;
+            if(offlineMode||closing||codexRefresh!=null||updating||launchPending||(activityRunning&&activityClient=="codex"))return;
             if(codexState.Route==null||!codexState.Auth||!codexState.Doctor||codexState.WebsiteWarning||!codexState.Guard.IsFresh())return;
             if(codexRefreshClock.ElapsedMilliseconds>=codexRefreshDue)RefreshCodexReadiness();
         }
@@ -2209,12 +2209,9 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if(!prior.SameRoute(profile)){failure="Configured route changed. Verify again.";return;}
                 if(!await Task.Run(delegate{return profile.CheckLocalListener(1500,own.Token);},own.Token)){failure="Configured local proxy is unavailable.";return;}
-                bool sameClient=await Task.Run(delegate
-                {
-                    if(!Directory.Exists(project)||!File.Exists(exe))return false;
-                    string search=CliPathGuard.CurrentSearchPath(Environment.GetEnvironmentVariable("PATH"),project);
-                    return String.Equals(path,search,StringComparison.OrdinalIgnoreCase)&&String.Equals(exe,CliPathGuard.ResolveInstalled("codex",project,search,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),StringComparison.OrdinalIgnoreCase);
-                },own.Token);
+                // Retain the exact already verified executable and child PATH, including isolated recovery.
+                // Do not rediscover a different installation during a background check.
+                bool sameClient=await Task.Run(delegate{return Directory.Exists(project)&&File.Exists(exe);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if(!sameClient)return;
                 ProcessStartInfo authInfo=CliPathGuard.Create(exe,"login status",false,Environment.SystemDirectory,path);profile.Apply(authInfo);
@@ -2222,9 +2219,21 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();
                 if(auth.TimedOut||!auth.OutputComplete||auth.ExitCode!=0){failure="Local sign-in not confirmed";return;}
                 ProcessStartInfo doctorInfo=CliPathGuard.Create(exe,"doctor --network-only --json",false,Environment.SystemDirectory,path);profile.Apply(doctorInfo);
-                ProbeResult doctor=await Task.Run(delegate{return DiagnosticRunner.Run(doctorInfo,55000,own.Token);},own.Token);
+                ProbeResult doctor=await Task.Run(delegate{return DiagnosticRunner.Run(doctorInfo,45000,own.Token);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 bool confirmed;Write("[codex] Automatic Doctor: "+ProviderDiagnostics.CodexJsonSummary(doctor,out confirmed));
+                if(!confirmed&&ProviderDiagnostics.CodexTransientRetryEligible(doctor)&&codexState.Guard.IsFresh())
+                {
+                    Write("[codex] Temporary transport failure during renewal; one bounded recheck on unchanged route.");
+                    await Task.Delay(1500,own.Token);
+                    RouteProfile retryRoute=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    if(!profile.SameRoute(retryRoute)){failure="Configured route changed. Verify again.";return;}
+                    ProcessStartInfo retry=CliPathGuard.Create(exe,"doctor --network-only --json",false,Environment.SystemDirectory,path);profile.Apply(retry);
+                    doctor=await Task.Run(delegate{return DiagnosticRunner.Run(retry,20000,own.Token);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    Write("[codex] Automatic Doctor recheck: "+ProviderDiagnostics.CodexJsonSummary(doctor,out confirmed));
+                }
                 if(!confirmed){Write("[codex] "+ProviderDiagnostics.CodexFailureEvidence(doctor));return;}
                 RouteProfile current=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
