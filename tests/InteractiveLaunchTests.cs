@@ -117,6 +117,29 @@ internal static class InteractiveLaunchTests
                 Check(natural.WaitForRootExit(5000),"natural root exit observed");
                 Check(!natural.IsRootRunning,"natural exit is not reported running");
             }
+            using(var registry=new DiagnosticRunner.OwnedCliRegistry())
+            {
+                var codexOne=registry.Start("codex",ownedPsi,CancellationToken.None);
+                var codexTwo=registry.Start("codex",ownedPsi,CancellationToken.None);
+                var claudeOne=registry.Start("claude",ownedPsi,CancellationToken.None);
+                using(var independent=DiagnosticRunner.StartOwnedInteractive(ownedPsi,CancellationToken.None))
+                using(var firstRoot=Process.GetProcessById(codexOne.ProcessId))
+                using(var secondRoot=Process.GetProcessById(codexTwo.ProcessId))
+                using(var claudeRoot=Process.GetProcessById(claudeOne.ProcessId))
+                {
+                    Check(registry.RunningRoots("codex")==2&&registry.RunningRoots("claude")==1,"registry separates providers");
+                    registry.Disconnect("codex");
+                    Check(firstRoot.WaitForExit(8000)&&secondRoot.WaitForExit(8000),"all selected provider roots stopped");
+                    Check(registry.RunningRoots("codex")==0&&registry.RunningRoots("claude")==1,"other provider remains active");
+                    registry.Disconnect("codex");
+                    Check(independent.IsRootRunning,"unregistered session not affected");
+                    registry.Dispose();
+                    Check(claudeRoot.WaitForExit(8000)&&independent.IsRootRunning,"registry close stops only owned sessions");
+                    bool closedRejected=false;
+                    try{registry.Start("codex",ownedPsi,CancellationToken.None);}catch(ObjectDisposedException){closedRejected=true;}
+                    Check(closedRejected,"closed registry rejects new sessions");
+                }
+            }
             Console.WriteLine("PASS: "+count+" interactive-launch assertions");
             return 0;
         }
