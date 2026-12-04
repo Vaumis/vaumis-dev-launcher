@@ -197,6 +197,43 @@ namespace VaumisDevLauncher
             worker.IsBackground=true;worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.Start();
             return completion.Task;
         }
+        [DllImport("kernel32.dll",SetLastError=true)]
+        private static extern IntPtr OpenProcess(uint desiredAccess,bool inherit,uint processId);
+        [DllImport("kernel32.dll",SetLastError=true)]
+        private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll",SetLastError=true)]
+        private static extern uint WaitForSingleObject(IntPtr handle,uint milliseconds);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        private static extern int GetPackageFamilyName(IntPtr process,ref uint length,System.Text.StringBuilder familyName);
+
+        internal static bool MatchesRegisteredFamily(string id,string family)
+        {
+            if(!IsSupportedId(id)&&!IsClaudeDesktopId(id))return false;
+            return String.Equals(id.Substring(0,id.IndexOf('!')),family,StringComparison.OrdinalIgnoreCase);
+        }
+        // Broker PID is an observation hint, NOT ownership. Inspect package identity
+        // through a query-only process handle, never request termination rights.
+        internal static string ObserveRegisteredProcess(uint pid,string id)
+        {
+            if(pid==0||pid>Int32.MaxValue||(!IsSupportedId(id)&&!IsClaudeDesktopId(id)))return "unknown";
+            IntPtr handle=IntPtr.Zero;
+            try
+            {
+                // SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+                handle=OpenProcess(0x00101000,false,pid);
+                if(handle==IntPtr.Zero)return "unknown";
+                if(WaitForSingleObject(handle,0)!=258)return "unknown";
+                uint length=0;
+                if(GetPackageFamilyName(handle,ref length,null)!=122||length==0||length>256)return "package identity unavailable";
+                var family=new System.Text.StringBuilder((int)length);
+                if(GetPackageFamilyName(handle,ref length,family)!=0)return "package identity unavailable";
+                if(!MatchesRegisteredFamily(id,family.ToString()))return "package identity mismatch";
+                if(WaitForSingleObject(handle,0)!=258)return "unknown";
+                return "matching package process observed; ownership and connectivity not verified";
+            }
+            catch(Exception){return "unknown";}
+            finally{if(handle!=IntPtr.Zero)CloseHandle(handle);}
+        }
         internal static string ObserveProcess(uint processId)
         {
             if(processId==0||processId>Int32.MaxValue)return "unknown";
