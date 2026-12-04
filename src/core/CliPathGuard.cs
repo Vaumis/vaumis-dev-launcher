@@ -93,8 +93,14 @@ namespace VaumisDevLauncher
         {
             string local=NormalizeDirectory(localAppData);
             if(local==null||local.IndexOf(';')>=0)return null;
-            string portable=Resolve("claude",Path.Combine(local,@"Microsoft\WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe"),project);
-            return portable!=null&&String.Equals(Path.GetExtension(portable),".exe",StringComparison.OrdinalIgnoreCase)?portable:null;
+            // WinGet can expose its portable command through a user Links directory
+            // that has not yet been added to the current process or persisted PATH.
+            foreach(string relative in new[]{@"Microsoft\WinGet\Packages\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe",@"Microsoft\WinGet\Links"})
+            {
+                string portable=Resolve("claude",Path.Combine(local,relative),project);
+                if(portable!=null&&String.Equals(Path.GetExtension(portable),".exe",StringComparison.OrdinalIgnoreCase))return portable;
+            }
+            return null;
         }
 
         private static string NormalizeDirectory(string raw)
