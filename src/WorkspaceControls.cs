@@ -5,6 +5,16 @@ using System.Windows.Forms;
 
 namespace VaumisDevLauncher
 {
+    // Shared light-only appearance tokens. No client/network state is owned here.
+    internal static class WorkspaceLight
+    {
+        internal static readonly Color Canvas=Color.FromArgb(245,242,235),Rail=Color.FromArgb(231,226,216),
+            Card=Color.FromArgb(255,253,248),Field=Color.FromArgb(250,248,242),Border=Color.FromArgb(201,196,185),
+            Ink=Color.FromArgb(38,52,56),Muted=Color.FromArgb(82,96,98),Accent=Color.FromArgb(18,109,112),
+            Selected=Color.FromArgb(221,239,235),Success=Color.FromArgb(30,104,61),SuccessSurface=Color.FromArgb(224,241,226),
+            Warning=Color.FromArgb(126,79,14),WarningSurface=Color.FromArgb(251,239,207),Error=Color.FromArgb(155,43,43),
+            ErrorSurface=Color.FromArgb(250,229,224),Disabled=Color.FromArgb(235,231,222);
+    }
     // Preserve native Button semantics and keyboard access; paint only the visual surface.
     internal sealed class WorkspaceButton : Button
     {
@@ -62,17 +72,17 @@ namespace VaumisDevLauncher
             if(SystemInformation.HighContrast&&String.IsNullOrEmpty(Provider)){base.OnPaint(e);return;}
             // A disabled action cannot be invoked, but its last verified result remains visible.
             bool liveStatus=(StatusTone=="busy"||StatusTone=="success"||StatusTone=="warning"||StatusTone=="error")&&!SystemInformation.HighContrast;
-            Color bg=Enabled||liveStatus?BackColor:Dark?Color.FromArgb(43,46,50):Color.FromArgb(225,221,213);
+            Color bg=Enabled||liveStatus?BackColor:Dark?Color.FromArgb(43,46,50):WorkspaceLight.Disabled;
             if(Enabled&&(hover||pressed))bg=pressed?ControlPaint.Dark(bg,0.15f):Dark?ControlPaint.Light(bg,0.12f):ControlPaint.Dark(bg,0.06f);
             Color fg=Enabled||liveStatus?ForeColor:Dark?Color.FromArgb(157,166,176):Color.FromArgb(108,112,116);
-            Color border=Enabled||liveStatus?FlatAppearance.BorderColor:Dark?Color.FromArgb(65,70,76):Color.FromArgb(194,190,182);
+            Color border=Enabled||liveStatus?FlatAppearance.BorderColor:Dark?Color.FromArgb(65,70,76):WorkspaceLight.Border;
             if(Width<4||Height<4)return;
             if(!String.IsNullOrEmpty(Provider)){PaintClient(e,bg,fg,border);return;}
             e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
             using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),7))
             {
-                using(var brush=new SolidBrush(bg))e.Graphics.FillPath(brush,path);
+                using(Brush brush=!Dark&&!SystemInformation.HighContrast&&Enabled? (Brush)new LinearGradientBrush(ClientRectangle,ControlPaint.Light(bg,0.07f),bg,90f):new SolidBrush(bg))e.Graphics.FillPath(brush,path);
                 if(FlatAppearance.BorderSize>0)using(var pen=new Pen(border))e.Graphics.DrawPath(pen,path);
             }
             bool rtl=RightToLeft==RightToLeft.Yes;
@@ -124,12 +134,12 @@ namespace VaumisDevLauncher
             int unit=Math.Max(1,(int)Math.Round(scale));
 
             Color accent=hc?SystemColors.Highlight:Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117);
-            if(SelectedClient&&Enabled){bg=hc?SystemColors.Highlight:Dark?Color.FromArgb(37,54,57):Color.FromArgb(222,239,235);border=accent;}
+            if(SelectedClient&&Enabled){bg=hc?SystemColors.Highlight:Dark?Color.FromArgb(37,54,57):WorkspaceLight.Selected;border=accent;}
             if(hc){fg=SelectedClient&&Enabled?SystemColors.HighlightText:SystemColors.ControlText;bg=SelectedClient&&Enabled?SystemColors.Highlight:SystemColors.Control;}
             e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
             using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),(int)Math.Round(10*scale)))
             {
-                using(var brush=new SolidBrush(bg))e.Graphics.FillPath(brush,path);
+                using(Brush brush=!Dark&&!SystemInformation.HighContrast&&Enabled? (Brush)new LinearGradientBrush(ClientRectangle,ControlPaint.Light(bg,0.07f),bg,90f):new SolidBrush(bg))e.Graphics.FillPath(brush,path);
                 using(var pen=new Pen(border,SelectedClient?2f:1f))e.Graphics.DrawPath(pen,path);
             }
             Color glyph=hc?fg:Glyph=="Claude"?(Dark?Color.FromArgb(226,168,139):Color.FromArgb(153,81,49)):accent;
@@ -186,7 +196,7 @@ namespace VaumisDevLauncher
         }
         protected override void OnPaint(PaintEventArgs e)
         {
-            Color track=SystemInformation.HighContrast?SystemColors.Control:Dark?Color.FromArgb(29,32,36):Color.FromArgb(230,225,217);
+            Color track=SystemInformation.HighContrast?SystemColors.Control:Dark?Color.FromArgb(29,32,36):WorkspaceLight.Rail;
             Color thumb=SystemInformation.HighContrast?SystemColors.Highlight:Dark?Color.FromArgb(83,92,101):Color.FromArgb(156,152,145);
             e.Graphics.Clear(track);
             if(maximum>0)using(var brush=new SolidBrush(thumb))e.Graphics.FillRectangle(brush,Thumb());
@@ -368,8 +378,13 @@ namespace VaumisDevLauncher
         {
             base.OnPaint(e);
             if(SystemInformation.HighContrast||Width<3||Height<3)return;
-            using(var pen=new Pen(Dark?Color.FromArgb(52,56,62):Color.FromArgb(215,209,199)))
+            using(var pen=new Pen(Dark?Color.FromArgb(52,56,62):WorkspaceLight.Border))
                 e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
+            if(!Dark&&Width>8&&Height>8)
+            {
+                using(var highlight=new Pen(Color.White))e.Graphics.DrawLine(highlight,1,1,Width-2,1);
+                using(var shadow=new Pen(Color.FromArgb(224,219,209)))e.Graphics.DrawLine(shadow,1,Height-2,Width-2,Height-2);
+            }
         }
     }
     // Native edit control inside a single themed field; no extra nested border.
@@ -393,7 +408,7 @@ namespace VaumisDevLauncher
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            Color border=SystemInformation.HighContrast?SystemColors.WindowText:edit.Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):Color.FromArgb(175,170,162);
+            Color border=SystemInformation.HighContrast?SystemColors.WindowText:edit.Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):WorkspaceLight.Border;
             if(Width>2&&Height>2)using(var pen=new Pen(border))e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
         }
     }
@@ -412,7 +427,7 @@ namespace VaumisDevLauncher
         {
             Rectangle area=ClientRectangle;if(area.Width<24||area.Height<10)return;
             Color bg=BackColor,fg=Enabled?ForeColor:Dark?Color.FromArgb(150,160,169):Color.FromArgb(110,116,122);
-            Color border=Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):Color.FromArgb(175,170,162);
+            Color border=Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):WorkspaceLight.Border;
             Rectangle arrow=RouteArrowBounds(area.Size,Font.Height);
             using(var brush=new SolidBrush(bg))g.FillRectangle(brush,area);
             using(var p=new Pen(border)){g.DrawRectangle(p,0,0,area.Width-1,area.Height-1);g.DrawLine(p,arrow.Left,6,arrow.Left,area.Height-7);}
