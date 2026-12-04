@@ -376,7 +376,7 @@ namespace VaumisDevLauncher
             settingsSections.Add("Appearance",new Control[]{appearance,preferences});settingsSections.Add("Software updates",new Control[]{releaseCard});settingsSections.Add("Privacy and diagnostics",new Control[]{ready});settingsSections.Add("Install preview",new Control[]{install});
             RegisterText(this);
             status.TextChanged+=delegate{if(!translating){string value;if(sourceText.TryGetValue(status,out value)){CurrentCheck.Status=value;diagnosticStatus.Text=value;}}};
-            sessionStatus.TextChanged+=delegate{if(!translating){CurrentCheck.Session=sessionStatus.Text;RenderWorkspaceState();}};
+            sessionStatus.TextChanged+=delegate{if(!translating){sourceText[sessionStatus]=sessionStatus.Text;CurrentCheck.Session=sessionStatus.Text;RenderWorkspaceState();}};
             ShowSettingsSection("Appearance");
             language.SelectedIndexChanged+=delegate{SetLanguage(UiLanguage.CodeAt(language.SelectedIndex));};
             autoUpdates.CheckedChanged+=delegate{nextAutomaticCheck=autoUpdates.Checked?DateTime.UtcNow.AddSeconds(3):DateTime.MaxValue;};
@@ -978,7 +978,13 @@ namespace VaumisDevLauncher
             readinessSummary.Tag=connectionTone=="success"?"success-text":connectionTone=="error"?"error-text":connectionTone=="warning"?"warning-text":"muted";ApplyTheme(readinessSummary,theme.Text!="Light");
             reportIssue.Tag=connectionTone=="warning"||connectionTone=="error"||desktopTone=="error"?"attention":"secondary";ApplyTheme(reportIssue,theme.Text!="Light");
             string session;if(sourceText.TryGetValue(sessionStatus,out session))
-            {homeSession.Visible=session!="No session started by this launcher.";string old;if(!sourceText.TryGetValue(homeSession,out old)||old!=session)homeSession.Text=session;}
+            {
+                homeSession.Visible=session!="No session started by this launcher.";
+                string old;if(!sourceText.TryGetValue(homeSession,out old)||old!=session)sourceText[homeSession]=session;
+                string display=L(session);bool previousTranslating=translating;
+                translating=true;try{if(homeSession.Text!=display)homeSession.Text=display;}
+                finally{translating=previousTranslating;}
+            }
         }
         private static string CombinedTone(string cli,string desktop)
         {
