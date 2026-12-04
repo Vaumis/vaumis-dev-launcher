@@ -515,7 +515,16 @@ namespace VaumisDevLauncher
             {
                 var result=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.ClaudeDesktopInventory(),15000,own.Token);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
-                if(!closing)claudeDesktopInventoryEvidence=DesktopActivation.ClaudeDesktopInventoryStatus(result);
+                string evidence=DesktopActivation.ClaudeDesktopInventoryStatus(result);
+                if(evidence=="package present; identity and Code access not verified")
+                {
+                    if(!closing){claudeDesktopInventoryEvidence="Checking registered Desktop identity";RenderUpdate();}
+                    var registration=await Task.Run(delegate{return DiagnosticRunner.Run(DesktopActivation.ClaudeDesktopRegistration(),15000,own.Token);},own.Token);
+                    own.Token.ThrowIfCancellationRequested();
+                    string id=DesktopActivation.SelectClaudeDesktopId(registration);
+                    evidence=id==null?"Package present; supported Desktop registration not confirmed.":"Supported Desktop registration found; package integrity and Code access not verified.";
+                }
+                if(!closing)claudeDesktopInventoryEvidence=evidence;
             }
             catch(OperationCanceledException){if(!closing)claudeDesktopInventoryEvidence="Cancelled";}
             catch(Exception ex){if(!closing){claudeDesktopInventoryEvidence="Local inventory unavailable.";Write("[claude-desktop] Inventory failed: "+ex.GetType().Name);}}
