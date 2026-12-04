@@ -1307,8 +1307,21 @@ namespace VaumisDevLauncher
         }
         private void SetToolState(Label label,string tone,string evidence)
         {
-            string value=tone=="busy"?"Checking environment":tone=="error"?(evidence??"Check failed — see diagnostics"):evidence??(tone=="warning"?"Review check results":tone=="success"?"Readiness checks passed":"Not checked");
-            string old;if(!sourceText.TryGetValue(label,out old)||old!=value)label.Text=value;
+            string source=tone=="busy"?"Checking environment":tone=="error"?(evidence??"Check failed — see diagnostics"):evidence??(tone=="warning"?"Review check results":tone=="success"?"Readiness checks passed":"Not checked");
+            string value=L(source),old;
+            if(!sourceText.TryGetValue(label,out old)||old!=source)
+            {
+                sourceText[label]=source;
+                translating=true;
+                try{if(label.Text!=value)label.Text=value;}
+                finally{translating=false;}
+            }
+            else if(label.Text!=value)
+            {
+                translating=true;
+                try{label.Text=value;}
+                finally{translating=false;}
+            }
             label.Tag=tone=="success"?"success-text":tone=="error"?"error-text":tone=="warning"?"warning-text":"muted";
             ApplyTheme(label,theme.Text!="Light");
         }
