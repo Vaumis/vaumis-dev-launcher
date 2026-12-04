@@ -2652,7 +2652,7 @@ namespace VaumisDevLauncher
             {
                 codexRecoveryPending=false;codexRefreshDue=Int64.MaxValue;
                 codexState.Stage="Connection not verified";
-                codexState.Status="Automatic rechecks paused after repeated transient failures. The existing Codex CLI process was not terminated; run Check environment to retry.";
+                codexState.Status="Connection not verified";
                 Write("[codex] Automatic recovery paused after "+RouteSessionGuard.MaxAutomaticRecoveryAttempts+" attempts. Existing CLI process remains untouched.");
                 return;
             }
@@ -2660,7 +2660,7 @@ namespace VaumisDevLauncher
             codexRecoveryPending=true;
             codexRefreshDue=codexRefreshClock.ElapsedMilliseconds+RouteSessionGuard.RecoveryDelayMilliseconds(attempt);
             codexState.Stage="Connection not verified";
-            codexState.Status=String.IsNullOrEmpty(failure)?"Temporary network interruption; recovery scheduled.":failure;
+            codexState.Status="Connection not verified";
             Write("[codex] Temporary readiness failure; same-route recheck "+attempt+"/"+RouteSessionGuard.MaxAutomaticRecoveryAttempts+" scheduled. Existing CLI process remains untouched.");
         }
         private bool CanRecoverExpiredCodex()
@@ -2759,7 +2759,7 @@ namespace VaumisDevLauncher
                     else
                     {
                         codexRecoveryPending=false;codexRecoveryAttempts=0;
-                        codexState.Reset();codexState.Stage="Check failed";codexState.Status=failure+" Existing CLI processes were not terminated.";codexRefreshDue=Int64.MaxValue;
+                        codexState.Reset();codexState.Stage="Check failed";codexState.Status="Connection not verified";codexRefreshDue=Int64.MaxValue;
                         Write("[codex] Automatic recheck not confirmed; launch locked until explicit recheck. Existing CLI process was not terminated.");
                     }
                 }
@@ -2782,7 +2782,7 @@ namespace VaumisDevLauncher
             {
                 claudeRecoveryPending=false;claudeRefreshDue=Int64.MaxValue;
                 claudeState.Stage="Connection not verified";
-                claudeState.Status="Automatic rechecks paused after repeated transient failures. The existing Claude CLI process was not terminated; run Check environment to retry.";
+                claudeState.Status="Connection not verified";
                 Write("[claude] Automatic recovery paused after "+RouteSessionGuard.MaxAutomaticRecoveryAttempts+" attempts. Existing CLI process remains untouched.");
                 return;
             }
@@ -2790,7 +2790,7 @@ namespace VaumisDevLauncher
             claudeRecoveryPending=true;
             claudeRefreshDue=claudeRefreshClock.ElapsedMilliseconds+RouteSessionGuard.RecoveryDelayMilliseconds(attempt);
             claudeState.Stage="Connection not verified";
-            claudeState.Status=String.IsNullOrEmpty(failure)?"Temporary network interruption; recovery scheduled.":failure;
+            claudeState.Status="Connection not verified";
             Write("[claude] Temporary readiness failure; same-route recheck "+attempt+"/"+RouteSessionGuard.MaxAutomaticRecoveryAttempts+" scheduled. Existing CLI process remains untouched.");
         }
         private void MaintainClaudeReadiness()
@@ -2866,7 +2866,7 @@ namespace VaumisDevLauncher
                 if(!completed)return;
                 claudeState.Auth=authState==ClaudeAuthState.Configured;
                 claudeState.Stage="Network checks passed";
-                claudeState.Status=authState==ClaudeAuthState.Configured?"Claude network checks passed; local authentication is configured.":"Claude network checks passed; sign-in or account access is not confirmed.";
+                claudeState.Status=authState==ClaudeAuthState.Configured?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed";
                 ScheduleClaudeRefresh();renewed=true;
                 Write("[claude] Automatic network recheck passed; existing CLI session was not restarted.");
             }
@@ -2880,7 +2880,7 @@ namespace VaumisDevLauncher
                     else
                     {
                         claudeRecoveryPending=false;claudeRecoveryAttempts=0;claudeState.Reset();
-                        claudeState.Stage="Check failed";claudeState.Status=failure+" Existing CLI processes were not terminated.";
+                        claudeState.Stage="Check failed";claudeState.Status="Connection not verified";
                         claudeRefreshDue=Int64.MaxValue;
                         Write("[claude] Automatic recheck not confirmed; run Check environment before another launch. Existing CLI process was not terminated.");
                     }
@@ -2923,13 +2923,13 @@ namespace VaumisDevLauncher
             if(desktopRecoveryAttempts>=RouteSessionGuard.MaxAutomaticRecoveryAttempts)
             {
                 desktopRecoveryPending=false;desktopRefreshDue=Int64.MaxValue;desktopTone="warning";
-                desktopEvidence="Automatic Desktop rechecks paused after repeated transient failures. The official app was not restarted.";
+                desktopEvidence="Connection not verified";
                 Write("[desktop] Automatic recovery paused after "+RouteSessionGuard.MaxAutomaticRecoveryAttempts+" attempts. The official app was not restarted or terminated.");
                 return;
             }
             int attempt=++desktopRecoveryAttempts;
             desktopRecoveryPending=true;desktopRefreshDue=desktopRefreshClock.ElapsedMilliseconds+RouteSessionGuard.RecoveryDelayMilliseconds(attempt);
-            desktopTone="warning";desktopEvidence=String.IsNullOrEmpty(failure)?"Desktop connection not verified; recovery scheduled.":failure;
+            desktopTone="warning";desktopEvidence="Connection not verified";
             Write("[desktop] Transient readiness failure; same-route recheck "+attempt+"/"+RouteSessionGuard.MaxAutomaticRecoveryAttempts+" scheduled. No app restart or termination.");
         }
         private void MaintainDesktopReadiness()
