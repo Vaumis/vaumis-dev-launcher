@@ -70,6 +70,23 @@ internal static class RouteSessionGuardTests
         g.Invalidate();Check(!g.TryCompleteRefresh(captured,started),"invalidation blocks late refresh");
         first=g.Begin();Check(g.TryComplete(first)&&g.TryCaptureRefresh(out captured,out started),"capture bounded refresh");
         now+=1000;Check(!g.TryCompleteRefresh(captured,started),"overlong refresh rejected");
+        // A delayed timer may recover only a naturally expired authorization,
+        // never one cancelled explicitly or invalidated by a network event.
+        now=10000;first=g.Begin();Check(g.TryComplete(first),"delayed timer baseline");
+        now=11000;Check(!g.IsFresh()&&g.HasNaturallyExpiredAuthorization(),"natural expiry permits recheck but locks launch");
+        long recovery;
+        Check(g.TryBeginExpiredRecovery(out recovery)&&!g.IsFresh(),"one independent recovery begins");
+        Check(!g.HasNaturallyExpiredAuthorization(),"pending recovery not reusable");
+        long duplicate;Check(!g.TryBeginExpiredRecovery(out duplicate),"no overlapping expired recovery");
+        Check(g.TryComplete(recovery)&&g.IsFresh(),"successful fresh recovery reauthorizes launch");
+        now=12000;Check(g.HasNaturallyExpiredAuthorization(),"next natural expiry detected");
+        g.Invalidate();Check(!g.TryBeginExpiredRecovery(out recovery),"explicit invalidation cannot recover automatically");
+        first=g.Begin();Check(g.TryComplete(first),"new authorization after invalidation");
+        now=13000;Check(g.TryBeginExpiredRecovery(out recovery),"recovery before network event");
+        g.Invalidate();Check(!g.TryComplete(recovery)&&!g.IsFresh(),"network event rejects recovery completion");
+        first=g.Begin();Check(g.TryComplete(first),"rollback fixture");
+        now=12999;Check(!g.IsFresh()&&!g.HasNaturallyExpiredAuthorization(),"clock rollback never grants recovery");
+        now=15000;Check(!g.TryBeginExpiredRecovery(out recovery),"clock recovery cannot revive invalid authorization");
         bool threw = false;
         try { new RouteSessionGuard(0); } catch (ArgumentOutOfRangeException) { threw = true; }
         Check(threw, "invalid age rejected");
