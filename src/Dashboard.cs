@@ -2296,6 +2296,14 @@ namespace VaumisDevLauncher
                 }
                 d.RenderUpdate();
                 if(!d.codexOpen.Enabled||!d.claudeOpen.Enabled||!d.codexDisconnect.Enabled)return false;
+                // A pending termination must block only that client's check and launch.
+                // Directly inspect route controls: a rendered empty job would complete immediately.
+                d.codexState.DisconnectPending=true;
+                d.RenderRouteInput();
+                if(d.daily.Enabled||d.scan.Enabled||d.CanOpenCli(d.codexState)||!d.CanOpenCli(d.claudeState)||!d.MayHaveOwnedCliProcesses())return false;
+                d.codexState.DisconnectPending=false;
+                d.RenderRouteInput();
+                if(!d.daily.Enabled||!d.scan.Enabled||!d.CanOpenCli(d.codexState))return false;
                 d.codexState.Guard.Invalidate();d.codexRecoveryPending=true;
                 d.codexRefreshDue=d.codexRefreshClock.ElapsedMilliseconds+30000;d.RenderUpdate();
                 if(d.codexOpen.Enabled||!d.codexDisconnect.Enabled||!d.claudeOpen.Enabled)return false;
