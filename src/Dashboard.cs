@@ -1178,6 +1178,14 @@ namespace VaumisDevLauncher
             control.Invalidate();
             foreach (Control child in control.Controls) ApplyTheme(child, dark);
         }
+        private bool VerifyLightSurfaces(Control control)
+        {
+            if(control is WorkspaceCard&&control.BackColor!=WorkspaceLight.Card)return false;
+            if(control is WorkspacePathField&&control.BackColor!=WorkspaceLight.Field)return false;
+            if(control is ComboBox&&control.BackColor!=WorkspaceLight.Field)return false;
+            foreach(Control child in control.Controls)if(!VerifyLightSurfaces(child))return false;
+            return true;
+        }
         private static void ApplyLightSurface(Control control)
         {
             bool rail=Object.Equals(control.Tag,"sidebar"),card=Object.Equals(control.Tag,"card");
@@ -2052,7 +2060,18 @@ namespace VaumisDevLauncher
                 d.ShowPage("Connection");d.desktopDetailsCheck.PerformClick();if(desktopChecks!=2||graphical!=0||checkAndLaunch!=0||open!=0)return false;d.ShowPage("Home");
                 d.chooseClaude.PerformClick();if(d.tool.Text!="Claude Code"||d.chooseCodex.SelectedClient||!d.chooseClaude.SelectedClient||d.desktopHome.Visible||d.daily.Visible||!d.claudeCheck.Visible)return false;
                 d.chooseCodex.PerformClick();if(d.tool.Text!="Codex CLI"||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
-                d.quickTheme.PerformClick();if(d.theme.Text!="Light")return false;d.quickTheme.PerformClick();if(d.theme.Text!="Dark")return false;
+                d.quickTheme.PerformClick();if(d.theme.Text!="Light")return false;
+                TraceTest("Light palette across all pages");
+                foreach(string lang in new[]{"fa","en"})
+                {
+                    d.SetLanguage(lang);
+                    foreach(string page in new[]{"Home","Connection","Clients","Settings"})
+                    {
+                        d.ShowPage(page);Application.DoEvents();
+                        if(!SystemInformation.HighContrast&&(d.pages[page].BackColor!=WorkspaceLight.Canvas||!d.VerifyLightSurfaces(d.pages[page])))return false;
+                    }
+                }
+                d.ShowPage("Home");d.quickTheme.PerformClick();if(d.theme.Text!="Dark")return false;
                 d.mode.SelectedItem="Manual";if(d.daily.Enabled||d.desktopHome.Enabled)return false;d.desktopHome.PerformClick();if(graphical!=0||desktopChecks!=2)return false;d.proxy.Text="http://127.0.0.1:8080";if(!d.daily.Enabled)return false;d.mode.SelectedItem="System";
                 d.status.Text="Synthetic fault";d.Stage(0,"Check failed");if(d.readinessSummary.Text!="Review check results"||d.connectionTone!="error"||d.codexStateText.Text!="Synthetic fault")return false;d.Invalidate("Synthetic invalidation");
                 d.daily.PerformClick();d.ShowPage("Connection");if(!d.scan.Visible||!d.scan.Enabled||d.scan.Text!="Connect"||!d.desktopActionHeading.Visible||d.cliActionHeading.Text!="Codex CLI"||!d.desktopDetailsCheck.Visible||!d.desktopDetailsOpen.Visible)return false;d.scan.PerformClick();
