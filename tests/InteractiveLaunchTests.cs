@@ -13,6 +13,7 @@ internal static class InteractiveLaunchTests
     private static void Check(bool yes,string message) { if(!yes) throw new Exception(message); count++; }
     private static int Main(string[] args)
     {
+        if(args.Length==1 && args[0]=="--synthetic-owned-wait"){Thread.Sleep(30000);return 0;}
         if(args.Length==1 && args[0]=="--synthetic-exit")return 17;
         if(args.Length==1 && args[0]=="--synthetic-control-exit")return unchecked((int)0xC000013AU);
         if(args.Length==1 && args[0]=="--synthetic-delayed-exit"){Thread.Sleep(2600);return 23;}
@@ -79,6 +80,31 @@ internal static class InteractiveLaunchTests
                     Check(!child.HasExited,"cancelling observation did not terminate child");
                     Check(child.WaitForExit(8000),"child completed independently");
                 }
+            }
+            var ownedPsi=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--synthetic-owned-wait"){UseShellExecute=false,WorkingDirectory=dir};
+            using(var first=DiagnosticRunner.StartOwnedInteractive(ownedPsi,CancellationToken.None))
+            using(var firstProcess=Process.GetProcessById(first.ProcessId))
+            using(var second=DiagnosticRunner.StartOwnedInteractive(ownedPsi,CancellationToken.None))
+            using(var secondProcess=Process.GetProcessById(second.ProcessId))
+            {
+                Check(first.IsRootRunning&&second.IsRootRunning,"independent owned sessions start");
+                using(var cancelled=new CancellationTokenSource())
+                {
+                    cancelled.Cancel();
+                    bool rejected=false;
+                    try{using(var unexpected=DiagnosticRunner.StartOwnedInteractive(ownedPsi,cancelled.Token)){}}
+                    catch(OperationCanceledException){rejected=true;}
+                    Check(rejected,"cancelled start rejected");
+                }
+                Thread.Sleep(2600);
+                Check(first.IsRootRunning&&second.IsRootRunning,"owned sessions outlive startup observation");
+                first.Dispose();
+                Check(firstProcess.WaitForExit(8000),"explicit disposal terminates first owned root");
+                Check(!first.IsRootRunning&&second.IsRootRunning,"first disconnect leaves second session running");
+                first.Dispose();
+                Check(second.IsRootRunning,"repeated disconnect is isolated");
+                second.Dispose();
+                Check(secondProcess.WaitForExit(8000),"second owned root terminates independently");
             }
             Console.WriteLine("PASS: "+count+" interactive-launch assertions");
             return 0;
