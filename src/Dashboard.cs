@@ -59,6 +59,8 @@ namespace VaumisDevLauncher
         private readonly WorkspaceButton desktopHelp=new WorkspaceButton{Text="Desktop troubleshooting"};
         private readonly WorkspaceButton desktopRepair=new WorkspaceButton{Text="Windows app repair"};
         private readonly WorkspaceButton desktopDetailsCheck=new WorkspaceButton{Text="Check Codex Desktop",Glyph="Check"},desktopDetailsOpen=new WorkspaceButton{Text="Open Codex Desktop",Glyph="Launch"};
+        private readonly WorkspaceButton claudeDesktopClientsCheck=new WorkspaceButton{Text="Check Claude Desktop",Glyph="Check"},claudeDesktopClientsOpen=new WorkspaceButton{Text="Open Claude Desktop",Glyph="Launch"};
+        private readonly Label claudeDesktopClientsState=new Label();
         private WorkspaceCard openAiActions,anthropicActions;
         private readonly Label desktopStateText=new Label(),codexStateText=new Label(),claudeStateText=new Label();
         private readonly WorkspaceButton missingClientSetup=new WorkspaceButton{Text="Official setup"},repairNow=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"},installClaude=new WorkspaceButton{Text="Install Claude Code",Glyph="Launch"},installClaudeDetails=new WorkspaceButton{Text="Install Claude Code"};
@@ -259,20 +261,15 @@ namespace VaumisDevLauncher
             }
             desktopStopMonitoring.Click+=delegate{StopDesktopMonitoring();};
             AddWide(home,openAiActions);
-            anthropicActions=ToolGroup(managedCliPreview?6:2);
+            anthropicActions=ToolGroup(managedCliPreview?6:4);
+            AddToolRow(anthropicActions,0,"Claude Desktop",claudeDesktopInventoryButton,claudeDesktopOpen);
+            AddToolState(anthropicActions,1,claudeDesktopInventoryLabel);
+            AddToolRow(anthropicActions,2,"Claude CLI",claudeCheck,claudeOpen);
+            AddToolState(anthropicActions,3,claudeStateText);
             if(managedCliPreview)
             {
-                AddToolRow(anthropicActions,0,"Claude Desktop",claudeDesktopInventoryButton,claudeDesktopOpen);
-                AddToolState(anthropicActions,1,claudeDesktopInventoryLabel);
-                AddToolRow(anthropicActions,2,"Claude CLI",claudeCheck,claudeOpen);
-                AddToolState(anthropicActions,3,claudeStateText);
                 AddToolDisconnect(anthropicActions,4,claudeDisconnect);
                 AddToolDisconnect(anthropicActions,5,claudeDesktopStopMonitoring);
-            }
-            else
-            {
-                AddToolRow(anthropicActions,0,"Claude Code",claudeCheck,claudeOpen);
-                AddToolState(anthropicActions,1,claudeStateText);
             }
             codexDisconnect.Click+=delegate{DisconnectOwnedCli("codex");};
             claudeDisconnect.Click+=delegate{DisconnectOwnedCli("claude");};
@@ -280,6 +277,8 @@ namespace VaumisDevLauncher
             claudeDesktopStopMonitoring.Click+=delegate{StopClaudeDesktopMonitoring();};
             claudeDesktopOpen.Click+=delegate{OpenClaudeDesktop();};
             claudeDesktopInventoryButton.Click+=delegate{CheckClaudeDesktopInventory();};
+            claudeDesktopClientsCheck.Click+=delegate{CheckClaudeDesktopInventory();};
+            claudeDesktopClientsOpen.Click+=delegate{OpenClaudeDesktop();};
             missingClientSetup.Click+=delegate{OpenSetup(tool.SelectedIndex==1?"claude":"codex");};missingClientSetup.Visible=false;repairNow.Visible=false;repairNow.Click+=delegate{RequestRepair();};installClaude.Visible=false;installClaude.Click+=delegate{InstallMissingClaude();};AddWide(home,Actions(repairNow,installClaude,missingClientSetup));
             desktopCheck.Click+=delegate{if(desktopCheckOverride!=null)desktopCheckOverride();else CheckDesktop();};
             claudeCheck.Click+=delegate{if(active!=null||updating||launchPending)return;tool.SelectedIndex=1;if(scanOverride!=null)scanOverride(false);else BeginScan(true);};
@@ -333,8 +332,11 @@ namespace VaumisDevLauncher
             var codex=Card();AddTitle(codex,"Codex CLI");ConfigureLabel(codexCard,"Installation not checked.");AddWide(codex,codexCard);
             var useCodex=new WorkspaceButton{Text="Select Codex"};useCodex.Click+=delegate{if(active==null&&!updating&&!launchPending){tool.SelectedIndex=0;ShowPage("Home");}};
             var codexGuide=new WorkspaceButton{Text="Official setup"};codexGuide.Click+=delegate{OpenSetup("codex");};AddWide(codex,Actions(useCodex,codexGuide,desktop));AddWide(clients,codex);
-            var claude=Card();AddTitle(claude,"Claude Code");ConfigureLabel(claudeCard,"Installation not checked.");AddWide(claude,claudeCard);
-            var useClaude=new WorkspaceButton{Text="Select Claude Code"};useClaude.Click+=delegate{if(active==null&&!updating&&!launchPending){tool.SelectedIndex=1;ShowPage("Home");}};
+            var claudeDesktopCard=Card();AddTitle(claudeDesktopCard,"Claude Desktop");
+            ConfigureLabel(claudeDesktopClientsState,"Installation not checked.");AddWide(claudeDesktopCard,claudeDesktopClientsState);
+            AddWide(claudeDesktopCard,Actions(claudeDesktopClientsCheck,claudeDesktopClientsOpen));AddWide(clients,claudeDesktopCard);
+            var claude=Card();AddTitle(claude,"Claude CLI");ConfigureLabel(claudeCard,"Installation not checked.");AddWide(claude,claudeCard);
+            var useClaude=new WorkspaceButton{Text="Select Claude CLI"};useClaude.Click+=delegate{if(active==null&&!updating&&!launchPending){tool.SelectedIndex=1;ShowPage("Home");}};
             var claudeGuide=new WorkspaceButton{Text="Official setup"};claudeGuide.Click+=delegate{OpenSetup("claude");};AddWide(claude,Actions(useClaude,claudeGuide));AddWide(clients,claude);
             refreshClients.Text="Refresh local inventory";refreshClients.Click+=delegate{RequestInventory();};AddWide(clients,Actions(refreshClients));
             var settings=NewPage("Settings","Settings","Personalize the workspace. Preferences are saved only on request.");
@@ -908,6 +910,9 @@ namespace VaumisDevLauncher
             installClaude.Enabled=installClaudeDetails.Enabled=idle&&!codexSelected&&mode.Text=="System";
             repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=desktopDetailsOpen.Enabled=desktop.Enabled=DesktopCanOpen();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopCanCheck();
+            claudeDesktopClientsCheck.Enabled=claudeDesktopInventoryButton.Enabled;
+            claudeDesktopClientsOpen.Enabled=claudeDesktopOpen.Enabled;
+            SetToolState(claudeDesktopClientsState,claudeDesktopInventoryOperation!=null?"busy":claudeDesktopTone,claudeDesktopInventoryEvidence);
             desktopStopMonitoring.Enabled=managedCliPreview&&!closing&&!codexDesktopMonitoringStopped&&(desktopChecking||desktopRefresh!=null||desktopVerifiedRoute!=null||desktopActivationPending!=null);
             launch.Enabled=CanOpenCli(CurrentCheck);
             if(desktopDiagnosticActions!=null)desktopDiagnosticActions.Visible=codexSelected;
@@ -919,6 +924,7 @@ namespace VaumisDevLauncher
             desktopHome.AccessibleName=L("Open Codex Desktop");
             desktopHelp.Visible=codexSelected;desktopHelp.Enabled=!closing;
             desktopDetailsCheck.Visible=desktopDetailsOpen.Visible=codexSelected;
+            claudeDesktopClientsCheck.Visible=claudeDesktopClientsOpen.Visible=true;
             desktopRepair.Visible=codexSelected&&idle&&desktopRepairSuggested;desktopRepair.Enabled=idle;
             string openTitle=codexSelected?"Open Codex CLI":managedCliPreview?"Open Claude CLI":"Open Claude Code";
             string oldTitle;
