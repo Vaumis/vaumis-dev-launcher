@@ -92,6 +92,7 @@ namespace VaumisDevLauncher
         private readonly WorkspaceButton codexDisconnect=new WorkspaceButton{Text="Disconnect",Enabled=false},claudeDisconnect=new WorkspaceButton{Text="Disconnect",Enabled=false};
         private readonly Stopwatch codexRefreshClock=Stopwatch.StartNew();
         private long codexRefreshDue=Int64.MaxValue;
+        private bool codexRecoveryPending;
         private CancellationTokenSource codexRefresh;
         private ClientCheck CurrentCheck {get{return tool.SelectedIndex==1?claudeState:codexState;}}
         private string checkStage {get{return CurrentCheck.Stage;}set{CurrentCheck.Stage=value;}}
@@ -381,7 +382,7 @@ namespace VaumisDevLauncher
                 if(claudeDesktopActivationPending!=null&&claudeDesktopActivationPending.IsCompleted&&claudeDesktopInventoryOperation==null){GC.KeepAlive(claudeDesktopActivationPending.Exception);claudeDesktopActivationPending=null;RenderUpdate();}
                 RefreshOwnedCliControls();
                 MaintainCodexReadiness();
-                bool expired=false;foreach(var state in new[]{codexState,claudeState})if(state.Route!=null&&!state.Guard.IsFresh()&&!(state==codexState&&codexRefresh!=null)){state.Reset();state.Status="Launch verification expired; existing sessions are unaffected.";expired=true;}
+                bool expired=false;foreach(var state in new[]{codexState,claudeState})if(state.Route!=null&&!state.Guard.IsFresh()&&!(state==codexState&&(codexRefresh!=null||codexRecoveryPending))){state.Reset();state.Status="Launch verification expired; existing sessions are unaffected.";expired=true;}
                 if(codexRefresh!=null&&codexState.Route!=null&&!codexState.Guard.IsFresh())RenderUpdate();
                 if(expired){progress.Value=CurrentCheck.Progress;phase.Text=CurrentCheck.Stage;status.Text=CurrentCheck.Status;routeSummary.Text=mode.Text+" route • "+(guard.IsFresh()?"Checks completed":"Not verified");RefreshClients();RenderUpdate();}
                 MaintainDesktopReadiness();
@@ -2384,25 +2385,34 @@ namespace VaumisDevLauncher
         }
         // Network readiness and broker/process observations are independent.
         // Independent CLI monitor. Never starts an interactive client or sends a model prompt.
-        private void ScheduleCodexRefresh(){codexRefreshDue=codexRefreshClock.ElapsedMilliseconds+30000;}
+        private void ScheduleCodexRefresh(){codexRecoveryPending=false;codexRefreshDue=codexRefreshClock.ElapsedMilliseconds+30000;}
         private void StopCodexRefresh()
         {
+            codexRecoveryPending=false;
             if(codexRefresh!=null&&!codexRefresh.IsCancellationRequested)codexRefresh.Cancel();
         }
         private void MaintainCodexReadiness()
         {
             if(offlineMode||closing||codexRefresh!=null||updating||launchPending||(activityRunning&&activityClient=="codex"))return;
-            if(codexState.Route==null||!codexState.Auth||!codexState.Doctor||codexState.WebsiteWarning||!codexState.Guard.IsFresh())return;
+            if(codexState.Route==null||!codexState.Auth||!codexState.Doctor||codexState.WebsiteWarning||(!codexRecoveryPending&&!codexState.Guard.IsFresh()))return;
             if(codexRefreshClock.ElapsedMilliseconds>=codexRefreshDue)RefreshCodexReadiness();
         }
         private async void RefreshCodexReadiness()
         {
             long lease,startedAt;
-            if(closing||codexRefresh!=null||codexState.Route==null||!codexState.Guard.TryCaptureRefresh(out lease,out startedAt))return;
+            if(closing||codexRefresh!=null||codexState.Route==null)return;
+            bool recovery=codexRecoveryPending;
+            if(recovery)
+            {
+                if(!managedCliPreview||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
+                lease=codexState.Guard.Begin();startedAt=0;codexRecoveryPending=false;
+            }
+            else if(!codexState.Guard.TryCaptureRefresh(out lease,out startedAt))return;
+            long recoveryStarted=codexRefreshClock.ElapsedMilliseconds;
             RouteProfile prior=codexState.Route;
             string exe=codexState.Exe,project=codexState.Folder,path=codexState.SearchPath,chosenMode=mode.Text,chosenProxy=proxy.Text;
             var own=new CancellationTokenSource();codexRefresh=own;
-            bool renewed=false;string failure="Check failed — see diagnostics";
+            bool renewed=false,transient=false;string failure="Check failed — see diagnostics";
             try
             {
                 Write("[codex] Automatic network recheck started; no model request or console launch.");
@@ -2410,7 +2420,7 @@ namespace VaumisDevLauncher
                 RouteProfile profile=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if(!prior.SameRoute(profile)){failure="Configured route changed. Verify again.";return;}
-                if(!await Task.Run(delegate{return profile.CheckLocalListener(1500,own.Token);},own.Token)){failure="Configured local proxy is unavailable.";return;}
+                if(!await Task.Run(delegate{return profile.CheckLocalListener(1500,own.Token);},own.Token)){failure="Configured local proxy is unavailable.";transient=true;return;}
                 // Retain the exact already verified executable and child PATH, including isolated recovery.
                 // Do not rediscover a different installation during a background check.
                 bool sameClient=await Task.Run(delegate{return Directory.Exists(project)&&File.Exists(exe);},own.Token);
@@ -2436,12 +2446,18 @@ namespace VaumisDevLauncher
                     own.Token.ThrowIfCancellationRequested();
                     Write("[codex] Automatic Doctor recheck: "+ProviderDiagnostics.CodexJsonSummary(doctor,out confirmed));
                 }
-                if(!confirmed){Write("[codex] "+ProviderDiagnostics.CodexFailureEvidence(doctor));return;}
+                if(!confirmed){transient=ProviderDiagnostics.CodexTransientRetryEligible(doctor);Write("[codex] "+ProviderDiagnostics.CodexFailureEvidence(doctor));return;}
                 RouteProfile current=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,endpoints);},own.Token);
                 own.Token.ThrowIfCancellationRequested();
                 if(!profile.SameRoute(current)){failure="Configured route changed. Verify again.";return;}
                 if(closing||codexState.Route!=prior||codexState.Exe!=exe||mode.Text!=chosenMode||proxy.Text!=chosenProxy||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0)return;
-                if(!codexState.Guard.TryCompleteRefresh(lease,startedAt))return;
+                if(recovery)
+                {
+                    if(codexRefreshClock.ElapsedMilliseconds-recoveryStarted>=120000||!codexState.Guard.TryComplete(lease))return;
+                    codexState.Stage="6 / 6   Checks finished - review status";
+                    codexState.Status="Network checks passed; readiness renewed.";
+                }
+                else if(!codexState.Guard.TryCompleteRefresh(lease,startedAt))return;
                 ScheduleCodexRefresh();renewed=true;Write("[codex] Automatic network recheck passed; readiness renewed.");
             }
             catch(OperationCanceledException){}
@@ -2450,8 +2466,17 @@ namespace VaumisDevLauncher
             {
                 if(!closing&&!own.IsCancellationRequested&&!renewed&&codexState.Route==prior&&codexState.Guard.TryRevoke(lease))
                 {
-                    codexState.Reset();codexState.Stage="Check failed";codexState.Status=failure;codexRefreshDue=Int64.MaxValue;
-                    Write("[codex] Automatic recheck not confirmed; launch locked until explicit recheck.");
+                    if(managedCliPreview&&!recovery&&transient)
+                    {
+                        codexRecoveryPending=true;codexRefreshDue=codexRefreshClock.ElapsedMilliseconds+30000;
+                        codexState.Stage="Connection not verified";codexState.Status=failure;
+                        Write("[codex] Temporary failure; one fresh same-route recovery check scheduled. Launch remains locked; existing sessions unaffected.");
+                    }
+                    else
+                    {
+                        codexState.Reset();codexState.Stage="Check failed";codexState.Status=failure;codexRefreshDue=Int64.MaxValue;
+                        Write("[codex] Automatic recheck not confirmed; launch locked until explicit recheck.");
+                    }
                 }
                 codexRefresh=null;own.Dispose();if(!closing)RenderUpdate();
             }
@@ -2552,7 +2577,7 @@ namespace VaumisDevLauncher
         private bool CanOpenCli(ClientCheck state)
         {
             // Gate the existing launch surface only. Claude stays locked until a verified connection exists.
-            return !closing&&active==null&&!updating&&!launchPending&&ValidRouteInput(mode.Text,proxy.Text)&&state==codexState&&state.Route!=null&&state.Exe!=null&&ToneFor(state,true,false,true)=="success";
+            return !closing&&active==null&&!updating&&!launchPending&&ValidRouteInput(mode.Text,proxy.Text)&&state.Route!=null&&state.Exe!=null&&(state==codexState?ToneFor(state,true,false,true)=="success":managedCliPreview&&state==claudeState&&state.Guard.IsFresh()&&state.Auth&&!state.WebsiteWarning);
         }
         private void OpenDesktopRepair()
         {
