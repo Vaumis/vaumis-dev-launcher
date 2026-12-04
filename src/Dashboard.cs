@@ -2295,7 +2295,8 @@ namespace VaumisDevLauncher
                    IsAdvisoryWebsiteFailure("codex",route,publicSite,new HttpsProbe(403,200,28,"fixture"))||
                    IsAdvisoryWebsiteFailure("codex",route,new Uri("https://auth.openai.com/"),new HttpsProbe(0,0,28,"fixture")))return false;
             }
-            var claudeSite=new Uri("https://claude.ai/"),anthropicApi=new Uri("https://api.anthropic.com/");
+            var claudeSite=new Uri("https://claude.ai/");
+            var anthropicApi=new Uri("https://api.anthropic.com/");
             if(!IsAdvisoryClaudeWebsiteFailure(true,claudeSite,new HttpsProbe(403,0,0,"fixture"))||
                !IsAdvisoryClaudeWebsiteFailure(true,claudeSite,new HttpsProbe(403,200,0,"fixture"))||
                IsAdvisoryClaudeWebsiteFailure(false,claudeSite,new HttpsProbe(403,200,0,"fixture"))||
