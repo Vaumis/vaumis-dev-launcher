@@ -70,7 +70,7 @@ namespace VaumisDevLauncher
         }
         internal static ProcessStartInfo ClaudeDesktopRegistration()
         {
-            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'Claude' | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' }); if ($p.Count -ne 1 -or [string]$p[0].Status -ne 'Ok' -or $p[0].IsDevelopmentMode) { exit 91 }; if ([string]$p[0].SignatureKind -notin @('Store','Developer','Enterprise')) { exit 92 }; $appId=$null; if ([string]$p[0].SignatureKind -ne 'Store') { $appId=[string]$p[0].PackageFamilyName+'!'+[string]$primary.Id; $start=@(Get-StartApps | Where-Object { $_.AppID -eq $appId }) } else { $start=@(Get-StartApps | Where-Object { $_.AppID -like 'Claude_pzs8sxrjxfjjc!*' }) }; if ($start.Count -ne 1) { [Console]::Error.WriteLine('VDL_CLAUDE_INTEGRITY_START_MENU_ID_MISMATCH'); exit 99 }; $start[0].AppID";
+            const string script="$ErrorActionPreference='Stop'; $p=@(Get-AppxPackage -Name 'Claude' | Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' }); if ($p.Count -ne 1 -or [string]$p[0].Status -ne 'Ok' -or $p[0].IsDevelopmentMode) { exit 91 }; if ([string]$p[0].SignatureKind -notin @('Store','Developer','Enterprise')) { exit 92 }; Get-StartApps | Where-Object { $_.AppID -like 'Claude_pzs8sxrjxfjjc!*' } | ForEach-Object { $_.AppID }";
             return EncodedPowerShell(script);
         }
         // Verify exact Windows package identity and integrity; non-Store packages also require a valid Anthropic-signed registered executable.
