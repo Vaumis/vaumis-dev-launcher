@@ -60,6 +60,16 @@ internal static class RouteSessionGuardTests
         long second=g.Begin();Check(g.TryComplete(second),"explicit recheck succeeds");
         Check(!g.TryRenew(captured)&&!g.TryRevoke(captured)&&g.IsFresh(),"obsolete refresh cannot change explicit success");
         Check(g.TryCaptureFresh(out captured)&&g.TryRevoke(captured)&&!g.IsFresh(),"real refresh failure revokes current lease");
+        // A newly verified result may replace expired authorization only for its own generation.
+        now=4000;first=g.Begin();Check(g.TryComplete(first),"refresh baseline");
+        long started;now=4500;Check(g.TryCaptureRefresh(out captured,out started),"capture fresh refresh");
+        now=5000;Check(!g.IsFresh(),"launch stays locked during expiry");
+        Check(g.TryCompleteRefresh(captured,started)&&g.IsFresh(),"new evidence restores authorization");
+        Check(!g.TryCompleteRefresh(captured,started),"refresh cannot replay");
+        Check(g.TryCaptureRefresh(out captured,out started),"capture before invalidation");
+        g.Invalidate();Check(!g.TryCompleteRefresh(captured,started),"invalidation blocks late refresh");
+        first=g.Begin();Check(g.TryComplete(first)&&g.TryCaptureRefresh(out captured,out started),"capture bounded refresh");
+        now+=1000;Check(!g.TryCompleteRefresh(captured,started),"overlong refresh rejected");
         bool threw = false;
         try { new RouteSessionGuard(0); } catch (ArgumentOutOfRangeException) { threw = true; }
         Check(threw, "invalid age rejected");
