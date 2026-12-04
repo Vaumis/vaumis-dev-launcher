@@ -2553,7 +2553,7 @@ namespace VaumisDevLauncher
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
                 TraceTest("Session status survives provider switching");
                 d.sessionStatus.Text="Latest CLI process ended.";d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;
-                d.chooseClaude.PerformClick();if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
+                d.chooseClaude.PerformClick();TraceTest("Session status after selecting Claude");if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();TraceTest("Session status after returning to Codex");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
                 if(checkAndLaunch!=0||check!=2||d.launch.Enabled)return false;
                 long generation=d.guard.Begin();
                 if(!d.guard.TryComplete(generation))return false;
