@@ -87,6 +87,21 @@ internal static class RouteSessionGuardTests
         first=g.Begin();Check(g.TryComplete(first),"rollback fixture");
         now=12999;Check(!g.IsFresh()&&!g.HasNaturallyExpiredAuthorization(),"clock rollback never grants recovery");
         now=15000;Check(!g.TryBeginExpiredRecovery(out recovery),"clock recovery cannot revive invalid authorization");
+        // Observed WebSocket warning: launch locked immediately, one new
+        // generation may complete; no stale or user-cancelled completion.
+        now=20000;first=g.Begin();Check(g.TryComplete(first),"warning recovery baseline");
+        now+=100;Check(g.TryCaptureRefresh(out captured,out started),"capture before warning");
+        Check(g.TryBeginRefreshRecovery(captured,started,out recovery)&&!g.IsFresh(),"warning locks launch");
+        Check(!g.TryBeginRefreshRecovery(captured,started,out duplicate),"warning recovery cannot replay");
+        Check(!g.TryCompleteRefresh(captured,started),"previous refresh cannot overwrite recovery");
+        Check(g.TryComplete(recovery)&&g.IsFresh(),"confirmed recovery restores authorization");
+        Check(g.TryCaptureRefresh(out captured,out started),"capture before user stop");
+        g.Invalidate();Check(!g.TryBeginRefreshRecovery(captured,started,out recovery),"user stop prevents recovery");
+        first=g.Begin();Check(g.TryComplete(first)&&g.TryCaptureRefresh(out captured,out started),"capture before recovery interruption");
+        Check(g.TryBeginRefreshRecovery(captured,started,out recovery),"begin recovery");
+        g.Invalidate();Check(!g.TryComplete(recovery)&&!g.IsFresh(),"network change cancels pending recovery");
+        first=g.Begin();Check(g.TryComplete(first)&&g.TryCaptureRefresh(out captured,out started),"capture before overlong warning");
+        now+=1000;Check(!g.TryBeginRefreshRecovery(captured,started,out recovery),"overlong warning cannot authorize recovery");
         bool threw = false;
         try { new RouteSessionGuard(0); } catch (ArgumentOutOfRangeException) { threw = true; }
         Check(threw, "invalid age rejected");
