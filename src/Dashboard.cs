@@ -34,6 +34,7 @@ namespace VaumisDevLauncher
         private long activityLastHeartbeat;
         private readonly WorkspaceButton reportIssue=new WorkspaceButton{Text="Diagnostic details"};
         private readonly WorkspaceButton desktopHome=new WorkspaceButton{Text="Open selected client",Glyph="Launch"},desktopCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},codexOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"},claudeCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},claudeOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"};
+        private readonly WorkspaceButton desktopStopMonitoring=new WorkspaceButton{Text="Stop Desktop monitoring",Enabled=false};
         private string desktopRegistration,desktopTone="neutral";
         private readonly RouteSessionGuard desktopGuard=new RouteSessionGuard(120000);
         private RouteProfile desktopVerifiedRoute;
@@ -223,12 +224,14 @@ namespace VaumisDevLauncher
             progress.Minimum=0;progress.Maximum=6;progress.Value=0;progress.Height=12;progress.MinimumSize=new Size(0,12);progress.Dock=DockStyle.Top;progress.AccessibleName="Connection check progress";AddWide(home,progress);
             ConfigureLabel(sessionStatus,"No session started by this launcher.");sessionStatus.Tag="muted";
             daily.Text="Check environment";((WorkspaceButton)daily).Glyph="Check";daily.Tag="secondary";
-            openAiActions=ToolGroup(5);
+            openAiActions=ToolGroup(6);
             AddToolRow(openAiActions,0,"Codex Desktop",desktopCheck,desktopHome);
             AddToolState(openAiActions,1,desktopStateText);
             AddToolRow(openAiActions,2,"Codex CLI",daily,codexOpen);
             AddToolState(openAiActions,3,codexStateText);
             AddToolDisconnect(openAiActions,4,codexDisconnect);codexDisconnect.Visible=managedCliPreview;
+            AddToolDisconnect(openAiActions,5,desktopStopMonitoring);desktopStopMonitoring.Visible=managedCliPreview;
+            desktopStopMonitoring.Click+=delegate{StopDesktopMonitoring();};
             AddWide(home,openAiActions);
             anthropicActions=ToolGroup(3);
             AddToolRow(anthropicActions,0,"Claude Code",claudeCheck,claudeOpen);
@@ -715,6 +718,7 @@ namespace VaumisDevLauncher
             installClaude.Enabled=installClaudeDetails.Enabled=idle&&!codexSelected&&mode.Text=="System";
             repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=desktopDetailsOpen.Enabled=desktop.Enabled=DesktopCanOpen();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopCanCheck();
+            desktopStopMonitoring.Enabled=managedCliPreview&&!closing&&(desktopChecking||desktopRefresh!=null||desktopVerifiedRoute!=null||desktopActivationPending!=null);
             launch.Enabled=CanOpenCli(CurrentCheck);
             if(desktopDiagnosticActions!=null)desktopDiagnosticActions.Visible=codexSelected;
             desktopActionHeading.Visible=codexSelected;
@@ -2357,6 +2361,17 @@ namespace VaumisDevLauncher
         {
             desktopLaunchEvidence=observation=="not running"?"Desktop activation process ended; inspect official app or its existing window.":processId==0?"Desktop activation accepted; process not identified.":"Windows accepted Desktop activation. Actual Desktop connection remains unverified.";
         }
+        // Broker activation does not establish process ownership. Never kill a Desktop PID.
+        private void StopDesktopMonitoring()
+        {
+            if(closing||!managedCliPreview)return;
+            StopDesktopRefresh();
+            if(desktopChecking&&active!=null&&!updating)active.Cancel();
+            LoseDesktopReadiness("Desktop monitoring stopped. Close the official app to end its connection.","neutral");
+            desktopLaunchEvidence="Desktop monitoring stopped. An already-issued Windows activation may still complete.";
+            Write("[desktop] Monitoring stopped by user; no app process terminated and no account changes made.");
+            RenderUpdate();
+        }
         private void StopDesktopRefresh()
         {
             if(desktopRefresh!=null&&!desktopRefresh.IsCancellationRequested)desktopRefresh.Cancel();
@@ -2598,7 +2613,7 @@ namespace VaumisDevLauncher
                 own.Token.ThrowIfCancellationRequested();WriteActivity(evidence);
                 WriteActivity("Desktop opened by explicit action; verify an actual response or inspect the client error. No model request sent by launcher.");
             }
-            catch(OperationCanceledException){desktopLaunchEvidence="Cancelled";}
+            catch(OperationCanceledException){if(desktopLaunchEvidence==null)desktopLaunchEvidence="Cancelled";}
             catch(Exception ex){desktopLaunchEvidence="Desktop activation failed. Use the official Start menu.";if(!closing)WriteActivity("[desktop] Activation failed: "+ex.GetType().Name+"; HRESULT 0x"+unchecked((uint)ex.HResult).ToString("X8")+"; no alternate executable launched.");}
             finally
             {
