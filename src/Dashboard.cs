@@ -77,6 +77,9 @@ namespace VaumisDevLauncher
         private readonly DiagnosticRunner.OwnedCliRegistry ownedCli=new DiagnosticRunner.OwnedCliRegistry();
         // Explicit experimental opt-in; production launch remains unchanged.
         private readonly bool managedCliPreview=Environment.GetEnvironmentVariable("VAUMIS_MANAGED_CLI_PREVIEW")=="1";
+        private string managedPendingLaunch;
+        private int codexDisconnectGeneration,claudeDisconnectGeneration;
+        private int DisconnectGeneration(string client){return client=="codex"?codexDisconnectGeneration:claudeDisconnectGeneration;}
         private readonly Dictionary<DiagnosticRunner.OwnedInteractiveSession,ClientCheck> managedObservations=new Dictionary<DiagnosticRunner.OwnedInteractiveSession,ClientCheck>();
         private readonly WorkspaceButton codexDisconnect=new WorkspaceButton{Text="Disconnect",Enabled=false},claudeDisconnect=new WorkspaceButton{Text="Disconnect",Enabled=false};
         private readonly Stopwatch codexRefreshClock=Stopwatch.StartNew();
@@ -1115,15 +1118,22 @@ namespace VaumisDevLauncher
             button.Height=38;button.Dock=DockStyle.Fill;button.Margin=new Padding(3);
             grid.Controls.Add(button,2,row);
         }
+        private bool CanDisconnectOwnedCli(string client)
+        {
+            return managedCliPreview&&!closing&&(managedPendingLaunch==client||ownedCli.ActiveTrees(client)>0);
+        }
         private void DisconnectOwnedCli(string client)
         {
-            if(closing||launchPending||active!=null||updating)return;
+            if(closing)return;
             try
             {
-                if(ownedCli.ActiveTrees(client)==0)return;
+                if(!CanDisconnectOwnedCli(client))return;
                 if(MessageBox.Show(this,L("Exit active work in the official client first. Disconnect will stop all remaining launcher-owned processes for this CLI."),L("Disconnect"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
-                if(closing||launchPending||active!=null||updating)return;
+                if(closing)return;
                 var state=client=="codex"?codexState:claudeState;
+                if(client=="codex")codexDisconnectGeneration++;else claudeDisconnectGeneration++;
+                // Cancel only an explicitly owned CLI check, not an update or another provider's work.
+                if(active!=null&&activityRunning&&activityIsCli&&activityClient==client&&!updating)active.Cancel();
                 if(state==codexState){StopCodexRefresh();codexRefreshDue=Int64.MaxValue;}
                 state.Reset();
                 ownedCli.Disconnect(client);
@@ -1152,8 +1162,8 @@ namespace VaumisDevLauncher
                     Write("["+(owner==codexState?"codex":"claude")+"] Managed CLI root exited; exit code "+exit+"; "+DiagnosticRunner.DescribeInteractiveExit(exit)+".");
                 }
                 ownedCli.ReapCompleted("codex");ownedCli.ReapCompleted("claude");
-                codexDisconnect.Enabled=!closing&&!launchPending&&active==null&&!updating&&ownedCli.ActiveTrees("codex")>0;
-                claudeDisconnect.Enabled=!closing&&!launchPending&&active==null&&!updating&&ownedCli.ActiveTrees("claude")>0;
+                codexDisconnect.Enabled=CanDisconnectOwnedCli("codex");
+                claudeDisconnect.Enabled=CanDisconnectOwnedCli("claude");
             }
             catch(Exception)
             {
@@ -2614,19 +2624,22 @@ namespace VaumisDevLauncher
         {
             if(launchPending)return;
             if (verifiedRoute == null || !guard.IsFresh()) { RecordLaunchFailure("Check expired. Verify again.","verification unavailable before launch"); return; }
+            string launchClient=CurrentCheck==codexState?"codex":"claude";
+            int disconnectGeneration=DisconnectGeneration(launchClient);
+            if(managedCliPreview)managedPendingLaunch=launchClient;
             launchPending=true;RenderUpdate();
             try
             {
                 string executable=verifiedExe,project=verifiedFolder,path=verifiedSearchPath;
                 RouteProfile initial=verifiedRoute;
                 ProcessStartInfo psi=await Task.Run(delegate{var p=CliPathGuard.Create(executable,"",true,project,path);initial.Apply(p);return p;});
-                if(closing)return;
+                if(closing||(managedCliPreview&&disconnectGeneration!=DisconnectGeneration(launchClient)))return;
                 if(verifiedRoute!=initial||!guard.IsFresh()){RecordLaunchFailure("Check expired. Verify again.","verification invalidated during launch preparation");return;}
                 var destinations=tool.Text=="Codex CLI"?new[]{new Uri("https://chatgpt.com/"),new Uri("https://auth.openai.com/")}:new[]{new Uri("https://api.anthropic.com/"),new Uri("https://claude.ai/")};
                 string chosenMode=mode.Text,chosenProxy=proxy.Text;
                 RouteProfile expected=verifiedRoute;
                 RouteProfile current=await Task.Run(delegate{return RouteProfile.Select(chosenMode,chosenProxy,destinations);});
-                if(closing)return;
+                if(closing||(managedCliPreview&&disconnectGeneration!=DisconnectGeneration(launchClient)))return;
                 if(verifiedRoute!=expected||mode.Text!=chosenMode||proxy.Text!=chosenProxy||!guard.IsFresh()){RecordLaunchFailure("Check expired. Verify again.","verification invalidated during launch route check");return;}
                 if(!expected.SameRoute(current)){Write("["+ (tool.SelectedIndex==1?"claude":"codex")+"] CLI launch stopped: configured route changed.");Invalidate("Configured route changed. Verify again.");return;}
                 if(managedCliPreview)
@@ -2662,7 +2675,7 @@ namespace VaumisDevLauncher
                     RecordLaunchFailure("CLI could not be started. Verify again.",ex.GetType().Name+(native==null?"":"; Win32 error "+native.NativeErrorCode));
                 }
             }
-            finally{launchPending=false;if(!closing)RenderUpdate();}
+            finally{managedPendingLaunch=null;launchPending=false;if(!closing)RenderUpdate();}
         }
         private void RecordLaunchFailure(string message,string detail)
         {
