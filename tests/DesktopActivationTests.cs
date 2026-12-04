@@ -170,6 +170,17 @@ internal static class DesktopActivationTests
             try{DesktopActivation.RequestClaudeAsync(claudeId,cancelledClaude.Token).GetAwaiter().GetResult();}catch(OperationCanceledException){cancelledBeforeBroker=true;}
             Check(cancelledBeforeBroker,"cancelled Claude request never contacts broker");
         }
+        Check(DesktopActivation.MatchesRegisteredFamily(id,"OpenAI.Codex_2p2nqsd0c76g0"),"Codex process package matches");
+        Check(DesktopActivation.MatchesRegisteredFamily(claudeId,"CLAUDE_PZS8SXRJXFJJC"),"Claude process package matches case independently");
+        Check(!DesktopActivation.MatchesRegisteredFamily(id,"Claude_pzs8sxrjxfjjc")&&!DesktopActivation.MatchesRegisteredFamily(claudeId,"OpenAI.Codex_2p2nqsd0c76g0"),"cross-provider process identity rejected");
+        Check(!DesktopActivation.MatchesRegisteredFamily("unregistered!App","unregistered")&&!DesktopActivation.MatchesRegisteredFamily(id,null),"unknown identity never matched");
+        Check(DesktopActivation.ObserveRegisteredProcess(0,id)=="unknown"&&DesktopActivation.ObserveRegisteredProcess(UInt32.MaxValue,claudeId)=="unknown","invalid process identifier rejected");
+        using(var self=Process.GetCurrentProcess())
+        {
+            // The test executable is not either registered Desktop application.
+            foreach(string registeredId in new[]{id,claudeId})
+                Check(!DesktopActivation.ObserveRegisteredProcess((uint)self.Id,registeredId).StartsWith("matching package"),"unrelated process never accepted as Desktop identity");
+        }
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
