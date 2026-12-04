@@ -2510,7 +2510,7 @@ namespace VaumisDevLauncher
             using(var d=new Dashboard(true,null,null,null,null,true))
             {
                 d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
-                d.Show();Application.DoEvents();d.ShowPage("Home");
+                d.Show();Application.DoEvents();d.ShowPage("Home");TraceTest("Managed preview fixture: window shown");
                 if(d.openAiActions.RowCount!=6||d.anthropicActions.RowCount!=6||!d.codexDisconnect.Visible||d.codexDisconnect.Enabled)return false;
                 if(d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2||d.claudeDesktopClientsCheck.Parent==null||d.claudeDesktopClientsOpen.Parent==null||d.claudeDesktopClientsState.Parent==null)return false;
                 var route=new RouteProfile(null);
@@ -2541,7 +2541,7 @@ namespace VaumisDevLauncher
                 if(d.desktopRecoveryPending||d.desktopRecoveryAttempts!=0||d.desktopVerifiedRoute!=null)return false;
                 d.claudeState.Auth=false;d.claudeState.WebsiteWarning=true;d.RenderUpdate();
                 if(!d.claudeOpen.Enabled||!d.codexOpen.Enabled)return false;
-                d.claudeState.WebsiteWarning=false;d.claudeState.Auth=true;d.RenderUpdate();
+                d.claudeState.WebsiteWarning=false;d.claudeState.Auth=true;d.RenderUpdate();TraceTest("Managed preview fixture: Claude advisory warning accepted for explicit open");
                 // A pending termination must block only that client's check and launch.
                 // Directly inspect route controls: a rendered empty job would complete immediately.
                 d.codexState.DisconnectPending=true;
@@ -2555,7 +2555,7 @@ namespace VaumisDevLauncher
                 d.codexState.Reset();d.codexState.DisconnectPending=true;
                 d.RenderRouteInput();
                 d.RefreshOwnedCliControls();
-                if(d.refreshingOwnedCliControls||d.codexState.DisconnectPending||!d.daily.Enabled||!d.scan.Enabled||d.CanOpenCli(d.codexState)||!d.CanOpenCli(d.claudeState)||!d.codexState.Session.StartsWith("All launcher-owned CLI processes ended"))return false;
+                if(d.refreshingOwnedCliControls||d.codexState.DisconnectPending||!d.daily.Enabled||!d.scan.Enabled||d.CanOpenCli(d.codexState)||!d.CanOpenCli(d.claudeState)||!d.codexState.Session.StartsWith("All launcher-owned CLI processes ended"))return false;TraceTest("Managed preview fixture: independent Codex disconnect completed");
                 d.codexState.Route=route;d.codexState.Exe="synthetic.exe";d.codexState.Auth=d.codexState.Doctor=true;
                 if(!d.codexState.Guard.TryComplete(d.codexState.Guard.Begin()))return false;
                 d.codexState.Guard.Invalidate();d.codexRecoveryPending=true;
@@ -2568,16 +2568,16 @@ namespace VaumisDevLauncher
                     int generation=d.DisconnectGeneration("codex");
                     d.DisconnectOwnedCli("codex",true);
                     if(other.IsCancellationRequested||d.codexRecoveryPending||d.codexState.Route!=null||d.codexRefreshDue!=Int64.MaxValue||d.DisconnectGeneration("codex")!=generation+1||!d.claudeState.Guard.IsFresh()||d.claudeState.Route!=route)return false;
-                    d.EndActivity("Synthetic check finished");d.active=null;
+                    d.EndActivity("Synthetic check finished");d.active=null;TraceTest("Managed preview fixture: active Claude check preserved while Codex disconnected");
                 }
                 d.managedPendingLaunch="codex";d.launchPending=true;d.RenderUpdate();
                 if(!d.codexDisconnect.Enabled)return false;
                 int pendingGeneration=d.DisconnectGeneration("codex");
                 d.DisconnectOwnedCli("codex",true);
                 if(d.DisconnectGeneration("codex")==pendingGeneration||!d.claudeState.Guard.IsFresh())return false;
-                d.managedPendingLaunch=null;d.launchPending=false;d.RenderUpdate();
+                d.managedPendingLaunch=null;d.launchPending=false;d.RenderUpdate();TraceTest("Managed preview fixture: pending Codex launch disconnected safely");
                 d.chooseClaude.PerformClick();Application.DoEvents();
-                if(d.codexDisconnect.Visible||!d.claudeDisconnect.Visible||!d.claudeDesktopInventoryButton.Visible||d.claudeDesktopInventoryButton.Parent!=d.anthropicActions||d.claudeDesktopOpen.Parent!=d.anthropicActions||d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2)return false;
+                if(d.codexDisconnect.Visible||!d.claudeDisconnect.Visible||!d.claudeDesktopInventoryButton.Visible||d.claudeDesktopInventoryButton.Parent!=d.anthropicActions||d.claudeDesktopOpen.Parent!=d.anthropicActions||d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2)return false;TraceTest("Managed preview fixture: Claude client layout");
                 // Desktop monitoring controls cancel only their own operations.
                 d.claudeDesktopVerifiedId="Claude_pzs8sxrjxfjjc!Claude";
                 var desktopRoute=new RouteProfile(null);
@@ -2601,7 +2601,7 @@ namespace VaumisDevLauncher
                 }
                 d.DisconnectOwnedCli("claude",true);
                 if(d.claudeState.Guard.IsFresh()||d.claudeOpen.Enabled||d.claudeDisconnect.Enabled)return false;
-                d.Close();return true;
+                TraceTest("Managed preview fixture: final Claude disconnect completed");d.Close();return true;
             }
         }
         private static bool UserActionSmokeTest()
