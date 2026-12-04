@@ -235,6 +235,80 @@ namespace VaumisDevLauncher
             }
         }
 
+        // Separate opt-in ownership API. Existing independent interactive launch paths are unchanged.
+        // The job has no elapsed-time limit; disposal explicitly ends only the owned tree.
+        internal sealed class OwnedInteractiveSession : IDisposable
+        {
+            private readonly object gate = new object();
+            private IntPtr job, process;
+            internal readonly int ProcessId;
+            internal OwnedInteractiveSession(IntPtr ownedJob, IntPtr ownedProcess, int id)
+            { job=ownedJob; process=ownedProcess; ProcessId=id; }
+            internal bool IsRootRunning
+            {
+                get
+                {
+                    lock(gate)
+                    {
+                        if(process==IntPtr.Zero)return false;
+                        uint result=WaitForSingleObject(process,0);
+                        if(result==258)return true;
+                        Require(result==0,"owned interactive observation");
+                        return false;
+                    }
+                }
+            }
+            public void Dispose()
+            {
+                lock(gate)
+                {
+                    Close(ref job); Close(ref process);
+                }
+            }
+        }
+
+        internal static OwnedInteractiveSession StartOwnedInteractive(ProcessStartInfo psi,CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if(psi==null||!Path.IsPathRooted(psi.FileName)||!File.Exists(psi.FileName))
+                throw new ArgumentException("Absolute executable required.");
+            if(!Directory.Exists(psi.WorkingDirectory)||psi.UseShellExecute||
+                psi.RedirectStandardInput||psi.RedirectStandardOutput||psi.RedirectStandardError)
+                throw new ArgumentException("Interactive process requires an existing project and no redirected handles.");
+            IntPtr job=IntPtr.Zero,list=IntPtr.Zero,jobs=IntPtr.Zero,env=IntPtr.Zero;
+            bool listReady=false;
+            ProcessInfo proc=new ProcessInfo();
+            try
+            {
+                job=OpenJob();
+                IntPtr bytes=IntPtr.Zero;
+                InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref bytes);
+                if(bytes==IntPtr.Zero)throw new InvalidOperationException("Startup attributes unavailable.");
+                list=Marshal.AllocHGlobal(bytes);
+                Require(InitializeProcThreadAttributeList(list,1,0,ref bytes),"owned startup attributes");
+                listReady=true;
+                jobs=Marshal.AllocHGlobal(IntPtr.Size);Marshal.WriteIntPtr(jobs,job);
+                Require(UpdateProcThreadAttribute(list,0,new IntPtr(0x0002000D),jobs,new IntPtr(IntPtr.Size),IntPtr.Zero,IntPtr.Zero),"owned creation-time job assignment");
+                var startup=new StartupInfoEx{Attributes=list};
+                startup.Info.Size=Marshal.SizeOf(typeof(StartupInfoEx));
+                env=EnvironmentBlock(psi);
+                token.ThrowIfCancellationRequested();
+                // EXTENDED_STARTUPINFO_PRESENT | CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT
+                Require(CreateProcessW(psi.FileName,new StringBuilder("\""+psi.FileName+"\" "+psi.Arguments),
+                    IntPtr.Zero,IntPtr.Zero,false,0x00080410,env,psi.WorkingDirectory,ref startup,out proc),"owned interactive creation");
+                token.ThrowIfCancellationRequested();
+                var result=new OwnedInteractiveSession(job,proc.Process,checked((int)proc.Id));
+                job=IntPtr.Zero;proc.Process=IntPtr.Zero;
+                return result;
+            }
+            finally
+            {
+                Close(ref job);Close(ref proc.Thread);Close(ref proc.Process);
+                if(listReady)DeleteProcThreadAttributeList(list);
+                foreach(IntPtr memory in new IntPtr[]{list,jobs,env})if(memory!=IntPtr.Zero)Marshal.FreeHGlobal(memory);
+            }
+        }
+
         internal static ProbeResult Run(ProcessStartInfo psi, int timeout, CancellationToken token)
         {return Run(psi,timeout,token,null);}
         // Optional observer receives only a bounded in-memory snapshot; callers must classify before displaying anything.
