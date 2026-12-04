@@ -20,7 +20,7 @@ namespace VaumisDevLauncher
         private readonly WorkspaceLog log = new WorkspaceLog();
         private readonly WorkspaceScrollRail logRail=new WorkspaceScrollRail{AccessibleName="Diagnostic report scroll"};
         private Label proxyLabel;
-        private readonly WorkspaceButton chooseCodex=new WorkspaceButton{Text="Codex",Provider="OpenAI",Glyph="Clients"},chooseClaude=new WorkspaceButton{Text="Claude Code",Provider="Anthropic",Glyph="Claude"};
+        private readonly WorkspaceButton chooseCodex=new WorkspaceButton{Text="Codex",Provider="OpenAI",Glyph="Clients"},chooseClaude=new WorkspaceButton{Text="Claude Code CLI",Provider="Anthropic",Glyph="Claude"};
         private readonly WorkspaceButton cancelDetails=new WorkspaceButton{Text="Cancel"},quickTheme=new WorkspaceButton{Text="Switch theme",Glyph="Theme"};
         private readonly Label readinessSummary=new Label(),homeSession=new Label(),diagnosticStatus=new Label();
         private readonly Label activityOwner=new Label(),activityStep=new Label(),activityElapsed=new Label(),homeActivity=new Label(),homeActivityOwner=new Label(),homeActivityElapsed=new Label();
@@ -208,7 +208,7 @@ namespace VaumisDevLauncher
             nav.Controls.Add(new Label{Text=ReleaseUpdate.Current.ToString(3)+"  /  Preview",AutoSize=true,Tag="muted",Margin=new Padding(5,24,0,0)});
             shell.Controls.Add(nav,0,0);pageHost.Dock=DockStyle.Fill;shell.Controls.Add(pageHost,1,0);
             tool.DropDownStyle=mode.DropDownStyle=theme.DropDownStyle=ComboBoxStyle.DropDownList;
-            tool.Items.AddRange(new object[]{"Codex CLI","Claude Code"});tool.SelectedIndex=0;
+            tool.Items.AddRange(new object[]{"Codex CLI","Claude Code CLI"});tool.SelectedIndex=0;
             mode.Items.AddRange(new object[]{"System","Manual","Direct"});mode.SelectedIndex=0;
             theme.Items.AddRange(new object[]{"Dark","Light"});theme.SelectedIndex=0;
             proxy.Enabled=false;proxy.AccessibleName="HTTP proxy URI";
@@ -268,7 +268,7 @@ namespace VaumisDevLauncher
             anthropicActions=ToolGroup(managedCliPreview?6:4);
             AddToolRow(anthropicActions,0,"Claude Desktop",claudeDesktopInventoryButton,claudeDesktopOpen);
             AddToolState(anthropicActions,1,claudeDesktopInventoryLabel);
-            AddToolRow(anthropicActions,2,"Claude CLI",claudeCheck,claudeOpen);
+            AddToolRow(anthropicActions,2,"Claude Code CLI",claudeCheck,claudeOpen);
             AddToolState(anthropicActions,3,claudeStateText);
             if(managedCliPreview)
             {
@@ -339,8 +339,8 @@ namespace VaumisDevLauncher
             var claudeDesktopCard=Card();AddTitle(claudeDesktopCard,"Claude Desktop");
             ConfigureLabel(claudeDesktopClientsState,"Installation not checked.");AddWide(claudeDesktopCard,claudeDesktopClientsState);
             AddWide(claudeDesktopCard,Actions(claudeDesktopClientsCheck,claudeDesktopClientsOpen));AddWide(clients,claudeDesktopCard);
-            var claude=Card();AddTitle(claude,"Claude CLI");ConfigureLabel(claudeCard,"Installation not checked.");AddWide(claude,claudeCard);
-            var useClaude=new WorkspaceButton{Text="Select Claude CLI"};useClaude.Click+=delegate{if(active==null&&!updating&&!launchPending){tool.SelectedIndex=1;ShowPage("Home");}};
+            var claude=Card();AddTitle(claude,"Claude Code CLI");ConfigureLabel(claudeCard,"Installation not checked.");AddWide(claude,claudeCard);
+            var useClaude=new WorkspaceButton{Text="Select Claude Code CLI"};useClaude.Click+=delegate{if(active==null&&!updating&&!launchPending){tool.SelectedIndex=1;ShowPage("Home");}};
             var claudeGuide=new WorkspaceButton{Text="Official setup"};claudeGuide.Click+=delegate{OpenSetup("claude");};AddWide(claude,Actions(useClaude,claudeGuide));AddWide(clients,claude);
             refreshClients.Text="Refresh local inventory";refreshClients.Click+=delegate{RequestInventory();};AddWide(clients,Actions(refreshClients));
             var settings=NewPage("Settings","Settings","Personalize the workspace. Preferences are saved only on request.");
@@ -923,14 +923,14 @@ namespace VaumisDevLauncher
             desktopActionHeading.Visible=codexSelected;
             desktopLaunchState.Visible=codexSelected&&!String.IsNullOrEmpty(desktopLaunchEvidence);
             string previousLaunch;if(!sourceText.TryGetValue(desktopLaunchState,out previousLaunch)||previousLaunch!=(desktopLaunchEvidence??""))desktopLaunchState.Text=desktopLaunchEvidence??"";
-            string cliHeading=codexSelected?"Codex CLI":"Claude CLI";
+            string cliHeading=codexSelected?"Codex CLI":"Claude Code CLI";
             if(cliActionHeading.Text!=cliHeading)cliActionHeading.Text=cliHeading;
             desktopHome.AccessibleName=L("Open Codex Desktop");
             desktopHelp.Visible=codexSelected;desktopHelp.Enabled=!closing;
             desktopDetailsCheck.Visible=desktopDetailsOpen.Visible=codexSelected;
             claudeDesktopClientsCheck.Visible=claudeDesktopClientsOpen.Visible=true;
             desktopRepair.Visible=codexSelected&&idle&&desktopRepairSuggested;desktopRepair.Enabled=idle;
-            string openTitle=codexSelected?"Open Codex CLI":"Open Claude CLI";
+            string openTitle=codexSelected?"Open Codex CLI":"Open Claude Code CLI";
             string oldTitle;
             if(!sourceText.TryGetValue(launch,out oldTitle)||oldTitle!=openTitle)launch.Text=openTitle;
             claudeCheck.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text)&&!claudeState.DisconnectPending;
@@ -972,10 +972,10 @@ namespace VaumisDevLauncher
                 if(desktopNetworkBusy)desktopCaption="Cancelling…";
             }
             SetStatusButton((WorkspaceButton)daily,ToneFor(codexState,true,codexBusy,valid),codexCaption,"Codex CLI");
-            SetStatusButton(claudeCheck,ToneFor(claudeState,false,claudeBusy,valid),claudeCaption,"Claude Code");
+            SetStatusButton(claudeCheck,ToneFor(claudeState,false,claudeBusy,valid),claudeCaption,"Claude Code CLI");
             SetStatusButton(desktopCheck,desktopNetworkBusy?"busy":desktopTone,desktopCaption,"Codex Desktop");
             SetStatusButton(desktopDetailsCheck,desktopNetworkBusy?"busy":desktopTone,desktopCaption,"Codex Desktop");
-            SetStatusButton((WorkspaceButton)scan,cliTone,codexSelected?codexCaption:claudeCaption,codexSelected?"Codex CLI":"Claude Code");
+            SetStatusButton((WorkspaceButton)scan,cliTone,codexSelected?codexCaption:claudeCaption,codexSelected?"Codex CLI":"Claude Code CLI");
             SetToolState(desktopStateText,desktopNetworkBusy?"busy":desktopTone,desktopRegistration!=null||desktopTone=="error"||desktopEvidence=="Cancelled"?desktopEvidence:null);
             SetToolState(codexStateText,((WorkspaceButton)daily).StatusTone,((WorkspaceButton)daily).StatusTone=="error"?codexState.Status:codexState.Route!=null&&codexState.Guard.IsFresh()?codexState.Auth?(codexState.Doctor?"Network checks passed":"WebSocket or HTTP not confirmed."):"Local sign-in not confirmed":null);
             SetToolState(claudeStateText,claudeCheck.StatusTone,claudeState.InstallerResult!=null||claudeCheck.StatusTone=="error"?claudeState.Status:claudeState.Route!=null&&claudeState.Guard.IsFresh()?claudeState.Auth?"HTTPS and local sign-in verified; model not tested.":"Local sign-in not confirmed":null);
@@ -2553,7 +2553,7 @@ namespace VaumisDevLauncher
                 d.desktopHome.PerformClick();if(graphical!=0||checkAndLaunch!=0||open!=0||d.codexOpen.Enabled)return false;
                 d.desktopCheck.PerformClick();if(desktopChecks!=1||graphical!=0||checkAndLaunch!=0||open!=0)return false;
                 d.ShowPage("Connection");d.desktopDetailsCheck.PerformClick();if(desktopChecks!=2||graphical!=0||checkAndLaunch!=0||open!=0)return false;d.ShowPage("Home");
-                d.chooseClaude.PerformClick();if(d.tool.Text!="Claude Code"||d.chooseCodex.SelectedClient||!d.chooseClaude.SelectedClient||d.desktopHome.Visible||d.daily.Visible||!d.claudeCheck.Visible)return false;
+                d.chooseClaude.PerformClick();if(d.tool.Text!="Claude Code CLI"||d.chooseCodex.SelectedClient||!d.chooseClaude.SelectedClient||d.desktopHome.Visible||d.daily.Visible||!d.claudeCheck.Visible)return false;
                 d.chooseCodex.PerformClick();if(d.tool.Text!="Codex CLI"||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
                 d.quickTheme.PerformClick();if(d.theme.Text!="Light")return false;
                 TraceTest("Light palette across all pages");
@@ -2615,7 +2615,7 @@ namespace VaumisDevLauncher
                 TraceTest("Launch failure state: codexFresh="+d.codexState.Guard.IsFresh()+"; claudeStage="+d.claudeState.Stage+"; logEntry="+d.log.Text.Contains("[claude] CLI launch stopped: synthetic Win32 error 5"));
                 if(!d.codexState.Guard.IsFresh()||d.claudeState.Stage!="Check failed"||!d.log.Text.Contains("[claude] CLI launch stopped: synthetic Win32 error 5"))return false;
                 TraceTest("Launch failure layout: log="+d.log.Visible+"; mode="+d.mode.Visible+"; folder="+d.folder.Visible+"; desktopCheck="+d.desktopDetailsCheck.Visible+"; desktopOpen="+d.desktopDetailsOpen.Visible+"; scan="+d.scan.Text+"; desktopHeading="+d.desktopActionHeading.Visible+"; cliHeading="+d.cliActionHeading.Text+"; managedPreview="+d.managedCliPreview);
-                if(!d.log.Visible||d.mode.Visible||d.folder.Visible||d.desktopDetailsCheck.Visible||d.desktopDetailsOpen.Visible||d.scan.Text!="Connection failed"||d.desktopActionHeading.Visible||d.cliActionHeading.Text!="Claude CLI")return false;
+                if(!d.log.Visible||d.mode.Visible||d.folder.Visible||d.desktopDetailsCheck.Visible||d.desktopDetailsOpen.Visible||d.scan.Text!="Connection failed"||d.desktopActionHeading.Visible||d.cliActionHeading.Text!="Claude Code CLI")return false;
                 d.BeginActivity("claude",true,"Checking repair eligibility");d.Stage(2,"2 / 6   Verify client startup");d.SetActivityStep("Validating recovered client");
                 if(!d.activityOwner.Visible||!d.activityStep.Visible||!d.activityProgress.Visible||d.activityProgress.Value!=2||d.activityOwner.Text!="Claude Code"||d.activityStep.Text!="Validating recovered client"||!d.log.Text.Contains("[claude] Validating recovered client"))return false;
                 var translationProbe=new Label{Text="Not checked",Visible=false};d.Controls.Add(translationProbe);d.RegisterText(translationProbe);d.SetLanguage("fa");d.SetToolState(translationProbe,"warning","Connection not verified");if(translationProbe.Text!=d.L("Connection not verified"))return false;d.SetLanguage("en");if(translationProbe.Text!="Connection not verified")return false;d.SetLanguage("fa");d.SetActivityStep("4 / 6   Check selected network route");if(!d.homeActivity.Text.Contains("بررسی مسیر شبکه")||d.homeActivity.Text.Contains("Check selected network route"))return false;d.SetActivityStep("Downloading official Claude Code package.");if(d.homeActivityOwner.Visible||d.homeActivityElapsed.RightToLeft!=RightToLeft.No||d.homeActivity.Text.IndexOf("Claude Code",StringComparison.Ordinal)<0)return false;d.SetLanguage("en");
