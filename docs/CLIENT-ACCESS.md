@@ -39,13 +39,15 @@ The latest user-device run showed Codex CLI HTTPS and official Doctor HTTP/WebSo
 
 Claude Desktop registration succeeded but its integrity probe returned exit 97. In the previous implementation, non-Store package validation rejected any manifest with other than exactly one executable application entry, even if a single primary `Claude.exe` was present. The updated check selects exactly one `Claude.exe` entry among manifest applications, keeps package-root containment, Anthropic Authenticode signer, publisher equality, Windows package identity and content-integrity checks, and binds the returned Start menu ID to that manifest entry. Exit 97/99 now has a sanitized explanation. Unknown or ambiguous identities remain blocked; no trust check is bypassed.
 
-Claude Code was not discovered, so no provider network check occurred. The user cancelled WinGet while its output indicated package download. Cancellation before the five-minute process timeout is not proof of installation failure. The launcher now enables WinGet verbose logs and passes the exact OS-resolved route to WinGet with `--proxy` or `--no-proxy`. It checks that the Windows route is consistent for the WinGet source and the official Claude Code download host; mixed routes are refused rather than silently bypassed. Windows App Installer writes verbose logs locally under:
+Claude Code was not discovered, so no provider network check occurred. No valid existing official npm package metadata was present, so automatic repair was unavailable. The final device report shows two explicit WinGet attempts ending immediately with `-1978335230` / `0x8A150002`. Microsoft defines this as `APPINSTALLER_CLI_ERROR_INVALID_CL_ARGUMENTS` (invalid command-line arguments), not cancellation (`0x8A150005`) or download failure (`0x8A150008`). Do not conflate this final result with the separate earlier run that was cancelled during download. The exact rejected argument is not yet known because the supplied report does not include the installed App Installer version or the local verbose parser log.
 
-`%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir`
+The launcher uses the official `Anthropic.ClaudeCode` package, user scope, explicit agreements, verbose logging, and the selected Windows route via `--proxy` or `--no-proxy`; mixed routes are refused rather than silently bypassed. The current report-driven change records a sanitized WinGet version and the validated option names while redacting the proxy value. Windows App Installer writes verbose logs locally under:
 
-Do not paste raw logs: they may contain local paths, source URLs or machine-specific details. After cancellation, check whether the package was installed before starting another installation. The launcher must not infer success from a download-stage message; it verifies local discovery and `claude --version` after the installer exits.
+`%LOCALAPPDATA%\\Packages\\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\\LocalState\\DiagOutputDir`
 
-Microsoft documents `--verbose-logs`, `--log`, and the default log directory in the WinGet install/troubleshooting documentation. Claude Code documents WinGet as a supported Windows installation method. These are installation/diagnostic paths, not proof of account or model access.
+Do not paste raw logs: they may contain local paths, source URLs or machine-specific details. Inspect the local verbose log and recorded App Installer version before another attempt. The launcher must verify local discovery and `claude --version` after the installer exits; a download-stage message is never proof of installation.
+
+Microsoft documents the WinGet return codes, install arguments, proxy options and verbose log location in its official documentation. These are installation/diagnostic paths, not proof of account or model access.
 
 
 ## Managed CLI root-exit diagnosis
