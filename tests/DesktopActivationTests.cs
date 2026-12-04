@@ -104,6 +104,27 @@ internal static class DesktopActivationTests
         var parseInfo=new ProcessStartInfo(DesktopActivation.BundledDoctor().FileName,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(parse))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         var parsed=DiagnosticRunner.Run(parseInfo,15000,System.Threading.CancellationToken.None);
         Check(parsed.ExitCode==0&&parsed.OutputComplete&&!parsed.TimedOut&&(parsed.StandardOutput??parsed.Output).Trim()=="PARSE_OK","actual bundled diagnostic PowerShell syntax");
+        Check(DesktopActivation.ClaudeDesktopInventoryStatus(Report("PRESENT"))=="package present; identity and Code access not verified","Claude presence is not entitlement or trust");
+        Check(DesktopActivation.ClaudeDesktopInventoryStatus(Report("MISSING")).Contains("other installation types not checked"),"missing package does not exclude other installs");
+        Check(DesktopActivation.ClaudeDesktopInventoryStatus(Report("UNHEALTHY"))=="registered package unhealthy","Claude package health");
+        Check(DesktopActivation.ClaudeDesktopInventoryStatus(Report("PRESENT\nMISSING"))=="unknown","ambiguous Claude evidence rejected");
+        var claudeReport=Report("PRESENT");claudeReport.TimedOut=true;
+        Check(DesktopActivation.ClaudeDesktopInventoryStatus(claudeReport)=="unknown","Claude timeout fails closed");
+        claudeReport=Report("PRESENT");claudeReport.OutputComplete=false;
+        Check(DesktopActivation.ClaudeDesktopInventoryStatus(claudeReport)=="unknown","incomplete Claude inventory rejected");
+        claudeReport=Report("PRESENT");claudeReport.ExitCode=1;
+        Check(DesktopActivation.ClaudeDesktopInventoryStatus(claudeReport)=="unknown","failed Claude inventory rejected");
+        claudeReport=Report("PRESENT");claudeReport.StandardOutput="MISSING";
+        Check(DesktopActivation.ClaudeDesktopInventoryStatus(claudeReport).StartsWith("registered package not found"),"Claude inventory uses stdout");
+        var claudeInventory=DesktopActivation.ClaudeDesktopInventory();
+        string claudeScript=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(claudeInventory.Arguments.Split(' ')[4]));
+        Check(!claudeInventory.UseShellExecute&&claudeScript.Contains("Get-AppxPackage -Name 'Claude'")&&!claudeScript.Contains("OpenAI.Codex")&&!claudeScript.Contains("Remove-AppxPackage"),"independent read-only Claude inventory");
+        Check(DesktopActivation.SelectId(Report(id))==id&&!DesktopActivation.CanRequest("claude","System",id,true),"Codex identity and provider isolation retained");
+        payload=Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(claudeScript));
+        parse="$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('"+payload+"')); $tokens=$null; $errors=$null; [void][System.Management.Automation.Language.Parser]::ParseInput($s,[ref]$tokens,[ref]$errors); if($errors.Count -ne 0){ exit 1 }; 'PARSE_OK'";
+        parseInfo=new ProcessStartInfo(claudeInventory.FileName,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(parse))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+        parsed=DiagnosticRunner.Run(parseInfo,15000,System.Threading.CancellationToken.None);
+        Check(parsed.ExitCode==0&&parsed.OutputComplete&&!parsed.TimedOut&&(parsed.StandardOutput??parsed.Output).Trim()=="PARSE_OK","Claude inventory PowerShell syntax");
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
