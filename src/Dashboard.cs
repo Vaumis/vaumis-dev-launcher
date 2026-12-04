@@ -2656,7 +2656,7 @@ namespace VaumisDevLauncher
         }
         private void MaintainCodexReadiness()
         {
-            if(offlineMode||closing||codexRefresh!=null||updating||launchPending||(activityRunning&&activityClient=="codex"))return;
+            if(offlineMode||closing||codexRefresh!=null||updating||launchPending||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0||(activityRunning&&activityClient=="codex"))return;
             if(codexState.Route==null||!codexState.Auth||!codexState.Doctor||codexState.WebsiteWarning||(!codexRecoveryPending&&!codexState.Guard.IsFresh()&&!CanRecoverExpiredCodex()))return;
             if(codexRefreshClock.ElapsedMilliseconds>=codexRefreshDue)RefreshCodexReadiness();
         }
@@ -2782,7 +2782,7 @@ namespace VaumisDevLauncher
         }
         private void MaintainClaudeReadiness()
         {
-            if(!managedCliPreview||offlineMode||closing||claudeRefresh!=null||updating||launchPending||(activityRunning&&activityClient=="claude"))return;
+            if(!managedCliPreview||offlineMode||closing||claudeRefresh!=null||updating||launchPending||Interlocked.CompareExchange(ref networkNotificationPending,0,0)!=0||(activityRunning&&activityClient=="claude"))return;
             if(claudeState.Route==null||claudeState.Exe==null||claudeState.Folder==null||(!claudeRecoveryPending&&claudeRecoveryAttempts<RouteSessionGuard.MaxAutomaticRecoveryAttempts&&!claudeState.Guard.IsFresh()))return;
             if(claudeRefreshClock.ElapsedMilliseconds>=claudeRefreshDue)RefreshClaudeReadiness();
         }
@@ -2923,7 +2923,7 @@ namespace VaumisDevLauncher
         {
             if(desktopRecoveryPending)
             {
-                if(!offlineMode&&desktopRefresh==null&&desktopRefreshClock.ElapsedMilliseconds>=desktopRefreshDue&&DesktopCanCheck())RefreshDesktopReadiness();
+                if(!offlineMode&&Interlocked.CompareExchange(ref networkNotificationPending,0,0)==0&&desktopRefresh==null&&desktopRefreshClock.ElapsedMilliseconds>=desktopRefreshDue&&DesktopCanCheck())RefreshDesktopReadiness();
                 return;
             }
             if(desktopVerifiedRoute==null)return;
