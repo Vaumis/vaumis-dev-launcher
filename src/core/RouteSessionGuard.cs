@@ -7,6 +7,16 @@ namespace VaumisDevLauncher
     // The clock is monotonic in production and injectable for offline tests.
     internal sealed class RouteSessionGuard
     {
+        internal const int MaxAutomaticRecoveryAttempts=5;
+        // Conservative backoff: no tight retry loop and no model requests.
+        internal static int RecoveryDelayMilliseconds(int attempt)
+        {
+            if(attempt<=1)return 30000;
+            if(attempt==2)return 60000;
+            if(attempt==3)return 120000;
+            return 300000;
+        }
+
         private readonly object gate = new object();
         private readonly Func<long> clock;
         private readonly long maxAgeMs;
