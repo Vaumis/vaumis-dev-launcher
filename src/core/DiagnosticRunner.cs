@@ -282,6 +282,59 @@ namespace VaumisDevLauncher
             }
         }
 
+        // Own only sessions created through this registry. No external process lookup.
+        internal sealed class OwnedCliRegistry : IDisposable
+        {
+            private readonly object gate=new object();
+            private readonly List<OwnedInteractiveSession> codex=new List<OwnedInteractiveSession>();
+            private readonly List<OwnedInteractiveSession> claude=new List<OwnedInteractiveSession>();
+            private bool closed;
+            private List<OwnedInteractiveSession> Select(string client)
+            {
+                if(client=="codex")return codex;
+                if(client=="claude")return claude;
+                throw new ArgumentException("Unknown CLI client.","client");
+            }
+            internal OwnedInteractiveSession Start(string client,ProcessStartInfo psi,CancellationToken token)
+            {
+                lock(gate)
+                {
+                    if(closed)throw new ObjectDisposedException("OwnedCliRegistry");
+                    var sessions=Select(client);
+                    var session=StartOwnedInteractive(psi,token);
+                    try{sessions.Add(session);return session;}
+                    catch{session.Dispose();throw;}
+                }
+            }
+            internal int RunningRoots(string client)
+            {
+                lock(gate)
+                {
+                    int count=0;
+                    foreach(var session in Select(client))if(session.IsRootRunning)count++;
+                    return count;
+                }
+            }
+            private static void Stop(List<OwnedInteractiveSession> sessions)
+            {
+                foreach(var session in sessions)session.Dispose();
+                sessions.Clear();
+            }
+            // Explicit forceful cleanup only, after the caller has handled user confirmation.
+            internal void Disconnect(string client)
+            {
+                lock(gate){Stop(Select(client));}
+            }
+            public void Dispose()
+            {
+                lock(gate)
+                {
+                    closed=true;
+                    Stop(codex);Stop(claude);
+                }
+            }
+        }
+
         internal static OwnedInteractiveSession StartOwnedInteractive(ProcessStartInfo psi,CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
