@@ -1801,9 +1801,9 @@ namespace VaumisDevLauncher
         // claude.ai is the optional web sign-in surface, not the model API host.
         // An origin HTTP 403 there is advisory only after api.anthropic.com passed.
         // Proxy denial, TLS failure, rate limiting and explicit access restrictions remain blocking.
-        private static bool IsAdvisoryClaudeWebsiteFailure(Uri endpoint,HttpsProbe result)
+        private static bool IsAdvisoryClaudeWebsiteFailure(bool apiReachable,Uri endpoint,HttpsProbe result)
         {
-            return endpoint!=null&&endpoint.Scheme=="https"&&endpoint.Host=="claude.ai"&&endpoint.AbsolutePath=="/"&&
+            return apiReachable&&endpoint!=null&&endpoint.Scheme=="https"&&endpoint.Host=="claude.ai"&&endpoint.AbsolutePath=="/"&&
                 result!=null&&result.Status==403&&result.ExitCode==0&&(result.ConnectStatus==0||result.ConnectStatus==200);
         }
         // Only the existing official npm package, exact stable version, standard user prefix.
@@ -2101,7 +2101,7 @@ namespace VaumisDevLauncher
                             WriteActivity("[codex] Public website transport check incomplete. Collecting official diagnostics on the unchanged route; this is not a successful connection.");
                             continue;
                         }
-                        if(selectedTool=="claude"&&claudeApiReachable&&IsAdvisoryClaudeWebsiteFailure(endpoint,result))
+                        if(selectedTool=="claude"&&claudeApiReachable&&IsAdvisoryClaudeWebsiteFailure(claudeApiReachable,endpoint,result))
                         {
                             websiteWarning=true;
                             WriteActivity("[claude] claude.ai returned origin HTTP 403 after api.anthropic.com was reachable. Continuing only for explicit manual CLI troubleshooting; account and model access remain unverified.");
@@ -2296,12 +2296,13 @@ namespace VaumisDevLauncher
                    IsAdvisoryWebsiteFailure("codex",route,new Uri("https://auth.openai.com/"),new HttpsProbe(0,0,28,"fixture")))return false;
             }
             var claudeSite=new Uri("https://claude.ai/"),anthropicApi=new Uri("https://api.anthropic.com/");
-            if(!IsAdvisoryClaudeWebsiteFailure(claudeSite,new HttpsProbe(403,0,0,"fixture"))||
-               !IsAdvisoryClaudeWebsiteFailure(claudeSite,new HttpsProbe(403,200,0,"fixture"))||
-               IsAdvisoryClaudeWebsiteFailure(anthropicApi,new HttpsProbe(403,200,0,"fixture"))||
-               IsAdvisoryClaudeWebsiteFailure(claudeSite,new HttpsProbe(403,407,0,"fixture"))||
-               IsAdvisoryClaudeWebsiteFailure(claudeSite,new HttpsProbe(451,200,0,"fixture"))||
-               IsAdvisoryClaudeWebsiteFailure(claudeSite,new HttpsProbe(403,200,35,"fixture")))return false;
+            if(!IsAdvisoryClaudeWebsiteFailure(true,claudeSite,new HttpsProbe(403,0,0,"fixture"))||
+               !IsAdvisoryClaudeWebsiteFailure(true,claudeSite,new HttpsProbe(403,200,0,"fixture"))||
+               IsAdvisoryClaudeWebsiteFailure(false,claudeSite,new HttpsProbe(403,200,0,"fixture"))||
+               IsAdvisoryClaudeWebsiteFailure(true,anthropicApi,new HttpsProbe(403,200,0,"fixture"))||
+               IsAdvisoryClaudeWebsiteFailure(true,claudeSite,new HttpsProbe(403,407,0,"fixture"))||
+               IsAdvisoryClaudeWebsiteFailure(true,claudeSite,new HttpsProbe(451,200,0,"fixture"))||
+               IsAdvisoryClaudeWebsiteFailure(true,claudeSite,new HttpsProbe(403,200,35,"fixture")))return false;
             TraceTest("Recovery fixtures");
             if(!RecoveryFixtureTest())return false;
             TraceTest("Independent wide/compact layout fixture");
@@ -3002,7 +3003,7 @@ namespace VaumisDevLauncher
                     }
                     if(!probe.Reachable)
                     {
-                        if(apiReachable&&IsAdvisoryClaudeWebsiteFailure(endpoints[i],probe))
+                        if(apiReachable&&IsAdvisoryClaudeWebsiteFailure(apiReachable,endpoints[i],probe))
                         {
                             websiteWarning=true;
                             Write("[claude] claude.ai origin HTTP 403; api.anthropic.com remains reachable. Keeping explicit CLI troubleshooting available; no account or model access inferred.");
