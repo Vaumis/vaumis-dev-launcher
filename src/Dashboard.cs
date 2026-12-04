@@ -1236,13 +1236,13 @@ namespace VaumisDevLauncher
             var state=client=="codex"?codexState:claudeState;
             return managedCliPreview&&!closing&&(managedPendingLaunch==client||ownedCli.ActiveTrees(client)>0||state.Route!=null||(client=="codex"&&(codexRecoveryPending||codexRefresh!=null))||(active!=null&&activityRunning&&activityIsCli&&activityClient==client&&!updating));
         }
-        private void DisconnectOwnedCli(string client)
+        private void DisconnectOwnedCli(string client,bool confirmedOfflineFixture=false)
         {
             if(closing)return;
             try
             {
                 if(!CanDisconnectOwnedCli(client))return;
-                if(MessageBox.Show(this,L("Exit active work in the official client first. Disconnect will stop all remaining launcher-owned processes for this CLI."),L("Disconnect"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
+                if(!(offlineMode&&confirmedOfflineFixture)&&MessageBox.Show(this,L("Exit active work in the official client first. Disconnect will stop all remaining launcher-owned processes for this CLI."),L("Disconnect"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
                 if(closing)return;
                 var state=client=="codex"?codexState:claudeState;
                 if(client=="codex")codexDisconnectGeneration++;else claudeDisconnectGeneration++;
@@ -2134,7 +2134,7 @@ namespace VaumisDevLauncher
                 if (d.progress.Value != 0 || !d.daily.Enabled) return false;
                 if(d.launch.Enabled||d.desktop.Enabled||d.cancel.Enabled)return false;
                 TraceTest("Shown-window action test");
-                return UserActionSmokeTest();
+                return UserActionSmokeTest()&&ManagedPreviewSmokeTest();
             }
         }
         private static bool RecoveryFixtureTest()
@@ -2216,6 +2216,48 @@ namespace VaumisDevLauncher
                 }
                 }
                 d.Close();
+            }
+        }
+        private static bool ManagedPreviewSmokeTest()
+        {
+            TraceTest("Managed preview isolation and cancellation fixture");
+            using(var d=new Dashboard(true,null,null,null,null,true))
+            {
+                d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
+                d.Show();Application.DoEvents();d.ShowPage("Home");
+                if(d.openAiActions.RowCount!=6||d.anthropicActions.RowCount!=3||!d.codexDisconnect.Visible||d.codexDisconnect.Enabled)return false;
+                var route=new RouteProfile(null);
+                foreach(var state in new[]{d.codexState,d.claudeState})
+                {
+                    state.Route=route;state.Exe="synthetic.exe";state.Auth=true;
+                    state.Doctor=state==d.codexState;
+                    if(!state.Guard.TryComplete(state.Guard.Begin()))return false;
+                }
+                d.RenderUpdate();
+                if(!d.codexOpen.Enabled||!d.claudeOpen.Enabled||!d.codexDisconnect.Enabled)return false;
+                d.codexState.Guard.Invalidate();d.codexRecoveryPending=true;
+                d.codexRefreshDue=d.codexRefreshClock.ElapsedMilliseconds+30000;d.RenderUpdate();
+                if(d.codexOpen.Enabled||!d.codexDisconnect.Enabled||!d.claudeOpen.Enabled)return false;
+                using(var other=new CancellationTokenSource())
+                {
+                    d.active=other;d.BeginActivity("claude",true,"Synthetic Claude check");
+                    d.RenderUpdate();if(!d.codexDisconnect.Enabled)return false;
+                    int generation=d.DisconnectGeneration("codex");
+                    d.DisconnectOwnedCli("codex",true);
+                    if(other.IsCancellationRequested||d.codexRecoveryPending||d.codexState.Route!=null||d.codexRefreshDue!=Int64.MaxValue||d.DisconnectGeneration("codex")!=generation+1||!d.claudeState.Guard.IsFresh()||d.claudeState.Route!=route)return false;
+                    d.EndActivity("Synthetic check finished");d.active=null;
+                }
+                d.managedPendingLaunch="codex";d.launchPending=true;d.RenderUpdate();
+                if(!d.codexDisconnect.Enabled)return false;
+                int pendingGeneration=d.DisconnectGeneration("codex");
+                d.DisconnectOwnedCli("codex",true);
+                if(d.DisconnectGeneration("codex")==pendingGeneration||!d.claudeState.Guard.IsFresh())return false;
+                d.managedPendingLaunch=null;d.launchPending=false;d.RenderUpdate();
+                d.chooseClaude.PerformClick();Application.DoEvents();
+                if(d.codexDisconnect.Visible||!d.claudeDisconnect.Visible||!d.claudeDesktopInventoryButton.Visible)return false;
+                d.DisconnectOwnedCli("claude",true);
+                if(d.claudeState.Guard.IsFresh()||d.claudeOpen.Enabled||d.claudeDisconnect.Enabled)return false;
+                d.Close();return true;
             }
         }
         private static bool UserActionSmokeTest()
