@@ -1482,11 +1482,12 @@ namespace VaumisDevLauncher
                             if(entry.Value!=state)continue;
                             int exit;
                             if(!entry.Key.TryGetRootExit(out exit))continue;
-                            string evidence=ownedCli.RunningRoots(client)>0?"Latest CLI process is running; model connectivity is not continuously verified.":ownedCli.ActiveTrees(client)>0?"CLI root ended; owned descendants remain active.":exit==0?"Latest CLI process ended.":DiagnosticRunner.IsConsoleControlExit(exit)?"CLI console interrupted; source unknown.":"Latest CLI process ended with an error. Review diagnostics.";
+                            int runningRoots=ownedCli.RunningRoots(client),activeTrees=ownedCli.ActiveTrees(client),activeProcesses=ownedCli.ActiveProcesses(client);
+                            string evidence=runningRoots>0?"Latest CLI process is running; model connectivity is not continuously verified.":activeTrees>0?"CLI root ended; owned descendants remain active.":exit==0?"Latest CLI process ended.":DiagnosticRunner.IsConsoleControlExit(exit)?"CLI console interrupted; source unknown.":"Latest CLI process ended with an error. Review diagnostics.";
                             managedObservations.Remove(entry.Key);
                             state.Session=evidence;
                             if(CurrentCheck==state)sessionStatus.Text=state.Session;
-                            Write("["+client+"] Managed CLI root exited; exit code "+exit+"; "+DiagnosticRunner.DescribeInteractiveExit(exit)+".");
+                            Write("["+client+"] Managed CLI root exited; exit code "+exit+"; running roots="+runningRoots+"; active owned trees="+activeTrees+"; active owned processes="+activeProcesses+"; explicit disconnect pending="+state.DisconnectPending+"; "+DiagnosticRunner.DescribeInteractiveExit(exit)+". No automatic restart or termination was issued.");
                         }
                         int reaped=ownedCli.ReapCompleted(client);
                         if(reaped>0&&ownedCli.ActiveTrees(client)==0&&state.Session=="CLI root ended; owned descendants remain active.")
