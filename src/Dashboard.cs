@@ -21,7 +21,7 @@ namespace VaumisDevLauncher
         private readonly WorkspaceScrollRail logRail=new WorkspaceScrollRail{AccessibleName="Diagnostic report scroll"};
         private Label proxyLabel;
         private readonly WorkspaceButton chooseCodex=new WorkspaceButton{Text="Codex",Provider="OpenAI",Glyph="Clients"},chooseClaude=new WorkspaceButton{Text="Claude Code CLI",Provider="Anthropic",Glyph="Claude"};
-        private readonly WorkspaceButton cancelDetails=new WorkspaceButton{Text="Cancel"},quickTheme=new WorkspaceButton{Text="Switch theme",Glyph="Theme"};
+        private readonly WorkspaceButton cancelDetails=new WorkspaceButton{Text="Cancel"};
         private readonly Label readinessSummary=new Label(),homeSession=new Label(),diagnosticStatus=new Label();
         private readonly Label activityOwner=new Label(),activityStep=new Label(),activityElapsed=new Label(),homeActivity=new Label(),homeActivityOwner=new Label(),homeActivityElapsed=new Label();
         private readonly FlowLayoutPanel homeActivityRow=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Top,WrapContents=true,Visible=false,Margin=new Padding(0)};
@@ -32,7 +32,6 @@ namespace VaumisDevLauncher
         private string activityClient;
         private bool activityRunning,activityIsCli;
         private long activityLastHeartbeat;
-        private readonly WorkspaceButton reportIssue=new WorkspaceButton{Text="Diagnostic details"};
         private readonly WorkspaceButton desktopHome=new WorkspaceButton{Text="Open selected client",Glyph="Launch"},desktopCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},codexOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"},claudeCheck=new WorkspaceButton{Text="Check environment",Glyph="Check"},claudeOpen=new WorkspaceButton{Text="Open selected client",Glyph="Launch"};
         private readonly WorkspaceButton desktopStopMonitoring=new WorkspaceButton{Text="Stop Desktop monitoring",Enabled=false};
         private readonly WorkspaceButton claudeDesktopInventoryButton=new WorkspaceButton{Text="Check environment",Glyph="Check"};
@@ -291,10 +290,6 @@ namespace VaumisDevLauncher
             desktopHome.Click+=delegate{if(!DesktopCanOpen())return;if(desktopOverride!=null)desktopOverride();else OpenDesktop(true);};
             ConfigureLabel(desktopHint,"Desktop uses its own network settings. CLI checks are separate.");desktopHint.Tag="muted";AddWide(home,desktopHint);
             cancel.Dock=DockStyle.Top;cancel.Visible=false;cancel.Margin=new Padding(3,2,3,4);AddWide(home,cancel);
-            var connectionLink=reportIssue;connectionLink.Click+=delegate{ShowPage("Connection");};
-            var advancedLink=new WorkspaceButton{Text="Advanced settings"};advancedLink.Click+=delegate{ShowPage("Settings");ShowSettingsSection("Privacy and diagnostics");};
-            quickTheme.Click+=delegate{theme.SelectedIndex=theme.SelectedIndex==0?1:0;};
-            AddWide(home,Actions(connectionLink,advancedLink,quickTheme));
             var routes=NewPage("Connection","Connection","");
             var live=Card();AddTitle(live,"Live diagnostic activity");
             ConfigureLabel(activityOwner,"Not checked");activityOwner.Font=new Font("Segoe UI Semibold",11F);
@@ -382,7 +377,7 @@ namespace VaumisDevLauncher
             settingsSections.Add("Appearance",new Control[]{appearance,preferences});settingsSections.Add("Software updates",new Control[]{releaseCard});settingsSections.Add("Privacy and diagnostics",new Control[]{ready});settingsSections.Add("Install preview",new Control[]{install});
             RegisterText(this);
             status.TextChanged+=delegate{if(!translating){string value;if(sourceText.TryGetValue(status,out value)){CurrentCheck.Status=value;diagnosticStatus.Text=value;}}};
-            sessionStatus.TextChanged+=delegate{if(!translating){sourceText[sessionStatus]=sessionStatus.Text;CurrentCheck.Session=sessionStatus.Text;RenderWorkspaceState();}};
+            sessionStatus.TextChanged+=delegate{if(!translating){string value;if(sourceText.TryGetValue(sessionStatus,out value)){CurrentCheck.Session=value;RenderWorkspaceState();}}};
             ShowSettingsSection("Appearance");
             language.SelectedIndexChanged+=delegate{SetLanguage(UiLanguage.CodeAt(language.SelectedIndex));};
             autoUpdates.CheckedChanged+=delegate{nextAutomaticCheck=autoUpdates.Checked?DateTime.UtcNow.AddSeconds(3):DateTime.MaxValue;};
@@ -1032,7 +1027,6 @@ namespace VaumisDevLauncher
             string summary=connectionTone=="busy"?"Checking environment":!valid?"Network settings need attention":connectionTone=="success"?"Readiness checks passed":connectionTone=="warning"||connectionTone=="error"?"Review check results":"Ready to check";
             string prior;if(!sourceText.TryGetValue(readinessSummary,out prior)||prior!=summary)readinessSummary.Text=summary;
             readinessSummary.Tag=connectionTone=="success"?"success-text":connectionTone=="error"?"error-text":connectionTone=="warning"?"warning-text":"muted";ApplyTheme(readinessSummary,theme.Text!="Light");
-            reportIssue.Tag=connectionTone=="warning"||connectionTone=="error"||desktopTone=="error"?"attention":"secondary";ApplyTheme(reportIssue,theme.Text!="Light");
             string session;if(sourceText.TryGetValue(sessionStatus,out session))
             {
                 homeSession.Visible=session!="No session started by this launcher.";
@@ -2572,6 +2566,16 @@ namespace VaumisDevLauncher
                 d.Close();return true;
             }
         }
+        private static bool HomeContainsButtonText(Control root,string text)
+        {
+            if(root==null)return false;
+            foreach(Control child in root.Controls)
+            {
+                if(child is Button&&String.Equals(child.Text,text,StringComparison.Ordinal))return true;
+                if(HomeContainsButtonText(child,text))return true;
+            }
+            return false;
+        }
         private static bool UserActionSmokeTest()
         {
             int check=0,checkAndLaunch=0,open=0,graphical=0,desktopChecks=0;
@@ -2580,6 +2584,7 @@ namespace VaumisDevLauncher
                 d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
                 TraceTest("Show window");
                 d.Show();Application.DoEvents();d.ShowPage("Home");
+                if(HomeContainsButtonText(d.pages["Home"],"Diagnostic details")||HomeContainsButtonText(d.pages["Home"],"Advanced settings")||HomeContainsButtonText(d.pages["Home"],"Switch theme"))return false;
                 if(d.anthropicActions.RowCount!=4||d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2)return false;
                 if(d.claudeDesktopClientsCheck.Parent==null||d.claudeDesktopClientsOpen.Parent==null||d.claudeDesktopClientsCheck.Enabled||d.claudeDesktopClientsOpen.Enabled)return false;
                 TraceTest("Window shown");
@@ -2613,7 +2618,7 @@ namespace VaumisDevLauncher
                 d.ShowPage("Connection");d.desktopDetailsCheck.PerformClick();if(desktopChecks!=2||graphical!=0||checkAndLaunch!=0||open!=0)return false;d.ShowPage("Home");
                 d.chooseClaude.PerformClick();if(d.tool.Text!="Claude Code CLI"||d.chooseCodex.SelectedClient||!d.chooseClaude.SelectedClient||d.desktopHome.Visible||d.daily.Visible||!d.claudeCheck.Visible)return false;
                 d.chooseCodex.PerformClick();if(d.tool.Text!="Codex CLI"||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
-                d.quickTheme.PerformClick();if(d.theme.Text!="Light")return false;
+                d.theme.SelectedItem="Light";if(d.theme.Text!="Light")return false;
                 TraceTest("Light palette across all pages");
                 if(!SystemInformation.HighContrast)
                 {
@@ -2633,7 +2638,7 @@ namespace VaumisDevLauncher
                     }
                 }
                 TraceTest("Restore dark palette after localization matrix");
-                d.ShowPage("Home");d.quickTheme.PerformClick();if(d.theme.Text!="Dark")return false;
+                d.ShowPage("Home");d.theme.SelectedItem="Dark";if(d.theme.Text!="Dark")return false;
                 TraceTest("Manual route invalidation and recovery");
                 d.mode.SelectedItem="Manual";if(d.daily.Enabled||d.desktopHome.Enabled)return false;d.desktopHome.PerformClick();if(graphical!=0||desktopChecks!=2)return false;d.proxy.Text="http://127.0.0.1:8080";if(!d.daily.Enabled)return false;d.mode.SelectedItem="System";
                 TraceTest("Connection fault state and localized evidence");
@@ -2643,7 +2648,7 @@ namespace VaumisDevLauncher
                 TraceTest("Diagnostic result mirror");
                 d.status.Text="Synthetic result";if(d.diagnosticStatus.Text!="Synthetic result")return false;
                 TraceTest("Session status survives provider switching");
-                d.sessionStatus.Text="Latest CLI process ended.";if(d.codexState.Session!="Latest CLI process ended.")return false;d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.SetLanguage("fa");if(d.homeSession.Text!=d.L("Latest CLI process ended."))return false;d.SetLanguage("en");if(d.homeSession.Text!="Latest CLI process ended.")return false;
+                d.SetLanguage("fa");d.sessionStatus.Text="Latest CLI process ended.";if(d.sourceText[d.sessionStatus]!="Latest CLI process ended."||d.codexState.Session!="Latest CLI process ended."||d.sessionStatus.Text!=d.L("Latest CLI process ended."))return false;d.ShowPage("Home");if(!d.homeSession.Visible||d.homeSession.Text!=d.L("Latest CLI process ended."))return false;d.SetLanguage("en");if(d.sessionStatus.Text!="Latest CLI process ended."||d.homeSession.Text!="Latest CLI process ended.")return false;
                 d.chooseClaude.PerformClick();TraceTest("Session status after selecting Claude");if(d.homeSession.Visible)return false;d.chooseCodex.PerformClick();TraceTest("Session status after returning to Codex: visible="+d.homeSession.Visible+"; home="+d.homeSession.Text+"; state="+d.codexState.Session+"; current="+d.CurrentCheck.Session+"; source="+d.sourceText[d.sessionStatus]+"; language="+d.uiLanguage);if(!d.homeSession.Visible||d.homeSession.Text!="Latest CLI process ended.")return false;d.ShowPage("Connection");
                 TraceTest("Pre-readiness launch gate: launch="+d.launch.Enabled+"; checks="+check+"; launches="+checkAndLaunch+"; codexFresh="+d.codexState.Guard.IsFresh()+"; auth="+d.codexState.Auth+"; doctor="+d.codexState.Doctor+"; route="+(d.codexState.Route!=null));if(checkAndLaunch!=0||check!=2||d.launch.Enabled)return false;
                 TraceTest("Synthetic readiness guard generation");
