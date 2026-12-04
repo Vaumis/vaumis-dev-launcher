@@ -138,8 +138,14 @@ internal static class InteractiveLaunchTests
                     Check(registry.RunningRoots("codex")==2&&registry.RunningRoots("claude")==1,"registry separates providers");
                     registry.Disconnect("codex");
                     Check(firstRoot.WaitForExit(8000)&&secondRoot.WaitForExit(8000),"all selected provider roots stopped");
+                    Stopwatch exitAccounting=Stopwatch.StartNew();
+                    while(registry.ActiveTrees("codex")!=0&&exitAccounting.ElapsedMilliseconds<8000)Thread.Sleep(25);
+                    Check(registry.ActiveTrees("codex")==0,"owned accounting confirms selected jobs empty");
+                    int observedExit;
+                    Check(codexOne.TryGetRootExit(out observedExit)&&observedExit==1,"explicit termination retains exit evidence");
                     Check(registry.RunningRoots("codex")==0&&registry.RunningRoots("claude")==1,"other provider remains active");
-                    registry.Disconnect("codex");
+                    Check(registry.Disconnect("codex"),"repeated disconnect confirms empty jobs");
+                    Check(registry.ReapCompleted("codex")==2,"only confirmed empty selected jobs released");
                     Check(independent.IsRootRunning,"unregistered session not affected");
                     registry.Dispose();
                     Check(claudeRoot.WaitForExit(8000)&&independent.IsRootRunning,"registry close stops only owned sessions");
@@ -161,7 +167,11 @@ internal static class InteractiveLaunchTests
                 while(finished.HasActiveProcesses&&settle.ElapsedMilliseconds<2000)Thread.Sleep(25);
                 Check(registry.ReapCompleted("codex")==1&&tree.HasActiveProcesses,"only empty tree reaped");
                 registry.Disconnect("codex");
-                Check(!tree.HasActiveProcesses,"explicit cleanup releases owned job");
+                Stopwatch stoppedTree=Stopwatch.StartNew();
+                while(tree.HasActiveProcesses&&stoppedTree.ElapsedMilliseconds<8000)Thread.Sleep(25);
+                Check(!tree.HasActiveProcesses,"explicit cleanup confirms descendant exit before releasing handle");
+                Check(registry.Disconnect("codex")&&registry.ReapCompleted("codex")==1,"confirmed empty descendant tree is released");
+                Check(registry.ActiveTrees("codex")==0,"no active owned trees after cleanup");
             }
             Console.WriteLine("PASS: "+count+" interactive-launch assertions");
             return 0;
