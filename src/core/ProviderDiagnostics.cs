@@ -113,6 +113,10 @@ namespace VaumisDevLauncher
                 evidence=="Possible transport interruption"+suffix||
                 evidence=="Possible transport timeout; Possible transport interruption"+suffix;
         }
+        internal static bool CodexSameRouteRetryEligible(ProbeResult result)
+        {
+            return CodexTransientRetryEligible(result)||CodexWebSocketWarningRetryEligible(result);
+        }
         // A successful HTTP probe with a WebSocket-only warning can be rechecked once.
         // Never retry on access/auth denial, TLS rejection, unknown schemas, or failed checks.
         internal static bool CodexWebSocketWarningRetryEligible(ProbeResult result)
