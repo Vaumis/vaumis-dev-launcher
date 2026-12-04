@@ -2161,6 +2161,25 @@ namespace VaumisDevLauncher
                 if(!d.desktopHome.Enabled||!d.codexOpen.Enabled)return false;
                 d.LoseDesktopReadiness("Desktop found; connection not verified.","warning");d.RenderUpdate();
                 if(d.desktopHome.Enabled||d.desktopCheck.StatusTone!="warning"||!d.codexOpen.Enabled)return false;
+                TraceTest("CLI renewal preserves launch and independent Desktop state");
+                dg=d.desktopGuard.Begin();if(!d.desktopGuard.TryComplete(dg))return false;
+                d.RecordDesktopNetworkSuccess(desktopRoute);d.RenderUpdate();
+                long cg;if(!d.codexState.Guard.TryCaptureFresh(out cg))return false;
+                var cliRoute=d.codexState.Route;string cliExe=d.codexState.Exe,cliSession=d.codexState.Session;
+                d.ScheduleCodexRefresh();
+                using(var refreshingCli=new CancellationTokenSource())
+                {
+                    d.codexRefresh=refreshingCli;d.RenderUpdate();
+                    if(!d.codexOpen.Enabled||!d.desktopHome.Enabled||d.codexRefreshDue<=d.codexRefreshClock.ElapsedMilliseconds)return false;
+                    if(!d.codexState.Guard.TryRenew(cg))return false;
+                    d.RenderUpdate();
+                    if(!d.codexOpen.Enabled||d.codexState.Route!=cliRoute||d.codexState.Exe!=cliExe||d.codexState.Session!=cliSession||d.desktopVerifiedRoute!=desktopRoute)return false;
+                    d.StopCodexRefresh();if(!refreshingCli.IsCancellationRequested)return false;
+                    d.codexRefresh=null;
+                }
+                if(!d.codexState.Guard.TryCaptureFresh(out cg)||!d.codexState.Guard.TryRevoke(cg))return false;
+                d.RenderUpdate();if(d.codexOpen.Enabled||!d.desktopHome.Enabled)return false;
+                d.LoseDesktopReadiness("Desktop found; connection not verified.","warning");
                 d.desktopActivationPending=null;d.chooseClaude.PerformClick();d.ShowPage("Connection");
                 d.ShowPage("Home");if(!d.installClaude.Visible)return false;d.mode.SelectedItem="Manual";d.RenderUpdate();if(d.installClaude.Enabled)return false;d.mode.SelectedItem="System";
                 d.ShowPage("Settings");d.ShowSettingsSection("Privacy and diagnostics");
