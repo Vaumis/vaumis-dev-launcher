@@ -114,6 +114,7 @@ internal static class DiagnosticRunnerTests
         string warningJson=doctorJson.Replace("\"overallStatus\":\"ok\"","\"overallStatus\":\"warning\"").Replace("\"status\":\"ok\",\"details\"","\"status\":\"warning\",\"details\"");
         structured.Output=warningJson;
         Check(ProviderDiagnostics.CodexWebSocketWarningRetryEligible(structured),"isolated WebSocket warning permits one recheck");
+        Check(ProviderDiagnostics.CodexSameRouteRetryEligible(structured),"CLI and Desktop share the same strict retry policy");
         structured.Output=warningJson.Replace("must-not-be-logged","HTTP 403");
         Check(!ProviderDiagnostics.CodexWebSocketWarningRetryEligible(structured),"WebSocket denial never retried");
         structured.Output=warningJson.Replace("must-not-be-logged","certificate validation failed");
