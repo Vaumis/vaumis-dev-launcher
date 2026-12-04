@@ -102,6 +102,11 @@ internal static class RouteSessionGuardTests
         g.Invalidate();Check(!g.TryComplete(recovery)&&!g.IsFresh(),"network change cancels pending recovery");
         first=g.Begin();Check(g.TryComplete(first)&&g.TryCaptureRefresh(out captured,out started),"capture before overlong warning");
         now+=1000;Check(!g.TryBeginRefreshRecovery(captured,started,out recovery),"overlong warning cannot authorize recovery");
+        Check(RouteSessionGuard.RecoveryDelayMilliseconds(1)==30000,"first transient retry waits 30 seconds");
+        Check(RouteSessionGuard.RecoveryDelayMilliseconds(2)==60000,"second transient retry waits 60 seconds");
+        Check(RouteSessionGuard.RecoveryDelayMilliseconds(3)==120000,"third transient retry waits 120 seconds");
+        Check(RouteSessionGuard.RecoveryDelayMilliseconds(4)==300000&&RouteSessionGuard.RecoveryDelayMilliseconds(50)==300000,"retry backoff caps at five minutes");
+        Check(RouteSessionGuard.MaxAutomaticRecoveryAttempts==5,"automatic recovery attempts are bounded");
         bool threw = false;
         try { new RouteSessionGuard(0); } catch (ArgumentOutOfRangeException) { threw = true; }
         Check(threw, "invalid age rejected");
