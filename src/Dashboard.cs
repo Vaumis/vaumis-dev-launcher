@@ -2364,6 +2364,8 @@ namespace VaumisDevLauncher
                 d.StartPosition=FormStartPosition.Manual;
                 d.Location=new Point(10,10);
                 d.Show();
+                if(d.anthropicActions.RowCount!=4||d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2)return false;
+                if(!d.claudeDesktopClientsCheck.Visible||d.claudeDesktopClientsCheck.Enabled||d.claudeDesktopClientsOpen.Enabled)return false;
                 foreach(var size in new[]{new Size(1100,740),new Size(820,600),new Size(1920,1080)})
                 {
                 d.Size=size;
