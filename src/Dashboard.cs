@@ -1241,7 +1241,10 @@ namespace VaumisDevLauncher
             if(closing)return;
             try
             {
-                if(!CanDisconnectOwnedCli(client))return;
+                bool canDisconnect;
+                try{canDisconnect=CanDisconnectOwnedCli(client);}
+                catch(Exception){canDisconnect=managedCliPreview&&!closing;}
+                if(!canDisconnect)return;
                 if(!(offlineMode&&confirmedOfflineFixture)&&MessageBox.Show(this,L("Exit active work in the official client first. Disconnect will stop all remaining launcher-owned processes for this CLI."),L("Disconnect"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
                 if(closing)return;
                 var state=client=="codex"?codexState:claudeState;
@@ -1252,7 +1255,7 @@ namespace VaumisDevLauncher
                 state.Reset();
                 ownedCli.Disconnect(client);
                 foreach(var entry in new List<KeyValuePair<DiagnosticRunner.OwnedInteractiveSession,ClientCheck>>(managedObservations))if(entry.Value==state)managedObservations.Remove(entry.Key);
-                state.Session="Launcher-owned CLI sessions disconnected.";
+                state.Session="Launcher-owned CLI termination requested; final process exit not independently verified.";
                 if(CurrentCheck==state)sessionStatus.Text=state.Session;
                 Write("["+client+"] Explicit managed CLI disconnect requested.");
             }
@@ -1275,13 +1278,25 @@ namespace VaumisDevLauncher
                     if(CurrentCheck==owner)sessionStatus.Text=owner.Session;
                     Write("["+(owner==codexState?"codex":"claude")+"] Managed CLI root exited; exit code "+exit+"; "+DiagnosticRunner.DescribeInteractiveExit(exit)+".");
                 }
-                ownedCli.ReapCompleted("codex");ownedCli.ReapCompleted("claude");
+                foreach(string client in new[]{"codex","claude"})
+                {
+                    int reaped=ownedCli.ReapCompleted(client);
+                    var state=client=="codex"?codexState:claudeState;
+                    if(reaped>0&&ownedCli.ActiveTrees(client)==0&&state.Session=="CLI root ended; owned descendants remain active.")
+                    {
+                        state.Session="All observed launcher-owned CLI processes ended.";
+                        if(CurrentCheck==state)sessionStatus.Text=state.Session;
+                        Write("["+client+"] Last observed owned process tree ended.");
+                    }
+                }
                 codexDisconnect.Enabled=CanDisconnectOwnedCli("codex");
                 claudeDisconnect.Enabled=CanDisconnectOwnedCli("claude");
             }
             catch(Exception)
             {
-                codexDisconnect.Enabled=claudeDisconnect.Enabled=false;
+                // A failed observation is not proof of disconnection. Keep explicit
+                // cleanup available independently of job accounting or provider status.
+                codexDisconnect.Enabled=claudeDisconnect.Enabled=managedCliPreview&&!closing;
             }
         }
         private static void AddToolRow(TableLayoutPanel grid,int row,string name,Button check,Button open)
