@@ -147,6 +147,29 @@ internal static class DesktopActivationTests
         parseInfo=new ProcessStartInfo(registrationInfo.FileName,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(parse))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         parsed=DiagnosticRunner.Run(parseInfo,15000,System.Threading.CancellationToken.None);
         Check(parsed.ExitCode==0&&parsed.OutputComplete&&!parsed.TimedOut&&(parsed.StandardOutput??parsed.Output).Trim()=="PARSE_OK","Claude registration PowerShell syntax");
+        var integrityInfo=DesktopActivation.ClaudeDesktopIntegrity();
+        string integrityScript=System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(integrityInfo.Arguments.Split(' ')[4]));
+        Check(integrityScript.Contains("VerifyContentIntegrityAsync")&&integrityScript.Contains("FindPackageForUser")&&integrityScript.Contains("Claude_pzs8sxrjxfjjc")&&!integrityScript.Contains("OpenAI.Codex"),"Claude integrity checks exact provider");
+        Check(integrityScript.Contains("SignatureKind -ne 'Store'")&&integrityScript.Contains("IsDevelopmentMode")&&integrityScript.Contains("VerifyIsOK"),"Claude integrity fails closed on untrusted package");
+        Check(integrityScript.IndexOf("if (-not $task.Result)",StringComparison.Ordinal)<integrityScript.IndexOf("Get-StartApps",StringComparison.Ordinal)&&integrityScript.Contains("$current[0].PackageFullName -ne $p[0].PackageFullName"),"Claude integrity verified before registration and package rechecked");
+        for(int code=91;code<=96;code++){var refused=Report(claudeId);refused.ExitCode=code;Check(DesktopActivation.SelectClaudeDesktopId(refused)==null,"failed integrity cannot authorize activation");}
+        payload=Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(integrityScript));
+        parse="$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('"+payload+"')); $tokens=$null; $errors=$null; [void][System.Management.Automation.Language.Parser]::ParseInput($s,[ref]$tokens,[ref]$errors); if($errors.Count -ne 0){ exit 1 }; 'PARSE_OK'";
+        parseInfo=new ProcessStartInfo(integrityInfo.FileName,"-NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(parse))){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+        parsed=DiagnosticRunner.Run(parseInfo,15000,System.Threading.CancellationToken.None);
+        Check(parsed.ExitCode==0&&parsed.OutputComplete&&!parsed.TimedOut&&(parsed.StandardOutput??parsed.Output).Trim()=="PARSE_OK","Claude integrity PowerShell syntax");
+        bool crossRejected=false;
+        try{DesktopActivation.RequestClaudeAsync(id,System.Threading.CancellationToken.None);}catch(ArgumentException){crossRejected=true;}
+        Check(crossRejected,"Claude broker rejects Codex identity before contacting OS");
+        crossRejected=false;
+        try{DesktopActivation.RequestAsync(claudeId,System.Threading.CancellationToken.None);}catch(ArgumentException){crossRejected=true;}
+        Check(crossRejected,"Codex broker rejects Claude identity before contacting OS");
+        using(var cancelledClaude=new System.Threading.CancellationTokenSource())
+        {
+            cancelledClaude.Cancel();bool cancelledBeforeBroker=false;
+            try{DesktopActivation.RequestClaudeAsync(claudeId,cancelledClaude.Token).GetAwaiter().GetResult();}catch(OperationCanceledException){cancelledBeforeBroker=true;}
+            Check(cancelledBeforeBroker,"cancelled Claude request never contacts broker");
+        }
         Console.WriteLine("PASS: "+count+" desktop-activation assertions");
         return 0;
     }
