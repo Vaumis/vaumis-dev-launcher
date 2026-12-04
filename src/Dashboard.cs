@@ -2610,7 +2610,9 @@ namespace VaumisDevLauncher
                 d.ShowPage("Connection");
                 TraceTest("Synthetic launch failure handling");
                 d.RecordLaunchFailure("CLI could not be started. Verify again.","synthetic Win32 error 5");
+                TraceTest("Launch failure state: codexFresh="+d.codexState.Guard.IsFresh()+"; claudeStage="+d.claudeState.Stage+"; logEntry="+d.log.Text.Contains("[claude] CLI launch stopped: synthetic Win32 error 5"));
                 if(!d.codexState.Guard.IsFresh()||d.claudeState.Stage!="Check failed"||!d.log.Text.Contains("[claude] CLI launch stopped: synthetic Win32 error 5"))return false;
+                TraceTest("Launch failure layout: log="+d.log.Visible+"; mode="+d.mode.Visible+"; folder="+d.folder.Visible+"; desktopCheck="+d.desktopDetailsCheck.Visible+"; desktopOpen="+d.desktopDetailsOpen.Visible+"; scan="+d.scan.Text+"; desktopHeading="+d.desktopActionHeading.Visible+"; cliHeading="+d.cliActionHeading.Text+"; managedPreview="+d.managedCliPreview);
                 if(!d.log.Visible||d.mode.Visible||d.folder.Visible||d.desktopDetailsCheck.Visible||d.desktopDetailsOpen.Visible||d.scan.Text!="Connection failed"||d.desktopActionHeading.Visible||d.cliActionHeading.Text!="Claude Code")return false;
                 d.BeginActivity("claude",true,"Checking repair eligibility");d.Stage(2,"2 / 6   Verify client startup");d.SetActivityStep("Validating recovered client");
                 if(!d.activityOwner.Visible||!d.activityStep.Visible||!d.activityProgress.Visible||d.activityProgress.Value!=2||d.activityOwner.Text!="Claude Code"||d.activityStep.Text!="Validating recovered client"||!d.log.Text.Contains("[claude] Validating recovered client"))return false;
