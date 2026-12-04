@@ -284,6 +284,29 @@ namespace VaumisDevLauncher
         internal static uint Request(string id)
         {
             if (!IsSupportedId(id)) throw new ArgumentException("Unsupported package identity.");
+            return RequestRegisteredApplication(id);
+        }
+        // Only the distinct Claude registration is accepted here. The caller must
+        // independently confirm fresh package integrity before requesting activation.
+        internal static System.Threading.Tasks.Task<uint> RequestClaudeAsync(string id,System.Threading.CancellationToken token)
+        {
+            if(!IsClaudeDesktopId(id))throw new ArgumentException("Unsupported Claude package identity.");
+            var completion=new System.Threading.Tasks.TaskCompletionSource<uint>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+            var worker=new System.Threading.Thread(delegate()
+            {
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    completion.TrySetResult(RequestRegisteredApplication(id));
+                }
+                catch(OperationCanceledException){completion.TrySetCanceled();}
+                catch(Exception ex){completion.TrySetException(ex);}
+            });
+            worker.IsBackground=true;worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.Start();
+            return completion.Task;
+        }
+        private static uint RequestRegisteredApplication(string id)
+        {
             Type type = Type.GetTypeFromCLSID(new Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C"), true);
             object instance = Activator.CreateInstance(type);
             try
