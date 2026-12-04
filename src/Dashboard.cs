@@ -2522,6 +2522,8 @@ namespace VaumisDevLauncher
                 d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-2000,-2000);
                 TraceTest("Show window");
                 d.Show();Application.DoEvents();d.ShowPage("Home");
+                if(d.anthropicActions.RowCount!=4||d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2)return false;
+                if(!d.claudeDesktopClientsCheck.Visible||d.claudeDesktopClientsCheck.Enabled||d.claudeDesktopClientsOpen.Enabled)return false;
                 TraceTest("Window shown");
                 d.Size=new Size(1920,1080);d.PerformLayout();Application.DoEvents();
                 if(((WorkspacePage)d.pages["Home"]).ContentWidth>900||d.daily.Width>900||d.chooseCodex.Width>450||d.chooseClaude.Width>450)return false;
