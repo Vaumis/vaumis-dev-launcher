@@ -14,6 +14,8 @@ namespace VaumisDevLauncher
         private long verifiedAt;
         private bool pending;
         private bool verified;
+        private bool refreshCaptured;
+        private long refreshStartedAt;
 
         internal RouteSessionGuard(long maxAgeMs)
             : this(maxAgeMs, NewClock()) { }
@@ -39,6 +41,7 @@ namespace VaumisDevLauncher
                 generation++;
                 pending = true;
                 verified = false;
+                refreshCaptured = false;
                 return generation;
             }
         }
@@ -50,6 +53,7 @@ namespace VaumisDevLauncher
                 generation++;
                 pending = false;
                 verified = false;
+                refreshCaptured = false;
             }
         }
 
@@ -81,6 +85,7 @@ namespace VaumisDevLauncher
             {
                 if(capturedGeneration!=generation||!IsFresh())return false;
                 verifiedAt=clock();
+                refreshCaptured=false;
                 generation++;
                 return true;
             }
@@ -93,7 +98,9 @@ namespace VaumisDevLauncher
             lock(gate)
             {
                 long now=clock();
-                if(capturedGeneration!=generation||pending||startedAt<verifiedAt||now<startedAt||now-startedAt>=maxAgeMs)return false;
+                if(capturedGeneration!=generation||pending||!refreshCaptured||startedAt!=refreshStartedAt)return false;
+                refreshCaptured=false;
+                if(startedAt<verifiedAt||now<startedAt||now-startedAt>=maxAgeMs)return false;
                 verifiedAt=now;verified=true;generation++;return true;
             }
         }
@@ -102,7 +109,8 @@ namespace VaumisDevLauncher
         {
             lock(gate)
             {
-                capturedGeneration=generation;startedAt=clock();return IsFresh();
+                capturedGeneration=generation;startedAt=clock();
+                refreshCaptured=IsFresh();refreshStartedAt=startedAt;return refreshCaptured;
             }
         }
 
@@ -125,6 +133,7 @@ namespace VaumisDevLauncher
                 if (now < verifiedAt || now - verifiedAt >= maxAgeMs)
                 {
                     verified = false;
+                    if(now<verifiedAt)refreshCaptured=false;
                     return false;
                 }
                 return true;
