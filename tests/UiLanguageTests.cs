@@ -56,7 +56,7 @@ internal static class UiLanguageTests
             "Windows opens Claude Desktop using its own network settings. Verify Code access in the official app. Existing sessions are not restarted. Open the app?"})
         {
             if(!UiLanguage.HasTranslation(code,key)){Console.WriteLine("Missing preview translation: "+code+" / "+key);return 25;}
-            if(code!="en"&&key!="Claude CLI"&&key!="Claude Desktop"&&UiLanguage.Translate(code,key)==key)return 26;
+            if(code!="en"&&key!="Claude CLI"&&key!="Claude Code CLI"&&key!="Claude Desktop"&&UiLanguage.Translate(code,key)==key)return 26;
             count++;
         }
         if(UiLanguage.Translate("fa","Disconnect")!="قطع اتصال"||UiLanguage.Translate("fa","Stop Desktop monitoring")=="Stop Desktop monitoring")return 27;count++;
