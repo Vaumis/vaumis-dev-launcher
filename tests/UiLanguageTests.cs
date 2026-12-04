@@ -50,6 +50,7 @@ internal static class UiLanguageTests
             "Desktop monitoring stopped. Close the official app to end its connection.","Desktop monitoring stopped. An already-issued Windows activation may still complete.",
             "CLI termination requested; waiting for owned process exit.","CLI termination not confirmed. Retry Disconnect or exit the owned console.",
             "All launcher-owned CLI processes ended; other sessions unchanged.","All observed launcher-owned CLI processes ended.","CLI root ended; owned descendants remain active.",
+            "claude.ai HTTP 403; API host responded. CLI account/model access unverified.","claude.ai HTTP 403; API host responded. Desktop session/model access unverified.",
             "Cancelled; an issued Windows activation may still complete.",
             "Exit active work in the official client first. Disconnect will stop all remaining launcher-owned processes for this CLI.",
             "Exit active work in the official clients first. Closing the launcher will stop remaining launcher-owned CLI processes.",
