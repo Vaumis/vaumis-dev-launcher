@@ -18,6 +18,8 @@ internal static class DiagnosticRunnerTests
         {
             if (args[0] == "--instant") { Console.WriteLine("INSTANT"); return 0; }
             Thread.Sleep(250);
+            if (args[0] == "--short-wait") { Thread.Sleep(2800); return 0; }
+            if (args[0] == "--owned-child") { using (Process child = Process.Start(Child("--short-wait"))) { Console.WriteLine(child.Id); Console.Out.Flush(); } return 0; }
             if (args[0] == "--ok") { Console.WriteLine("SYNTHETIC OUT"); Console.Error.WriteLine("SYNTHETIC ERR"); return 0; }
             if (args[0] == "--live") { Console.Write("STAGE ONE\r"); Console.Out.Flush(); Thread.Sleep(1800); Console.WriteLine("STAGE TWO"); return 0; }
             if (args[0] == "--wait") { Thread.Sleep(15000); return 0; }
@@ -35,6 +37,20 @@ internal static class DiagnosticRunnerTests
         bool ended = false;
         try { using (Process p = Process.GetProcessById(descendant)) ended = p.WaitForExit(3000); } catch (ArgumentException) { ended = true; }
         Check(ended, "owned descendant terminated after parent exits");
+        using(var registry=new DiagnosticRunner.OwnedCliRegistry())
+        {
+            var owned=registry.Start("codex",Child("--owned-child"),CancellationToken.None);
+            Check(owned.WaitForRootExit(5000),"managed CLI root exit observed");
+            int rootExit;
+            Check(owned.TryGetRootExit(out rootExit)&&rootExit==0,"managed CLI root exit code retained");
+            Check(registry.RunningRoots("codex")==0,"managed CLI root no longer running");
+            Check(registry.ActiveTrees("codex")==1&&registry.ActiveProcesses("codex")>=1,"descendant remains in owned job after root exits");
+            Check(registry.ReapCompleted("codex")==0,"root exit alone does not reap live descendants");
+            Stopwatch childWait=Stopwatch.StartNew();
+            while(registry.ActiveProcesses("codex")>0&&childWait.ElapsedMilliseconds<6000)Thread.Sleep(100);
+            Check(registry.ActiveProcesses("codex")==0,"owned descendant exits naturally");
+            Check(registry.ReapCompleted("codex")==1&&registry.ActiveTrees("codex")==0,"completed job is reaped only after all descendants exit");
+        }
         ProbeResult longLine = DiagnosticRunner.Run(Child("--long-line"), 5000, CancellationToken.None);
         Check(!longLine.OutputComplete && longLine.Output.Length <= 24000, "unbounded line capped");
         ProbeResult ok = DiagnosticRunner.Run(Child("--ok"), 5000, CancellationToken.None);
