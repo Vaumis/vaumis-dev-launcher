@@ -1229,8 +1229,9 @@ namespace VaumisDevLauncher
         {
             var combo=(ComboBox)sender;
             bool selected=(e.State & DrawItemState.Selected)!=0 && (e.State & DrawItemState.ComboBoxEdit)==0;
-            Color bg=selected?SystemColors.Highlight:combo.BackColor;
-            Color fg=selected?SystemColors.HighlightText:combo.ForeColor;
+            bool light=theme.Text=="Light"&&!SystemInformation.HighContrast;
+            Color bg=selected?(light?WorkspaceLight.Selected:SystemColors.Highlight):combo.BackColor;
+            Color fg=selected?(light?WorkspaceLight.Ink:SystemColors.HighlightText):combo.ForeColor;
             using(var brush=new SolidBrush(bg)) e.Graphics.FillRectangle(brush,e.Bounds);
             if(e.Index>=0)
                 TextRenderer.DrawText(e.Graphics,(combo==language?combo.GetItemText(combo.Items[e.Index]):L(combo.GetItemText(combo.Items[e.Index]))),e.Font,combo==mode?Rectangle.Inflate(e.Bounds,-7,0):e.Bounds,fg,
@@ -2062,6 +2063,11 @@ namespace VaumisDevLauncher
                 d.chooseCodex.PerformClick();if(d.tool.Text!="Codex CLI"||!d.chooseCodex.SelectedClient||d.chooseClaude.SelectedClient)return false;
                 d.quickTheme.PerformClick();if(d.theme.Text!="Light")return false;
                 TraceTest("Light palette across all pages");
+                if(!SystemInformation.HighContrast)
+                {
+                    if(d.navigation["Home"].Parent.BackColor!=WorkspaceLight.Rail||d.navigation["Home"].BackColor!=WorkspaceLight.Selected)return false;
+                    if(d.openAiActions.BackColor!=WorkspaceLight.Card||d.desktopCheck.ForeColor!=WorkspaceLight.Muted)return false;
+                }
                 foreach(string lang in new[]{"fa","en"})
                 {
                     d.SetLanguage(lang);
