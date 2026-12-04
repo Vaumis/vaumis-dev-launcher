@@ -14,6 +14,7 @@ namespace VaumisDevLauncher
         private long verifiedAt;
         private bool pending;
         private bool verified;
+        private bool naturallyExpired;
         private bool refreshCaptured;
         private long refreshStartedAt;
 
@@ -41,6 +42,7 @@ namespace VaumisDevLauncher
                 generation++;
                 pending = true;
                 verified = false;
+                naturallyExpired = false;
                 refreshCaptured = false;
                 return generation;
             }
@@ -53,6 +55,7 @@ namespace VaumisDevLauncher
                 generation++;
                 pending = false;
                 verified = false;
+                naturallyExpired = false;
                 refreshCaptured = false;
             }
         }
@@ -65,6 +68,7 @@ namespace VaumisDevLauncher
                 verifiedAt = clock();
                 pending = false;
                 verified = true;
+                naturallyExpired = false;
                 return true;
             }
         }
@@ -101,7 +105,7 @@ namespace VaumisDevLauncher
                 if(capturedGeneration!=generation||pending||!refreshCaptured||startedAt!=refreshStartedAt)return false;
                 refreshCaptured=false;
                 if(startedAt<verifiedAt||now<startedAt||now-startedAt>=maxAgeMs)return false;
-                verifiedAt=now;verified=true;generation++;return true;
+                verifiedAt=now;verified=true;naturallyExpired=false;generation++;return true;
             }
         }
 
@@ -124,6 +128,29 @@ namespace VaumisDevLauncher
             }
         }
 
+        // Natural age expiry is not a user/network revocation. A caller may
+        // begin one independent full check, but no launch is authorized until it passes.
+        internal bool HasNaturallyExpiredAuthorization()
+        {
+            lock(gate)
+            {
+                if(IsFresh()||pending||!naturallyExpired||refreshCaptured)return false;
+                long now=clock();
+                if(now<verifiedAt||now-verifiedAt<maxAgeMs){naturallyExpired=false;return false;}
+                return true;
+            }
+        }
+        internal bool TryBeginExpiredRecovery(out long scanGeneration)
+        {
+            lock(gate)
+            {
+                scanGeneration=generation;
+                if(!HasNaturallyExpiredAuthorization())return false;
+                scanGeneration=Begin();
+                return true;
+            }
+        }
+
         internal bool IsFresh()
         {
             lock (gate)
@@ -133,6 +160,7 @@ namespace VaumisDevLauncher
                 if (now < verifiedAt || now - verifiedAt >= maxAgeMs)
                 {
                     verified = false;
+                    naturallyExpired=now>=verifiedAt;
                     if(now<verifiedAt)refreshCaptured=false;
                     return false;
                 }
