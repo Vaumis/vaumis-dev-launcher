@@ -735,13 +735,8 @@ namespace VaumisDevLauncher
             return new ProcessStartInfo(winget,"install --id Anthropic.ClaudeCode --exact --source winget --scope user --silent"+nonInteractive+" --accept-package-agreements --accept-source-agreements --verbose-logs "+route.WinGetProxyArguments)
                 {UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         }
-        internal static string ClaudeInstallCompatibility(string installHelp,RouteProfile route,out bool disableInteractivity)
+        private static HashSet<string> WinGetAdvertisedOptions(string installHelp)
         {
-            disableInteractivity=false;
-            if(route==null)return "Selected Windows network route is unavailable; no installation request was sent.";
-            if(String.IsNullOrWhiteSpace(installHelp)||installHelp.Length>65536)
-                return "Windows App Installer command capabilities could not be verified. No installation request was sent.";
-
             // WinGet prints comma-separated aliases in the first column, then at least two
             // spaces before the description. Only the install command's own table is evidence.
             const string optionName=@"(?:--[A-Za-z0-9][A-Za-z0-9-]*|-[A-Za-z0-9?])";
@@ -751,7 +746,15 @@ namespace VaumisDevLauncher
                 installHelp,optionRow,System.Text.RegularExpressions.RegexOptions.Multiline|System.Text.RegularExpressions.RegexOptions.CultureInvariant))
                 foreach(string name in row.Groups["names"].Value.Split(','))
                     advertised.Add(name.Trim());
-
+            return advertised;
+        }
+        internal static string ClaudeInstallCompatibility(string installHelp,RouteProfile route,out bool disableInteractivity)
+        {
+            disableInteractivity=false;
+            if(route==null)return "Selected Windows network route is unavailable; no installation request was sent.";
+            if(String.IsNullOrWhiteSpace(installHelp)||installHelp.Length>65536)
+                return "Windows App Installer command capabilities could not be verified. No installation request was sent.";
+            var advertised=WinGetAdvertisedOptions(installHelp);
             string[] required={"--id","--exact","--source","--scope","--silent","--accept-package-agreements","--accept-source-agreements","--verbose-logs"};
             foreach(string option in required)
                 if(!advertised.Contains(option))
@@ -762,6 +765,20 @@ namespace VaumisDevLauncher
             disableInteractivity=advertised.Contains("--disable-interactivity");
             return null;
         }
+        internal static bool? WinGetProxyOptionState(ProbeResult info)
+        {
+            if(info==null||info.TimedOut||!info.OutputComplete||info.ExitCode!=0)return null;
+            // Only the exact, invariant name of WinGet's read-only admin-setting table row is parsed.
+            // Do not report any other --info output (it can contain user paths and source addresses).
+            string output=info.StandardOutput??info.Output??"";
+            if(output.Length==0||output.Length>24001)return null;
+            var rows=System.Text.RegularExpressions.Regex.Matches(output,
+                @"^[ 	]*ProxyCommandLineOptions[ 	]{2,}(?<state>Enabled|Disabled)[ 	]*?$",
+                System.Text.RegularExpressions.RegexOptions.Multiline|System.Text.RegularExpressions.RegexOptions.CultureInvariant|System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if(rows.Count!=1)return null;
+            return String.Equals(rows[0].Groups["state"].Value,"Enabled",StringComparison.OrdinalIgnoreCase);
+        }
+        private const string WinGetProxyOptionBlocked="WinGet blocks command-line route options. No installation request was sent and the network route was not changed.";
         internal static string ClaudeInstallerStage(string snapshot)
         {
             // Fixed English markers only; never export raw console lines, URLs, paths or credentials.
@@ -860,6 +877,17 @@ namespace VaumisDevLauncher
                 bool disableInteractivity;
                 string compatibility=ClaudeInstallCompatibility(installHelp.Output,installRoute,out disableInteractivity);
                 if(compatibility!=null)throw new InvalidOperationException(compatibility);
+                // Help advertises options even when the WinGet admin setting disallows their use.
+                // A confirmed block must not silently switch to an implicit proxy or direct route.
+                var advertised=WinGetAdvertisedOptions(installHelp.Output);
+                string infoArgs=advertised.Contains("--output-locale")?"--info --output-locale en-US":"--info";
+                var adminInfo=new ProcessStartInfo(alias,infoArgs){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+                installRoute.Apply(adminInfo);
+                ProbeResult adminResult=await Task.Run(delegate{return DiagnosticRunner.Run(adminInfo,10000,own.Token);},own.Token);
+                own.Token.ThrowIfCancellationRequested();
+                bool? policy=WinGetProxyOptionState(adminResult);
+                if(policy==false)throw new InvalidOperationException(WinGetProxyOptionBlocked);
+                WriteActivity(policy==true?"WinGet command-line route options are enabled.":"WinGet command-line route setting could not be classified from read-only output.");
                 WriteActivity(disableInteractivity?"WinGet supports required install and route options, including non-interactive mode.":"WinGet supports required install and route options; --disable-interactivity is unavailable, using --silent and explicit agreement acceptance.");
                 WriteActivity("Validated command options: --id --exact --source --scope --silent "+(disableInteractivity?"--disable-interactivity ":"")+"--accept-package-agreements --accept-source-agreements --verbose-logs "+(installRoute.IsDirect?"--no-proxy":"--proxy")+"; proxy value redacted.");
                 ProcessStartInfo installInfo=ClaudeInstallCommand(alias,installRoute,disableInteractivity);installRoute.Apply(installInfo);
@@ -2264,6 +2292,14 @@ namespace VaumisDevLauncher
                 if(SafeWinGetVersion(new ProbeResult{ExitCode=0,OutputComplete=true,StandardOutput="v1.11.350"})!="1.11.350")return false;
                 if(SafeWinGetVersion(new ProbeResult{ExitCode=0,OutputComplete=true,StandardOutput="user=secret"})!="unrecognized")return false;
                 if(SafeWinGetVersion(new ProbeResult{ExitCode=1,OutputComplete=true,StandardOutput="v1.11.350"})!="unverified")return false;
+                const string policyFixture="Admin Setting                     State\r\nProxyCommandLineOptions           Disabled\r\nDefaultProxy                      https://example.invalid/private?token=secret\r\n";
+                if(WinGetProxyOptionState(new ProbeResult{OutputComplete=true,StandardOutput=policyFixture})!=false)return false;
+                if(WinGetProxyOptionState(new ProbeResult{OutputComplete=true,StandardOutput=policyFixture.Replace("Disabled","Enabled")})!=true)return false;
+                if(WinGetProxyOptionState(new ProbeResult{OutputComplete=true,StandardOutput=policyFixture.Replace("Disabled","Désactivé")})!=null)return false;
+                if(WinGetProxyOptionState(new ProbeResult{OutputComplete=true,StandardOutput=policyFixture.Replace("ProxyCommandLineOptions","WrongProxyCommandLineOptions")})!=null)return false;
+                if(WinGetProxyOptionState(new ProbeResult{OutputComplete=true,StandardOutput=policyFixture+policyFixture})!=null)return false;
+                if(WinGetProxyOptionState(new ProbeResult{OutputComplete=false,StandardOutput=policyFixture})!=null)return false;
+                if(WinGetProxyOptionState(new ProbeResult{OutputComplete=true,TimedOut=true,StandardOutput=policyFixture})!=null)return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150008u)}).Contains("download failed"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150011u)}).Contains("Do not bypass"))return false;
                 if(!ClaudeInstallFailure(new ProbeResult{OutputComplete=true,ExitCode=unchecked((int)0x8A150014u)}).Contains("not found"))return false;

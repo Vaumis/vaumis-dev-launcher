@@ -346,6 +346,7 @@ namespace VaumisDevLauncher
             {"Cancelled; an issued Windows activation may still complete.",new[]{"لغو شد؛ درخواست اجرای ارسال‌شده به ویندوز ممکن است همچنان تکمیل شود.","Abgebrochen; ein bereits angeforderter Windows-Start kann noch abgeschlossen werden."}},
             {"Disconnect",new[]{"قطع اتصال","Trennen"}},
             {"Stop launcher CLI",new[]{"توقف CLI لانچر","Launcher-CLI stoppen"}},
+            {"WinGet blocks command-line route options. No installation request was sent and the network route was not changed.",new[]{"WinGet اجازهٔ تعیین مسیر اتصال از خط فرمان را نمی‌دهد. نصب انجام نشد و مسیر اتصال تغییر نکرد.","WinGet blockiert Netzwerkoptionen der Befehlszeile. Keine Installation gestartet, Netzwerkroute unverändert."}},
             {"Stops launcher checks. Does not close the desktop app.",new[]{"فقط بررسی لانچر متوقف می‌شود؛ برنامهٔ دسکتاپ باز می‌ماند.","Stoppt Launcher-Prüfungen. Die Desktop-App bleibt geöffnet."}},
             {"Stop Desktop monitoring",new[]{"توقف بررسی دسکتاپ","Desktop-Überwachung stoppen"}},
             {"Claude CLI",new[]{"Claude CLI","Claude CLI"}},
