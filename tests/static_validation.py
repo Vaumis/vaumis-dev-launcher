@@ -4,6 +4,11 @@ required = ["src/Dashboard.cs", "src/core/RouteSessionGuard.cs", "src/core/CliPa
 for name in required:
     assert (root / name).is_file(), name
 source = "\n".join((root / p).read_text(encoding="utf-8-sig") for p in required if p.endswith(".cs"))
+windows_ci = (root / ".github/workflows/windows-ci.yml").read_text(encoding="utf-8-sig")
+assert "-ExpectedSha256 $hash -RunSelfTest" not in windows_ci, "CI readiness inventory must not repeat installed-copy self-test"
+assert "Check clean development deliverable inventory" in windows_ci, "CI must reject extra package files"
+assert "          path: dist/\n" not in windows_ci, "never upload the whole development directory"
+
 build_script = (root / "scripts/build.ps1").read_text(encoding="utf-8-sig")
 install_test = (root / "tests/InstallPreview.Tests.ps1").read_text(encoding="utf-8-sig")
 validation_script = (root / "scripts/Validate-Development.ps1").read_text(encoding="utf-8-sig")
