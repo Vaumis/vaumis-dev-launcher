@@ -1,48 +1,41 @@
 # VAUMIS Dev Launcher
 
-**Unified AI development launcher for Windows**
+A Windows companion for the official **Codex** and **Claude Code** clients. It checks local installation and network readiness, then lets you open the selected official client yourself. It does not provide its own AI service, subscription, or credentials. This MIT-licensed project is independent of OpenAI and Anthropic.
 
-Independent MIT-licensed connectivity diagnostics and launcher for the installed official Codex and Claude Code clients. Not affiliated with OpenAI or Anthropic.
+> **Development preview.** The release candidate is unsigned. A stable public installer is not available until publisher signing and live device acceptance pass. See [Releases](https://github.com/Vaumis/vaumis-dev-launcher/releases) and the [release gates](docs/RELEASE-GATE.md).
 
-> **Current handoff: 2.4.9 unsigned preview.** 381 automated assertions passed. Signing is deferred; real-device acceptance is pending. [Download the tested ZIP](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47150520297/artifacts/15748798950) (expires 2026-12-10) · [Build verification](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47150520297) · [Installation and acceptance](docs/HANDOFF-2.4.9.md).
+## Quick start
 
-## Preview capabilities
+1. Install the applicable official client and sign in there. The launcher does not supply an account.
+2. In **Home**, choose your project folder and select Codex or Claude.
+3. Select **Connect** for Terminal or Desktop. You can queue the other checks without opening a client.
+4. Select **Open** only after the check passes. The launcher never submits a model prompt.
+5. If necessary, check **Settings → Connection**. Desktop clients use their own Windows network configuration and do not inherit the launcher's manual CLI proxy.
 
-- Windows Forms workspace with a left navigation rail, matte dark/light themes, high-contrast fallback, project selection and six diagnostic stages.
-- Explicit Windows system proxy, manually configured HTTP proxy, or user-selected direct/OS-managed route. No automatic alternate route, no automatic changes to global proxy settings.
-- Bounded HTTPS probes using Windows system curl, official local auth status checks, and Codex Doctor HTTP/WebSocket checks.
-- Stale-verification invalidation on network/power/input changes and a short-lived launch gate.
-- Absolute CLI path selection and explicit launch in an independent Windows console, with a scoped environment.
-- Cancellation, creation-time Windows Job Object containment, explicit handle inheritance, and bounded diagnostic output; no unattended inference or persistent raw diagnostic logs.
-- Optional normal activation of a supported registered Codex Desktop Store package, after an explicit system/OS route check and user confirmation. Manual scoped proxy inheritance is not supported.
+## What the indicators mean
 
-An HTTP response or local auth status is not proof of subscription, VPN use or model readiness. Existing interactive sessions are not managed or terminated. Use authorized networks and supported service regions. No access-control evasion, identity masking, TLS bypass, or account-ban prevention.
+| Result | What it confirms |
+| --- | --- |
+| Installed | The launcher found a local client. |
+| Sign-in unconfirmed | The launcher did not verify a local sign-in to the applicable account. |
+| Network checks passed | The selected checks succeeded. A live model session is not verified. |
+| HTTP 403 | The web endpoint denied the probe. This does not establish why it denied access, your plan, or your location. |
 
-- Optional local preferences (no secrets or persisted verification) and fresh-check daily CLI launch.
-- Selected loopback proxy listener preflight and route re-resolution before verification completes.
+Claude web chat and Claude Code are separate. A Free chat login does not unlock Claude Code. The launcher's Claude CLI path uses an eligible official Claude account; it does not pass inherited alternate API addresses and credentials to that CLI process. That does not alter Windows settings, existing clients or saved credentials. See [Claude Code account requirements](https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-max-or-ultra-plan).
 
-## Build and tests
+**Privacy and safety.** Network checks do not send prompts. Local auth and diagnostic output is classified rather than copying raw account output to the UI. The launcher does not change the system proxy, switch routes automatically, bypass TLS verification, or confirm a subscription based on HTTP results. Review a local report before sharing it. No automatic unsigned executable install or update.
 
-From a trusted source checkout on Windows, double-click `Build-Once.cmd` to open the Builder and select **Build launcher**. It streams the existing offline checks and only enables **Open output** after verifying the output inventory and SHA-256. A failed build never presents existing files as new output. No administrator rights, policy changes, installation, signing or publication are requested. Use your normal Windows execution policy.
+**Build from source.** On Windows, use `Build-Once.cmd` for the graphical builder, or run `powershell.exe -NoProfile -File .\scripts\Build-Launcher.ps1 -Headless`. Build requirements: Windows PowerShell, the 64-bit .NET Framework compiler, and Python. Verified preview output goes to `dist/` only after the offline suite passes. A matching checksum does not authenticate the publisher.
 
-For a console or CI build, run `powershell.exe -NoProfile -File .\scripts\Build-Launcher.ps1 -Headless`. Both modes use the existing build and its lock. Windows PowerShell, the 64-bit .NET Framework compiler and Python are required.
+[Architecture](docs/ARCHITECTURE.md) · [Daily use](docs/DAILY-USE.md) · [Security](SECURITY.md) · [License](LICENSE)
 
-The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/20f32de41f78fcb6388cf0dfa87463b4f23ff622) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47150520297).
+## راهنمای فارسی
 
-Download the development artifact from that run if you need to inspect it (GitHub login may be required; artifacts expire). This is not a signed release. Do not disable Windows security tools to run it. To compile locally, review the source and run `scripts/build.ps1` from an authorized PowerShell environment with the Microsoft .NET Framework compiler installed. Build output is in `dist/`.
+**لانچر توسعهٔ VAUMIS** برای بررسی و اجرای ابزارهای رسمی Codex و Claude Code در ویندوز است. خودش مدل، حساب یا اشتراک ارائه نمی‌دهد. پوشهٔ پروژه را در «خانه» انتخاب کنید، برای ابزار موردنظر «اتصال» را بزنید و فقط پس از تأیید بررسی‌ها «اجرای ابزار» را انتخاب کنید. بررسی‌ها به ترتیب صف اجرا می‌شوند و هیچ ابزار یا درخواست مدلی خودکار اجرا نمی‌شود.
 
-## Release status
+«بررسی شبکه موفق» به معنی دسترسی قطعی به حساب یا مدل نیست. خطای `403` به معنی ردشدن درخواست است و علت آن را مشخص نمی‌کند. ورود رایگان به وب‌سایت Claude هم دسترسی به Claude Code را فعال نمی‌کند. نسخهٔ آزمایشی فعلی امضای ناشر ندارد و نسخهٔ پایدار عمومی نیست.
 
-Codex Desktop/MSIX activation with verified network behavior, authenticated live requests, Claude model readiness, real GUI/DPI validation, restart/reconnect scenarios, security review, broader containment stress tests and signing remain release gates. SOCKS-only and divergent per-host PAC rules are not supported by this integration preview. See [integration notes](docs/INTEGRATION-PREVIEW.md).
-
-[Architecture](docs/ARCHITECTURE.md) · [Release gates](docs/RELEASE-GATE.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Upstream](docs/UPSTREAM.md)
-
-## License
-
-MIT for this repository's original code. Official clients retain their own licenses.
-
-## Preview installation
-Use Settings > Install preview in the verified standalone executable to install for the current user without running a downloaded PowerShell script. See [current handoff](docs/HANDOFF-2.4.9.md). In-app preview notices are manual browser downloads only; executable installation remains trust-gated. The checksum is not publisher authentication.
+## Historical previews
 
 ## 2.4.0 preview
 Includes a dedicated proposed Launch Mark vector icon and in-app stable release discovery. Download/staging is disabled until a trusted publisher identity is enrolled. [Update design](docs/IN-APP-UPDATES.md) · [Brand and signing](docs/BRAND-AND-SIGNING.md). No public Authenticode signature or stable release yet.

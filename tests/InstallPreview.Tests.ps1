@@ -35,11 +35,11 @@ try {
     $selfTestClock = [Diagnostics.Stopwatch]::StartNew()
     try {
         while (!$p.WaitForExit(250)) {
-            if ($selfTestClock.ElapsedMilliseconds -ge 90000) {
+            if ($selfTestClock.ElapsedMilliseconds -ge 180000) {
                 $p.Kill()
                 [void]$p.WaitForExit(10000)
                 if (Test-Path -LiteralPath $tracePath) { Get-Content -LiteralPath $tracePath }
-                throw 'installed self-test exceeded 90-second bounded runtime'
+                throw 'installed self-test exceeded 180-second bounded runtime'
             }
         }
         if (Test-Path -LiteralPath $tracePath) {

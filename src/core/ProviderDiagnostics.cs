@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Collections.Generic;
 using System.Web.Script.Serialization;
@@ -7,9 +8,18 @@ namespace VaumisDevLauncher
     internal enum ClaudeAuthState { Unknown, SignedOut, Configured }
     internal static class ProviderDiagnostics
     {
+        // Process-local only. Never rewrite the user's environment, Claude
+        // settings, managed policy or saved account. Do not pass a gateway
+        // credential to the official API when selecting the account route.
+        internal static void UseOfficialClaudeAccount(ProcessStartInfo child)
+        {
+            if(child.UseShellExecute)throw new ArgumentException("Child environment requires a direct process.");
+            foreach(string key in new[]{"ANTHROPIC_BASE_URL","ANTHROPIC_AUTH_TOKEN","ANTHROPIC_API_KEY"})
+                child.EnvironmentVariables.Remove(key);
+        }
         // Official auth status returns JSON and exit 0/1. Do not retain account
         // fields or confuse local credentials with a successful model request.
-        internal static ClaudeAuthState ClaudeAuth(ProbeResult result)
+        internal static ClaudeAuthState ClaudeAuth(ProbeResult result,bool officialAccountOnly=false)
         {
             string output=result==null?null:result.StandardOutput??result.Output;
             if(result==null||result.TimedOut||!result.OutputComplete||
@@ -31,6 +41,13 @@ namespace VaumisDevLauncher
                 string m=(string)method;
                 if(m=="none"&&result.ExitCode==1)return ClaudeAuthState.SignedOut;
                 if(result.ExitCode!=0)return ClaudeAuthState.Unknown;
+                if(officialAccountOnly)
+                {
+                    object provider;
+                    if(!Object.Equals(loggedIn,true)||(fields.TryGetValue("apiProvider",out provider)&&!Object.Equals(provider,"firstParty")))
+                        return ClaudeAuthState.Unknown;
+                    return m=="claude.ai"||m=="oauth_token"?ClaudeAuthState.Configured:ClaudeAuthState.Unknown;
+                }
                 switch(m)
                 {
                     case "claude.ai": case "oauth_token": case "api_key":
