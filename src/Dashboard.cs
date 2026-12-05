@@ -1411,7 +1411,8 @@ namespace VaumisDevLauncher
             ConfigureLabel(label,"Not checked");label.Tag="muted";label.Anchor=AnchorStyles.Left;
             grid.Controls.Add(label,0,row);grid.SetColumnSpan(label,action==null?3:2);
             if(action==null)return;
-            action.Height=36;action.Dock=DockStyle.Fill;action.Margin=new Padding(3);
+            // Diagnostic rows can grow to wrap text; the button only fills the width.
+            action.Height=36;action.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;action.Margin=new Padding(3);
             grid.Controls.Add(action,2,row);
             // Keep long diagnostics readable beside the action at compact widths.
             Action fitLabel=delegate{
@@ -2596,16 +2597,20 @@ namespace VaumisDevLauncher
                 if(!d.ToolActionsMatchTheirClientRows()||!d.codexDisconnect.Visible||d.codexDisconnect.Enabled)return false;
                 d.language.SelectedIndex=UiLanguage.Index("fa");
                 if(d.codexDisconnect.Text!="توقف CLI لانچر"||d.desktopStopMonitoring.Text!="توقف بررسی دسکتاپ")return false;
-                d.language.SelectedIndex=UiLanguage.Index("en");
                 d.tool.SelectedIndex=1;d.Size=new Size(820,600);
                 d.claudeDesktopInventoryEvidence=String.Concat(System.Linq.Enumerable.Repeat("Synthetic desktop diagnostic entry for validating narrow workspace overflow. ",16));
+                d.SetClaudeInstallOutcome(String.Concat(System.Linq.Enumerable.Repeat(d.L(WinGetProxyOptionBlocked)+" ",8)),false);
                 d.RenderUpdate();Application.DoEvents();
                 var claudeHome=(WorkspacePage)d.pages["Home"];
                 if(!d.anthropicActions.Visible||!claudeHome.ScrollRailVisible||claudeHome.ScrollRange<=0)return false;
+                int[] toolRows=d.anthropicActions.GetRowHeights();
+                if(toolRows[3]<=d.claudeDisconnect.Height+6||d.claudeDisconnect.Height>d.claudeCheck.Height||
+                    d.claudeDesktopStopMonitoring.Height>d.claudeDesktopInventoryButton.Height)return false;
                 claudeHome.SetOffset(Int32.MaxValue);
                 if(claudeHome.ScrollOffset!=claudeHome.ScrollRange)return false;
                 claudeHome.SetOffset(0);
-                d.claudeDesktopInventoryEvidence="Connection not verified";d.tool.SelectedIndex=0;
+                d.claudeDesktopInventoryEvidence="Connection not verified";d.claudeState.Reset();
+                d.language.SelectedIndex=UiLanguage.Index("en");d.tool.SelectedIndex=0;
                 if(d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2||d.claudeDesktopClientsCheck.Parent==null||d.claudeDesktopClientsOpen.Parent==null||d.claudeDesktopClientsState.Parent==null)return false;
                 var route=new RouteProfile(null);
                 foreach(var state in new[]{d.codexState,d.claudeState})
