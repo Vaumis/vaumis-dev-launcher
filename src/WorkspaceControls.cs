@@ -197,7 +197,7 @@ namespace VaumisDevLauncher
         protected override void OnPaint(PaintEventArgs e)
         {
             Color track=SystemInformation.HighContrast?SystemColors.Control:Dark?Color.FromArgb(29,32,36):WorkspaceLight.Rail;
-            Color thumb=SystemInformation.HighContrast?SystemColors.Highlight:Dark?Color.FromArgb(83,92,101):Color.FromArgb(156,152,145);
+            Color thumb=SystemInformation.HighContrast?SystemColors.Highlight:Dark?Color.FromArgb(122,135,148):Color.FromArgb(118,112,104);
             e.Graphics.Clear(track);
             if(maximum>0)using(var brush=new SolidBrush(thumb))e.Graphics.FillRectangle(brush,Thumb());
             if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,ClientRectangle);
@@ -313,6 +313,7 @@ namespace VaumisDevLauncher
         }
         internal int ScrollOffset{get{return offset;}}
         internal int ScrollRange{get{return range;}}
+        internal bool ScrollRailVisible{get{return rail.Visible;}}
         internal int ContentWidth{get{return content==null?0:content.Width;}}
     }
     // Keep native RichEdit selection, copying and keyboard navigation. The

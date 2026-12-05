@@ -65,9 +65,9 @@ jobs:
         shell: powershell
         run: |
           $hash = (Get-FileHash -LiteralPath ./dist/VAUMIS-Dev-Launcher.exe -Algorithm SHA256).Hash
-          $report = ./dist/Device-Readiness.ps1 -ExpectedSha256 $hash -RunSelfTest | ConvertFrom-Json
-          if ($report.LauncherSelfTest -ne 'Passed' -or $report.LiveServiceTests -ne 'Not executed by this script') { throw 'Readiness report failed' }
-          Write-Host 'PASS: sanitized device readiness and offline self-test'
+          $report = ./dist/Device-Readiness.ps1 -ExpectedSha256 $hash | ConvertFrom-Json
+          if ($report.LauncherSelfTest -ne 'Not executed' -or $report.LiveServiceTests -ne 'Not executed by this script') { throw 'Readiness report failed' }
+          Write-Host 'PASS: sanitized device readiness inventory (installed-copy self-test already verified)'
       - name: Build unsigned MSIX packaging proof with synthetic identity
         shell: powershell
         run: |
@@ -79,9 +79,24 @@ jobs:
           path: store-preview/*.msix
           if-no-files-found: error
           retention-days: 7
+      - name: Check clean development deliverable inventory
+        shell: powershell
+        run: |
+          $expected = @('BUILD-MANIFEST.json', 'Device-Readiness.ps1', 'Install-Preview.ps1', 'SHA256SUMS.txt', 'VAUMIS-Dev-Launcher.exe')
+          $actual = @(Get-ChildItem -LiteralPath ./dist -Force | Select-Object -ExpandProperty Name)
+          if (Compare-Object -ReferenceObject $expected -DifferenceObject $actual) { throw 'Unexpected development artifact files' }
+          $manifest = Get-Content -LiteralPath ./dist/BUILD-MANIFEST.json -Raw | ConvertFrom-Json
+          $expectedHash = (Get-FileHash -LiteralPath ./dist/VAUMIS-Dev-Launcher.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($manifest.sha256 -ne $expectedHash -or $manifest.source_commit -ne (git rev-parse HEAD) -or $manifest.signed -ne $false) { throw 'Development artifact provenance mismatch' }
+          Write-Host 'PASS: clean development inventory and manifest provenance'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: unsigned-development-build
-          path: dist/
+          path: |
+            dist/BUILD-MANIFEST.json
+            dist/Device-Readiness.ps1
+            dist/Install-Preview.ps1
+            dist/SHA256SUMS.txt
+            dist/VAUMIS-Dev-Launcher.exe
           if-no-files-found: error
           retention-days: 7
