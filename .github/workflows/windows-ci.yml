@@ -40,9 +40,15 @@ jobs:
             if (Test-Path -LiteralPath 'obj') { throw 'Rejected build unexpectedly created obj' }
             Write-Host 'PASS: concurrent build rejected before output generation'
           } finally { $held.Dispose() }
+      - name: Verify builder UI startup without building
+        shell: powershell
+        run: ./scripts/Build-Launcher.ps1 -UiSmokeTest
       - name: Compile, run offline tests and verify preview installation
         shell: powershell
-        run: ./scripts/build.ps1
+        run: ./scripts/Build-Launcher.ps1 -UiBuildTest
+      - name: Verify builder failure preserves prior output
+        shell: powershell
+        run: ./scripts/Build-Launcher.ps1 -UiFailureTest
       - name: Reject untrusted release signing tools
         shell: powershell
         run: |

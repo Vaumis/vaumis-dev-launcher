@@ -56,7 +56,8 @@ python scripts/build_icon.py $icon $brand
 if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed' }
 $source = if ($env:GITHUB_SHA -match '^[0-9a-fA-F]{40}$') { $env:GITHUB_SHA.ToLowerInvariant() } else { 'local-unverified' }
 $identity = Join-Path (Get-Location).Path 'obj\BuildIdentity.g.cs'
-('namespace VaumisDevLauncher { internal static class BuildIdentity { internal const string Source = "' + $source + '"; } }') | Set-Content -LiteralPath $identity -Encoding ascii
+# Keep the source identity a runtime value. A const makes the local title-bar branch unreachable under /warnaserror.
+('namespace VaumisDevLauncher { internal static class BuildIdentity { internal static readonly string Source = "' + $source + '"; } }') | Set-Content -LiteralPath $identity -Encoding ascii
 
 # Never place a partially validated candidate at the public preview output path.
 $buildId = [guid]::NewGuid().ToString('N')

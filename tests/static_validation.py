@@ -12,6 +12,7 @@ assert "          path: dist/\n" not in windows_ci, "never upload the whole deve
 build_script = (root / "scripts/build.ps1").read_text(encoding="utf-8-sig")
 install_test = (root / "tests/InstallPreview.Tests.ps1").read_text(encoding="utf-8-sig")
 validation_script = (root / "scripts/Validate-Development.ps1").read_text(encoding="utf-8-sig")
+assert "internal static readonly string Source" in build_script and "internal const string Source" not in build_script, "local source identity must not produce unreachable C# code"
 assert "Start-Process -FilePath $temp -ArgumentList '--self-test'" not in build_script, "candidate self-test must not be duplicated"
 assert "Start-Process -FilePath $target -ArgumentList '--self-test'" in install_test, "hash-verified installed copy must run the full self-test"
 assert "-ExpectedSha256 $hash -RunSelfTest" not in validation_script, "readiness inventory must not run a third full self-test"

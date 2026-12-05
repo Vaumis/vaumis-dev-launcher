@@ -23,6 +23,10 @@ An HTTP response or local auth status is not proof of subscription, VPN use or m
 
 ## Build and tests
 
+From a trusted source checkout on Windows, double-click `Build-Once.cmd` to open the Builder and select **Build launcher**. It streams the existing offline checks and only enables **Open output** after verifying the output inventory and SHA-256. A failed build never presents existing files as new output. No administrator rights, policy changes, installation, signing or publication are requested. Use your normal Windows execution policy.
+
+For a console or CI build, run `powershell.exe -NoProfile -File .\scripts\Build-Launcher.ps1 -Headless`. Both modes use the existing build and its lock. Windows PowerShell, the 64-bit .NET Framework compiler and Python are required.
+
 The pinned Windows Actions workflow builds the unsigned executable, runs independent offline test harnesses and exercises an offline application/UI smoke test. See [last tested source commit](https://github.com/Vaumis/vaumis-dev-launcher/commit/20f32de41f78fcb6388cf0dfa87463b4f23ff622) and [successful build](https://github.com/Vaumis/vaumis-dev-launcher/actions/runs/47150520297).
 
 Download the development artifact from that run if you need to inspect it (GitHub login may be required; artifacts expire). This is not a signed release. Do not disable Windows security tools to run it. To compile locally, review the source and run `scripts/build.ps1` from an authorized PowerShell environment with the Microsoft .NET Framework compiler installed. Build output is in `dist/`.

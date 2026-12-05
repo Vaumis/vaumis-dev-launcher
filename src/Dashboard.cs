@@ -62,7 +62,7 @@ namespace VaumisDevLauncher
         private readonly Label claudeDesktopClientsState=new Label();
         private WorkspaceCard openAiActions,anthropicActions;
         private readonly Label desktopStateText=new Label(),codexStateText=new Label(),claudeStateText=new Label();
-        private readonly WorkspaceButton missingClientSetup=new WorkspaceButton{Text="Official setup"},repairNow=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"},installClaude=new WorkspaceButton{Text="Install Claude Code",Glyph="Launch"},installClaudeDetails=new WorkspaceButton{Text="Install Claude Code"};
+        private readonly WorkspaceButton missingClientSetup=new WorkspaceButton{Text="Official setup"},repairNow=new WorkspaceButton{Text="Repair and recheck",Glyph="Check"},installClaude=new WorkspaceButton{Text="Install Claude Code",Glyph="Launch"},installClaudeDetails=new WorkspaceButton{Text="Install Claude Code"},claudeSetupDetails=new WorkspaceButton{Text="Official setup"};
         private bool desktopChecking,installingClaude;
         private FlowLayoutPanel desktopDiagnosticActions;
         private readonly Label desktopActionHeading=new Label(),cliActionHeading=new Label();
@@ -298,8 +298,9 @@ namespace VaumisDevLauncher
             desktopDiagnosticActions=Actions(desktopDetailsCheck,desktopDetailsOpen,desktopRepair,desktopHelp);AddWide(live,desktopDiagnosticActions);
             ConfigureLabel(desktopLaunchState,"");desktopLaunchState.Tag="muted";AddWide(live,desktopLaunchState);desktopLaunchState.Visible=false;
             installClaudeDetails.Visible=false;installClaudeDetails.Click+=delegate{InstallMissingClaude();};
+            claudeSetupDetails.Visible=false;claudeSetupDetails.Click+=delegate{OpenSetup("claude");};
             ConfigureLabel(cliActionHeading,"Codex CLI");cliActionHeading.Font=new Font("Segoe UI Semibold",10F);AddWide(live,cliActionHeading);
-            AddWide(live,Actions(scan,launch,repairDetails,installClaudeDetails,cancelDetails));AddWide(routes,live);
+            AddWide(live,Actions(scan,launch,repairDetails,installClaudeDetails,claudeSetupDetails,cancelDetails));AddWide(routes,live);
             var details=Card();AddTitle(details,"Diagnostic details");
             log.Multiline=true;log.ReadOnly=true;log.Dock=DockStyle.Fill;log.Margin=new Padding(0);log.Font=new Font("Consolas",10F);log.AccessibleName="Sanitized diagnostic activity";
             var logViewport=new TableLayoutPanel{ColumnCount=2,RowCount=1,Height=280,AutoSize=false,Dock=DockStyle.Top,Margin=new Padding(3),RightToLeft=RightToLeft.No,Tag="card"};
@@ -841,13 +842,14 @@ namespace VaumisDevLauncher
         {
             string next=installed?"Ready to check":"Client discovery failed";
             claudeState.Stage=next;claudeState.Status=outcome;claudeState.Progress=0;
-            claudeState.InstallerResult=installed?null:cancelled?"Cancelled":"Installation failed";
+            claudeState.InstallerResult=installed?null:cancelled?"Cancelled":outcome==WinGetProxyOptionBlocked?"Installation blocked":"Installation failed";
             if(installed)claudeState.RepairEligible=false;
             if(tool.SelectedIndex==1){status.Text=outcome;Stage(0,next);}
         }
+        private bool ClaudeInstallPolicyBlocked(){return claudeState.InstallerResult=="Installation blocked";}
         private async void InstallMissingClaude()
         {
-            if(closing||offlineMode||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System"||(CurrentCheck.Stage!="Client discovery failed"&&!CurrentCheck.RepairEligible))return;
+            if(closing||offlineMode||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System"||ClaudeInstallPolicyBlocked()||(CurrentCheck.Stage!="Client discovery failed"&&!CurrentCheck.RepairEligible))return;
             if(MessageBox.Show(this,L("Install official Claude Code using Windows App Installer and accept its package and source agreements? Existing installations and account data are retained. The Windows network route is unchanged. An access denial stops installation."),L("Install Claude Code"),MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
             if(closing||active!=null||updating||launchPending||tool.SelectedIndex!=1||mode.Text!="System")return;
             var own=new CancellationTokenSource();active=own;installingClaude=true;cancel.Enabled=true;bool installed=false;
@@ -998,8 +1000,10 @@ namespace VaumisDevLauncher
             status.Visible=!idle&&!desktopChecking&&!activityRunning;
             readinessSummary.Visible=false;
             missingClientSetup.Visible=idle&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
-            installClaude.Visible=installClaudeDetails.Visible=idle&&!codexSelected&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
-            installClaude.Enabled=installClaudeDetails.Enabled=idle&&!codexSelected&&mode.Text=="System";
+            bool claudePolicyBlocked=!codexSelected&&ClaudeInstallPolicyBlocked();
+            installClaude.Visible=installClaudeDetails.Visible=idle&&!codexSelected&&!claudePolicyBlocked&&(CurrentCheck.Stage=="Client discovery failed"||CurrentCheck.RepairEligible);
+            installClaude.Enabled=installClaudeDetails.Enabled=idle&&!codexSelected&&!claudePolicyBlocked&&mode.Text=="System";
+            claudeSetupDetails.Visible=idle&&claudePolicyBlocked;
             repairNow.Visible=repairDetails.Visible=idle&&CurrentCheck.RepairEligible;repairNow.Enabled=repairDetails.Enabled=idle&&ValidRouteInput(mode.Text,proxy.Text);
             desktopHome.Enabled=desktopDetailsOpen.Enabled=desktop.Enabled=DesktopCanOpen();desktopCheck.Enabled=desktopDetailsCheck.Enabled=DesktopCanCheck();
             desktopStopMonitoring.Enabled=managedCliPreview&&!closing&&!codexDesktopMonitoringStopped&&(desktopChecking||desktopRefresh!=null||desktopVerifiedRoute!=null||desktopActivationPending!=null);
@@ -1096,6 +1100,7 @@ namespace VaumisDevLauncher
             if(busy)return "busy";
             if(!valid)return "warning";
             if(state.InstallerResult=="Cancelled"||state.Stage=="Cancelled")return "neutral";
+            if(state.InstallerResult=="Installation blocked")return "warning";
             if(state.Stage=="Check failed"||state.Stage=="Endpoint check stopped"||state.Stage=="Client discovery failed")return "error";
             if(state.Guard.IsFresh()&&state.Route!=null)
                 return codex&&state.Auth&&state.Doctor&&!state.WebsiteWarning?"success":"warning";
@@ -1411,7 +1416,8 @@ namespace VaumisDevLauncher
             ConfigureLabel(label,"Not checked");label.Tag="muted";label.Anchor=AnchorStyles.Left;
             grid.Controls.Add(label,0,row);grid.SetColumnSpan(label,action==null?3:2);
             if(action==null)return;
-            action.Height=36;action.Dock=DockStyle.Fill;action.Margin=new Padding(3);
+            // Diagnostic rows can grow to wrap text; the button only fills the width.
+            action.Height=36;action.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;action.Margin=new Padding(3);
             grid.Controls.Add(action,2,row);
             // Keep long diagnostics readable beside the action at compact widths.
             Action fitLabel=delegate{
@@ -2596,16 +2602,20 @@ namespace VaumisDevLauncher
                 if(!d.ToolActionsMatchTheirClientRows()||!d.codexDisconnect.Visible||d.codexDisconnect.Enabled)return false;
                 d.language.SelectedIndex=UiLanguage.Index("fa");
                 if(d.codexDisconnect.Text!="توقف CLI لانچر"||d.desktopStopMonitoring.Text!="توقف بررسی دسکتاپ")return false;
-                d.language.SelectedIndex=UiLanguage.Index("en");
                 d.tool.SelectedIndex=1;d.Size=new Size(820,600);
                 d.claudeDesktopInventoryEvidence=String.Concat(System.Linq.Enumerable.Repeat("Synthetic desktop diagnostic entry for validating narrow workspace overflow. ",16));
+                d.SetClaudeInstallOutcome(String.Concat(System.Linq.Enumerable.Repeat(d.L(WinGetProxyOptionBlocked)+" ",8)),false);
                 d.RenderUpdate();Application.DoEvents();
                 var claudeHome=(WorkspacePage)d.pages["Home"];
                 if(!d.anthropicActions.Visible||!claudeHome.ScrollRailVisible||claudeHome.ScrollRange<=0)return false;
+                int[] toolRows=d.anthropicActions.GetRowHeights();
+                if(toolRows[3]<=d.claudeDisconnect.Height+6||d.claudeDisconnect.Height>d.claudeCheck.Height||
+                    d.claudeDesktopStopMonitoring.Height>d.claudeDesktopInventoryButton.Height)return false;
                 claudeHome.SetOffset(Int32.MaxValue);
                 if(claudeHome.ScrollOffset!=claudeHome.ScrollRange)return false;
                 claudeHome.SetOffset(0);
-                d.claudeDesktopInventoryEvidence="Connection not verified";d.tool.SelectedIndex=0;
+                d.claudeDesktopInventoryEvidence="Connection not verified";d.claudeState.Reset();
+                d.language.SelectedIndex=UiLanguage.Index("en");d.tool.SelectedIndex=0;
                 if(d.anthropicActions.GetRow(d.claudeDesktopInventoryButton)!=0||d.anthropicActions.GetRow(d.claudeCheck)!=2||d.claudeDesktopClientsCheck.Parent==null||d.claudeDesktopClientsOpen.Parent==null||d.claudeDesktopClientsState.Parent==null)return false;
                 var route=new RouteProfile(null);
                 foreach(var state in new[]{d.codexState,d.claudeState})
@@ -2829,6 +2839,12 @@ namespace VaumisDevLauncher
                     d.EndActivity("Synthetic installer cancelled");d.installingClaude=false;d.active=null;d.RenderUpdate();
                     if(d.cancelGlobal.Visible||d.progress.Visible||d.homeActivity.Visible||!d.chooseClaude.Enabled||d.codexState.Status!=saved||!d.codexOpen.Enabled)return false;
                     d.chooseClaude.PerformClick();if(!d.installClaude.Visible||!d.installClaude.Enabled||d.claudeState.Status!="Synthetic installer cancelled"||d.claudeCheck.Text!="Cancelled"||d.claudeCheck.StatusTone!="neutral")return false;
+                    d.SetClaudeInstallOutcome(WinGetProxyOptionBlocked,false);d.RenderUpdate();
+                    if(d.claudeCheck.Text!="Installation blocked"||d.claudeCheck.StatusTone!="warning"||d.installClaude.Visible||d.installClaude.Enabled||
+                       !d.missingClientSetup.Visible||d.claudeOpen.Enabled)return false;
+                    d.ShowPage("Connection");d.RenderUpdate();
+                    if(d.installClaudeDetails.Visible||d.installClaudeDetails.Enabled||!d.claudeSetupDetails.Visible)return false;
+                    d.ShowPage("Home");d.RenderUpdate();
                     d.SetClaudeInstallOutcome("Synthetic installer failed",false);d.RenderUpdate();if(d.claudeCheck.Text!="Installation failed"||d.claudeCheck.StatusTone!="error"||!d.installClaude.Enabled)return false;
                 }
                 d.chooseCodex.PerformClick();
