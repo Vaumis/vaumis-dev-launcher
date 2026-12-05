@@ -98,7 +98,8 @@ namespace VaumisDevLauncher
                 if(Regex.IsMatch(evidence,@"(?i)\b401\b|unauthorized"))causes.Add("Possible authentication rejection");
                 if(Regex.IsMatch(evidence,@"(?i)\b403\b|forbidden"))causes.Add("Possible provider access denial");
                 if(Regex.IsMatch(evidence,@"(?i)\b429\b|rate limit"))causes.Add("Possible rate limit");
-                return causes.Count==0?"Provider HTTP failed; detailed cause not classified. Inspect official Doctor locally.":String.Join("; ",causes.ToArray())+". Review official Doctor locally before changing settings.";
+                string fallback=CheckStatus(checks,"network.websocket_reachability")=="ok"?"Provider HTTP failed while WebSocket succeeded; detailed cause not classified. Inspect official Doctor locally.":"Provider HTTP failed; detailed cause not classified. Inspect official Doctor locally.";
+                return causes.Count==0?fallback:String.Join("; ",causes.ToArray())+". Review official Doctor locally before changing settings.";
             }
             catch(ArgumentException){return "Unrecognized diagnostic report.";}
             catch(InvalidOperationException){return "Unrecognized diagnostic report.";}

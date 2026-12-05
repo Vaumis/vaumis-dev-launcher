@@ -118,6 +118,9 @@ internal static class DiagnosticRunnerTests
         Check(!confirmed&&safe.Contains("WebSocket=warning"),"structured degraded websocket");
         structured.Output=doctorJson;structured.ExitCode=1;ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
         Check(!confirmed,"structured nonzero exit refused");
+        structured.Output="{\"schemaVersion\":1,\"overallStatus\":\"fail\",\"checks\":{\"network.provider_reachability\":{\"id\":\"network.provider_reachability\",\"status\":\"fail\",\"details\":{\"error\":\"unclassified provider HTTP failure\"}},\"network.websocket_reachability\":{\"id\":\"network.websocket_reachability\",\"status\":\"ok\"}}}";
+        Check(ProviderDiagnostics.CodexFailureEvidence(structured).Contains("while WebSocket succeeded"),"HTTP failure with healthy WebSocket is explicit");
+        structured.Output=doctorJson;structured.ExitCode=0;
         structured.ExitCode=0;structured.Output=doctorJson.Replace("\"schemaVersion\":1","\"schemaVersion\":2");ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
         Check(!confirmed,"unknown structured schema refused");
         structured.Output=doctorJson;structured.OutputComplete=false;ProviderDiagnostics.CodexJsonSummary(structured,out confirmed);
