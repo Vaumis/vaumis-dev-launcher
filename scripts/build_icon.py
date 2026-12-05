@@ -16,8 +16,8 @@ def rgb(value):
         raise ValueError("Expected #RRGGBB")
     return tuple(int(value[i:i+2],16) for i in (1,3,5))
 
-def read_source():
-    doc = ET.parse(ROOT / "assets" / "launcher-icon.svg").getroot()
+def read_source(name="launcher-icon.svg"):
+    doc = ET.parse(ROOT / "assets" / name).getroot()
     if doc.get("viewBox") != "0 0 256 256":
         raise ValueError("Expected 256-unit square icon")
     gradients = {}
@@ -44,6 +44,19 @@ def read_source():
             shape = tuple(tuple(map(float,p.split(","))) for p in a["points"].split())
         elif tag == "circle":
             shape = tuple(float(a[k]) for k in ("cx","cy","r"))
+        elif tag == "polyline":
+            if a.get("fill") != "none" or a.get("stroke-linecap") != "round" or a.get("stroke-linejoin") != "round":
+                raise ValueError("Only unfilled round-cap round-join polylines are supported")
+            points = tuple(tuple(map(float,p.split(","))) for p in a["points"].split())
+            width = float(a["stroke-width"])
+            if not 0 < width <= 64 or len(points) < 2 or any(len(p)!=2 or not all(0 <= v <= 256 for v in p) for p in points):
+                raise ValueError("Invalid polyline geometry")
+            if any(a == b for a,b in zip(points,points[1:])):
+                raise ValueError("Zero-length polyline segment")
+            segments = tuple((x,y,u-x,v-y,(u-x)**2+(v-y)**2) for (x,y),(u,v) in zip(points,points[1:]))
+            shape = (points, width, segments)
+            shapes.append((tag,shape,rgb(a["stroke"])))
+            continue
         else:
             raise ValueError("Unsupported vector shape "+tag)
         fill=a["fill"]
@@ -64,6 +77,14 @@ def contains(tag,s,x,y):
     if tag=="circle":
         cx,cy,r=s
         return (x-cx)**2+(y-cy)**2<=r*r
+    if tag=="polyline":
+        _,width,segments=s
+        radius2=(width/2)**2
+        for ax,ay,dx,dy,den in segments:
+            t=max(0,min(1,((x-ax)*dx+(y-ay)*dy)/den))
+            if (x-ax-t*dx)**2+(y-ay-t*dy)**2<=radius2:
+                return True
+        return False
     inside=False
     px,py=s[-1]
     for qx,qy in s:
@@ -122,7 +143,7 @@ def write_vector_control(path, shapes):
     def point(x,y):
         return "new PointF("+num(x)+","+num(y)+")"
     lines = [
-        "// Generated from assets/launcher-icon.svg; do not edit.",
+        "// Generated from assets/launcher-symbol.svg; do not edit.",
         "using System;", "using System.Drawing;", "using System.Drawing.Drawing2D;",
         "using System.Windows.Forms;", "namespace VaumisDevLauncher {",
         "internal sealed class WorkspaceBrand : Control {",
@@ -135,6 +156,10 @@ def write_vector_control(path, shapes):
         "g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.HighQuality;",
     ]
     for tag,shape,paint in shapes:
+        if tag=="polyline":
+            points,width,_=shape
+            lines.append("using(var pen=new Pen("+color(paint)+","+num(width)+"){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round})g.DrawLines(pen,new[]{"+",".join(point(x,y) for x,y in points)+"});")
+            continue
         lines.append("using(var p=new GraphicsPath()){")
         if tag=="rect":
             x,y,w,h,r=shape
@@ -173,8 +198,11 @@ def main():
     out=Path(sys.argv[1])
     out.parent.mkdir(parents=True,exist_ok=True)
     shapes=read_source()
+    symbol=read_source("launcher-symbol.svg")
+    if len(shapes)!=len(symbol)+1 or shapes[0][0]!="rect" or shapes[1:]!=symbol or any(s[0]!="polyline" for s in symbol):
+        raise ValueError("The app tile must contain the exact same vector as the transparent mark")
     if len(sys.argv)>2:
-        write_vector_control(Path(sys.argv[2]),shapes)
+        write_vector_control(Path(sys.argv[2]),symbol)
     entries=[]
     chunks=[]
     offset=6+16*len(SIZES)

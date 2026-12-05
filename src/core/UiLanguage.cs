@@ -15,6 +15,9 @@ namespace VaumisDevLauncher
         internal static bool IsRtl(string code){return code=="fa"||code=="he"||code=="ar";}
         private static readonly Dictionary<string,string[]> International=new Dictionary<string,string[]>(StringComparer.Ordinal)
         {
+            {"Claude Code requires an eligible Claude plan.",new[]{"Claude Code nécessite une offre Claude compatible.","Claude Code requiere un plan de Claude compatible.","כדי להשתמש ב-Claude Code נדרשת תוכנית Claude מתאימה.","Для Claude Code нужен подходящий тариф Claude.","Claude Code 需要符合条件的 Claude 套餐。","Claude Code 需要符合資格的 Claude 方案。","Claude Code の利用には対象の Claude プランが必要です。","Claude Code를 사용하려면 지원되는 Claude 요금제가 필요합니다.","يتطلب Claude Code خطة Claude مؤهلة.","O Claude Code requer um plano Claude compatível.","Claude Code için uygun bir Claude planı gerekir.","Claude Code के लिए पात्र Claude प्लान चाहिए।","Claude Code richiede un piano Claude idoneo."}},
+            {"Queued",new[]{"En attente","En cola","בתור","В очереди","已排队","已排入佇列","待機中","대기 중","في قائمة الانتظار","Na fila","Sırada","कतार में","In coda"}},
+            {"Cancel queued check",new[]{"Annuler la vérification en attente","Cancelar comprobación en cola","ביטול בדיקה בתור","Отменить проверку в очереди","取消排队检查","取消佇列中的檢查","待機中の確認を取り消す","대기 중인 검사 취소","إلغاء الفحص في قائمة الانتظار","Cancelar verificação em fila","Sıradaki kontrolü iptal et","कतार में जाँच रद्द करें","Annulla controllo in coda"}},
             {"Claude Code CLI",new[]{"Claude Code CLI","Claude Code CLI","Claude Code CLI","Claude Code CLI","Claude Code CLI","Claude Code CLI","Claude Code CLI","Claude Code CLI","Claude Code CLI","Claude Code CLI","Claude Code CLI","Claude Code CLI","Claude Code CLI"}},
             {"Select Claude Code CLI",new[]{"Sélectionner Claude Code CLI","Seleccionar Claude Code CLI","בחירת Claude Code CLI","Выбрать Claude Code CLI","选择 Claude Code CLI","選擇 Claude Code CLI","Claude Code CLI を選択","Claude Code CLI 선택","اختيار Claude Code CLI","Selecionar Claude Code CLI","Claude Code CLI'ı seç","Claude Code CLI चुनें","Seleziona Claude Code CLI"}},
             {"Open Claude Code CLI",new[]{"Ouvrir Claude Code CLI","Abrir Claude Code CLI","פתיחת Claude Code CLI","Открыть Claude Code CLI","打开 Claude Code CLI","開啟 Claude Code CLI","Claude Code CLI を開く","Claude Code CLI 열기","فتح Claude Code CLI","Abrir Claude Code CLI","Claude Code CLI'ı aç","Claude Code CLI खोलें","Apri Claude Code CLI"}},
@@ -374,11 +377,14 @@ namespace VaumisDevLauncher
             {"Installation blocked",new[]{"نصب متوقف شد","Installation blockiert"}},
             {"Installation failed",new[]{"نصب ناموفق","Installation fehlgeschlagen"}},
             {"Connect",new[]{"اتصال","Verbinden"}},
+            {"Claude Code requires an eligible Claude plan.",new[]{"برای استفاده از Claude Code، طرح حساب Claude باید از Code پشتیبانی کند.","Claude Code erfordert einen geeigneten Claude-Tarif."}},
+            {"Queued",new[]{"در صف","In Warteschlange"}},
+            {"Cancel queued check",new[]{"لغو درخواست","Prüfung aus Warteschlange entfernen"}},
             {"Connecting…",new[]{"در حال اتصال…","Verbindet…"}},
             {"Network connected",new[]{"شبکه متصل است","Netz verbunden"}},
             {"Connection unconfirmed",new[]{"اتصال تأیید نشد","Verbindung unbestätigt"}},
             {"Connection failed",new[]{"اتصال ناموفق","Verbindung fehlgeschlagen"}},
-            {"Sign-in unconfirmed",new[]{"ورود تأیید نشد","Anmeldung unbestätigt"}},
+            {"Sign-in unconfirmed",new[]{"ورود به حساب تأیید نشد","Anmeldung unbestätigt"}},
             {"Not installed",new[]{"نصب نشده","Nicht installiert"}},
             {"Installing…",new[]{"در حال نصب…","Installiert…"}},
             {"Cancelling…",new[]{"در حال لغو…","Wird abgebrochen…"}},

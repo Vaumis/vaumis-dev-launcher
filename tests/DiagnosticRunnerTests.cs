@@ -29,6 +29,23 @@ internal static class DiagnosticRunnerTests
             if (args[0] == "--large") { for (int i=0;i<30;i++) Console.WriteLine(new string('x', 1500)); return 0; }
             return 7;
         }
+        var launcherChild=Child("--instant");
+        var untouchedChild=Child("--instant");
+        foreach(string key in new[]{"ANTHROPIC_BASE_URL","ANTHROPIC_AUTH_TOKEN","ANTHROPIC_API_KEY"})
+        {launcherChild.EnvironmentVariables[key]="synthetic";untouchedChild.EnvironmentVariables[key]="synthetic";}
+        launcherChild.EnvironmentVariables["HTTPS_PROXY"]="http://127.0.0.1:9000";
+        ProviderDiagnostics.UseOfficialClaudeAccount(launcherChild);
+        foreach(string key in new[]{"ANTHROPIC_BASE_URL","ANTHROPIC_AUTH_TOKEN","ANTHROPIC_API_KEY"})
+            Check(!launcherChild.EnvironmentVariables.ContainsKey(key)&&untouchedChild.EnvironmentVariables[key]=="synthetic","official environment isolated: "+key);
+        Check(launcherChild.EnvironmentVariables["HTTPS_PROXY"]=="http://127.0.0.1:9000","existing network route retained");
+        var officialAuth=new ProbeResult{ExitCode=0,OutputComplete=true,Output="{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"apiProvider\":\"firstParty\"}"};
+        Check(ProviderDiagnostics.ClaudeAuth(officialAuth,true)==ClaudeAuthState.Configured,"official account recognized");
+        officialAuth.Output="{\"loggedIn\":true,\"authMethod\":\"api_key\",\"apiProvider\":\"firstParty\"}";
+        Check(ProviderDiagnostics.ClaudeAuth(officialAuth,true)==ClaudeAuthState.Unknown,"API key not counted as account login");
+        officialAuth.Output="{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"apiProvider\":\"bedrock\"}";
+        Check(ProviderDiagnostics.ClaudeAuth(officialAuth,true)==ClaudeAuthState.Unknown,"non-official provider does not pass");
+        officialAuth.Output="{\"authMethod\":\"claude.ai\"}";
+        Check(ProviderDiagnostics.ClaudeAuth(officialAuth,true)==ClaudeAuthState.Unknown,"missing signed-in status does not pass");
         ProbeResult instant = DiagnosticRunner.Run(Child("--instant"), 5000, CancellationToken.None);
         Check(instant.ExitCode == 0 && instant.OutputComplete && instant.Output.Contains("INSTANT"), "immediate exit captured");
         ProbeResult tree = DiagnosticRunner.Run(Child("--child"), 5000, CancellationToken.None);

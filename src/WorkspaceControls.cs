@@ -22,7 +22,7 @@ namespace VaumisDevLauncher
         internal string Glyph="",Provider="",StatusTone="";
         internal bool SelectedClient;
         private bool hover,pressed;
-        private static GraphicsPath Rounded(Rectangle r,int radius)
+        internal static GraphicsPath Rounded(Rectangle r,int radius)
         {
             int d=Math.Max(2,Math.Min(radius*2,Math.Min(r.Width,r.Height)));
             var p=new GraphicsPath();
@@ -41,7 +41,7 @@ namespace VaumisDevLauncher
                 {
                     if(Glyph=="Home"){g.DrawLines(p,new[]{new Point(2,9),new Point(10,2),new Point(18,9)});g.DrawLines(p,new[]{new Point(4,8),new Point(4,18),new Point(16,18),new Point(16,8)});g.DrawRectangle(p,8,12,4,6);}
                     else if(Glyph=="Connection"){g.DrawArc(p,1,2,18,14,220,100);g.DrawArc(p,4,7,12,9,220,100);g.DrawEllipse(p,9,15,2,2);}
-                    else if(Glyph=="Clients"){g.DrawRectangle(p,2,4,16,12);g.DrawLines(p,new[]{new Point(5,8),new Point(8,10),new Point(5,12)});g.DrawLine(p,10,12,15,12);}
+                    else if(Glyph=="Clients"){using(var frame=Rounded(new Rectangle(2,4,16,12),2))g.DrawPath(p,frame);g.DrawLines(p,new[]{new Point(5,8),new Point(8,10),new Point(5,12)});g.DrawLine(p,10,12,15,12);}
                     else if(Glyph=="Settings"){g.DrawEllipse(p,4,4,12,12);g.DrawEllipse(p,8,8,4,4);for(int i=0;i<8;i++){double t=i*Math.PI/4;g.DrawLine(p,(float)(10+6*Math.Cos(t)),(float)(10+6*Math.Sin(t)),(float)(10+9*Math.Cos(t)),(float)(10+9*Math.Sin(t)));}}
                     else if(Glyph=="Launch"){g.DrawLines(p,new[]{new Point(5,3),new Point(16,10),new Point(5,17),new Point(5,3)});}
                     else if(Glyph=="Theme"){g.DrawEllipse(p,6,6,8,8);for(int i=0;i<8;i++){double t=i*Math.PI/4;g.DrawLine(p,(float)(10+6*Math.Cos(t)),(float)(10+6*Math.Sin(t)),(float)(10+9*Math.Cos(t)),(float)(10+9*Math.Sin(t)));}}
@@ -80,7 +80,7 @@ namespace VaumisDevLauncher
             if(!String.IsNullOrEmpty(Provider)){PaintClient(e,bg,fg,border);return;}
             e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);
             e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),7))
+            using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),(int)Math.Round(10*e.Graphics.DpiX/96f)))
             {
                 using(Brush brush=!Dark&&!SystemInformation.HighContrast&&Enabled? (Brush)new LinearGradientBrush(ClientRectangle,ControlPaint.Light(bg,0.07f),bg,90f):new SolidBrush(bg))e.Graphics.FillPath(brush,path);
                 if(FlatAppearance.BorderSize>0)using(var pen=new Pen(border))e.Graphics.DrawPath(pen,path);
@@ -137,7 +137,7 @@ namespace VaumisDevLauncher
             if(SelectedClient&&Enabled){bg=hc?SystemColors.Highlight:Dark?Color.FromArgb(37,54,57):WorkspaceLight.Selected;border=accent;}
             if(hc){fg=SelectedClient&&Enabled?SystemColors.HighlightText:SystemColors.ControlText;bg=SelectedClient&&Enabled?SystemColors.Highlight:SystemColors.Control;}
             e.Graphics.Clear(Parent==null?BackColor:Parent.BackColor);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),(int)Math.Round(10*scale)))
+            using(var path=Rounded(new Rectangle(1,1,Width-3,Height-3),(int)Math.Round(14*scale)))
             {
                 using(Brush brush=!Dark&&!SystemInformation.HighContrast&&Enabled? (Brush)new LinearGradientBrush(ClientRectangle,ControlPaint.Light(bg,0.07f),bg,90f):new SolidBrush(bg))e.Graphics.FillPath(brush,path);
                 using(var pen=new Pen(border,SelectedClient?2f:1f))e.Graphics.DrawPath(pen,path);
@@ -235,6 +235,9 @@ namespace VaumisDevLauncher
         private readonly Panel viewport;
         private readonly WorkspaceScrollRail rail;
         private bool arranging;
+        internal bool PersistentRail{get;private set;}
+        internal void SetPersistentRail(bool value)
+        {if(PersistentRail==value)return;PersistentRail=value;PerformLayout();}
         private int offset,range;
         internal WorkspacePage()
         {
@@ -301,7 +304,7 @@ namespace VaumisDevLauncher
                 range=Math.Max(0,content.Height+Padding.Vertical-viewport.Height);
                 offset=Math.Max(0,Math.Min(range,offset));
                 content.Location=new Point(x,Padding.Top-offset);
-                rail.Visible=range>0;rail.Configure(offset,range,viewport.Height);
+                rail.Visible=range>0||PersistentRail;rail.Configure(offset,range,viewport.Height);
             }
             finally{arranging=false;}
         }
@@ -371,21 +374,34 @@ namespace VaumisDevLauncher
             NotifyPosition();
         }
     }
+    // Antialiased surfaces share one geometry while preserving native hit areas.
+    internal static class WorkspaceSurface
+    {
+        internal static void Paint(Graphics g,Rectangle area,Color outside,Color fill,Color border,int radius)
+        {
+            if(area.Width<3||area.Height<3)return;
+            var state=g.Save();
+            try
+            {
+                using(var background=new SolidBrush(outside))g.FillRectangle(background,area);
+                g.SmoothingMode=SmoothingMode.AntiAlias;
+                int rounded=Math.Max(2,(int)Math.Round(radius*g.DpiX/96f));
+                using(var path=WorkspaceButton.Rounded(new Rectangle(area.X,area.Y,area.Width-1,area.Height-1),rounded))
+                using(var brush=new SolidBrush(fill))
+                using(var pen=new Pen(border))
+                {g.FillPath(brush,path);g.DrawPath(pen,path);}
+            }
+            finally{g.Restore(state);}
+        }
+    }
     internal sealed class WorkspaceCard : TableLayoutPanel
     {
         internal bool Dark=true;
-        internal WorkspaceCard(){DoubleBuffered=true;}
-        protected override void OnPaint(PaintEventArgs e)
+        internal WorkspaceCard(){DoubleBuffered=true;SetStyle(ControlStyles.ResizeRedraw,true);}
+        protected override void OnPaintBackground(PaintEventArgs e)
         {
-            base.OnPaint(e);
-            if(SystemInformation.HighContrast||Width<3||Height<3)return;
-            using(var pen=new Pen(Dark?Color.FromArgb(52,56,62):WorkspaceLight.Border))
-                e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
-            if(!Dark&&Width>8&&Height>8)
-            {
-                using(var highlight=new Pen(Color.White))e.Graphics.DrawLine(highlight,1,1,Width-2,1);
-                using(var shadow=new Pen(Color.FromArgb(224,219,209)))e.Graphics.DrawLine(shadow,1,Height-2,Width-2,Height-2);
-            }
+            if(SystemInformation.HighContrast||Width<3||Height<3){base.OnPaintBackground(e);return;}
+            WorkspaceSurface.Paint(e.Graphics,ClientRectangle,Parent==null?BackColor:Parent.BackColor,BackColor,Dark?Color.FromArgb(57,62,68):WorkspaceLight.Border,16);
         }
     }
     // Native edit control inside a single themed field; no extra nested border.
@@ -406,11 +422,16 @@ namespace VaumisDevLauncher
             base.OnLayout(e);if(edit==null)return;int inset=Math.Max(8,Font.Height/2);
             edit.SetBounds(inset,Math.Max(1,(ClientSize.Height-edit.PreferredHeight)/2),Math.Max(1,ClientSize.Width-inset*2),edit.PreferredHeight);
         }
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if(SystemInformation.HighContrast||edit==null){base.OnPaintBackground(e);return;}
+            Color border=edit.Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(75,81,87):WorkspaceLight.FieldBorder;
+            WorkspaceSurface.Paint(e.Graphics,ClientRectangle,Parent==null?BackColor:Parent.BackColor,BackColor,border,9);
+        }
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            Color border=SystemInformation.HighContrast?SystemColors.WindowText:edit.Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):WorkspaceLight.FieldBorder;
-            if(Width>2&&Height>2)using(var pen=new Pen(border))e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
+            if(SystemInformation.HighContrast&&Width>2&&Height>2)using(var pen=new Pen(SystemColors.WindowText))e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
         }
     }
     internal sealed class WorkspaceCombo : ComboBox
@@ -430,8 +451,7 @@ namespace VaumisDevLauncher
             Color bg=BackColor,fg=Enabled?ForeColor:Dark?Color.FromArgb(150,160,169):Color.FromArgb(110,116,122);
             Color border=Focused?(Dark?Color.FromArgb(110,203,201):Color.FromArgb(17,109,117)):Dark?Color.FromArgb(78,82,88):WorkspaceLight.FieldBorder;
             Rectangle arrow=RouteArrowBounds(area.Size,Font.Height);
-            using(var brush=new SolidBrush(bg))g.FillRectangle(brush,area);
-            using(var p=new Pen(border)){g.DrawRectangle(p,0,0,area.Width-1,area.Height-1);g.DrawLine(p,arrow.Left,6,arrow.Left,area.Height-7);}
+            WorkspaceSurface.Paint(g,area,Parent==null?bg:Parent.BackColor,bg,border,9);
             g.SmoothingMode=SmoothingMode.AntiAlias;
             int x=arrow.Left+arrow.Width/2,y=area.Height/2;
             using(var p=new Pen(fg,1.5f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round})
@@ -444,8 +464,15 @@ namespace VaumisDevLauncher
         {
             base.WndProc(ref m);
             // The drop-down remains the native accessible list; only the closed surface is themed.
-            if(m.Msg!=0x000F||SystemInformation.HighContrast||!IsHandleCreated||Width<24||Height<10)return;
-            if(StyledRoute){using(Graphics g=Graphics.FromHwnd(Handle))PaintRouteSurface(g);return;}
+            if(SystemInformation.HighContrast||!IsHandleCreated||Width<24||Height<10)return;
+            if(StyledRoute&&(m.Msg==0x000F||m.Msg==0x0318))
+            {
+                // Draw both on screen and when Windows requests a client snapshot.
+                if(m.Msg==0x0318){if(m.WParam!=IntPtr.Zero)using(Graphics g=Graphics.FromHdc(m.WParam))PaintRouteSurface(g);}
+                else using(Graphics g=Graphics.FromHwnd(Handle))PaintRouteSurface(g);
+                return;
+            }
+            if(m.Msg!=0x000F)return;
             if(!Dark)return;
             using(Graphics g=Graphics.FromHwnd(Handle))
             {
@@ -464,38 +491,39 @@ namespace VaumisDevLauncher
         internal bool Indeterminate;
         internal long AnimationMilliseconds;
         internal WorkspaceProgress(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);AccessibleRole=AccessibleRole.ProgressBar;}
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {e.Graphics.Clear(Parent==null?SystemColors.Control:Parent.BackColor);}
+        private static void PaintPill(Graphics g,Brush brush,int x,int y,int width,int height)
+        {
+            if(width<=0||height<=0)return;
+            if(width<3||height<3){g.FillRectangle(brush,x,y,width,height);return;}
+            using(var path=WorkspaceButton.Rounded(new Rectangle(x,y,width,height),height))g.FillPath(brush,path);
+        }
         protected override void OnPaint(PaintEventArgs e)
         {
             if(Width<=0||Height<=0)return;
-            Color bg=SystemInformation.HighContrast?SystemColors.Control:BackColor;
-            Color fill=SystemInformation.HighContrast?SystemColors.Highlight:ForeColor;
-            Color border=SystemInformation.HighContrast?SystemColors.WindowText:Color.FromArgb(110,fill);
-            int inset=Height>=8?1:0;
-            int available=Math.Max(0,Width-2*inset),h=Math.Max(0,Height-2*inset);
+            bool contrast=SystemInformation.HighContrast,rtl=RightToLeft==RightToLeft.Yes;
+            int available=Math.Max(0,Width-2);
+            int height=Math.Min(Height,Math.Max(3,(int)Math.Round((contrast?6:4)*e.Graphics.DpiY/96f)));
+            int y=(Height-height)/2;
             int span=Math.Max(1,Maximum-Minimum);
-            using(var empty=new SolidBrush(bg))
-            using(var complete=new SolidBrush(fill))
-            using(var outline=new Pen(border))
+            int value=Math.Max(0,Math.Min(span,Value-Minimum));
+            int width=Indeterminate?Math.Max(1,available/5):(int)Math.Round(available*value/(double)span);
+            double phase=(AnimationMilliseconds%1800)/900.0;
+            int x=Indeterminate?(int)Math.Round(Math.Max(0,available-width)*(phase<=1?phase:2-phase)):0;
+            if(rtl)x=available-width-x;
+            var state=e.Graphics.Save();
+            try
             {
-                e.Graphics.FillRectangle(empty,0,0,Width,Height);
-                if(Indeterminate)
+                e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+                using(var track=new SolidBrush(contrast?SystemColors.WindowText:BackColor))
+                using(var fill=new SolidBrush(contrast?SystemColors.Highlight:ForeColor))
                 {
-                    int band=Math.Max(1,available/4);
-                    // Smooth bouncing indicator; position is time, never an estimated percentage.
-                    double phase=(AnimationMilliseconds%1800)/900.0;
-                    double fraction=phase<=1?phase:2-phase;
-                    int x=(int)Math.Round(Math.Max(0,available-band)*fraction);
-                    if(RightToLeft==RightToLeft.Yes)x=available-band-x;
-                    e.Graphics.FillRectangle(complete,inset+x,inset,band,h);
+                    PaintPill(e.Graphics,track,1,y,available,height);
+                    PaintPill(e.Graphics,fill,1+x,y,width,height);
                 }
-                else
-                {
-                    int amount=(int)Math.Round(available*Math.Max(0,Math.Min(span,Value-Minimum))/(double)span);
-                    int x=RightToLeft==RightToLeft.Yes?available-amount:0;
-                    if(amount>0)e.Graphics.FillRectangle(complete,inset+x,inset,amount,h);
-                }
-                if(inset>0)e.Graphics.DrawRectangle(outline,0,0,Width-1,Height-1);
             }
+            finally{e.Graphics.Restore(state);}
         }
     }
 }
