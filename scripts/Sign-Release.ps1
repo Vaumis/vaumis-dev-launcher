@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)][string]$UnsignedExe,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
     [Parameter(Mandatory=$true)][string]$SignTool,
+    [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedSignToolSha256,
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-fA-F]{40}$')][string]$CertificateThumbprint,
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedCertificateSha256,
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedUnsignedSha256,
@@ -14,6 +15,17 @@ if ($TimestampUrl.Scheme -ne 'https' -or $TimestampUrl.UserInfo) { throw 'Use an
 $source=(Resolve-Path -LiteralPath $UnsignedExe).Path
 $tool=(Resolve-Path -LiteralPath $SignTool).Path
 if ([IO.Path]::GetFileName($tool) -ne 'signtool.exe') { throw 'Provide the Windows SDK SignTool path.' }
+if ((Get-FileHash -LiteralPath $tool -Algorithm SHA256).Hash -ne $ExpectedSignToolSha256) { throw 'Windows SDK SignTool hash mismatch; refusing to execute signing tool.' }
+$toolSignature=Get-AuthenticodeSignature -LiteralPath $tool
+$toolVersion=[Diagnostics.FileVersionInfo]::GetVersionInfo($tool)
+if ($toolSignature.Status -ne 'Valid' -or !$toolSignature.SignerCertificate -or
+    $toolSignature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false) -ne 'Microsoft Corporation' -or
+    $toolVersion.OriginalFilename -ne 'signtool.exe') {
+    throw 'Windows SDK SignTool identity could not be verified; refusing to execute signing tool.'
+}
+$sourceInfo=[Diagnostics.FileVersionInfo]::GetVersionInfo($source)
+if ($sourceInfo.ProductName -ne 'VAUMIS Dev Launcher') { throw 'Unexpected unsigned product; signing refused.' }
+
 if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $ExpectedUnsignedSha256) { throw 'Unsigned build hash mismatch.' }
 if ((Get-AuthenticodeSignature -LiteralPath $source).Status -ne 'NotSigned') { throw 'Expected an unsigned input.' }
 $cert=Get-Item -LiteralPath ('Cert:\CurrentUser\My\'+$CertificateThumbprint)

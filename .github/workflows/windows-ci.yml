@@ -43,6 +43,57 @@ jobs:
       - name: Compile, run offline tests and verify preview installation
         shell: powershell
         run: ./scripts/build.ps1
+      - name: Reject untrusted release signing tools
+        shell: powershell
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP ('launcher-signing-preflight-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $launcher = (Resolve-Path -LiteralPath ./dist/VAUMIS-Dev-Launcher.exe).Path
+          $fake = Join-Path $root 'signtool.exe'
+          $destination = Join-Path $root 'signed'
+          Copy-Item -LiteralPath $launcher -Destination $fake
+          $actualHash = (Get-FileHash -LiteralPath $fake -Algorithm SHA256).Hash
+          $arguments = @{
+            UnsignedExe = $launcher
+            OutputDirectory = $destination
+            SignTool = $fake
+            CertificateThumbprint = ('0' * 40)
+            ExpectedCertificateSha256 = ('0' * 64)
+            ExpectedUnsignedSha256 = $actualHash
+            TimestampUrl = 'https://example.invalid'
+            ErrorAction = 'Stop'
+          }
+          foreach ($check in @(
+              @{ Hash = ('0' * 64); Message = 'Windows SDK SignTool hash mismatch' }
+              @{ Hash = $actualHash; Message = 'Windows SDK SignTool identity could not be verified' }
+          )) {
+            $arguments['ExpectedSignToolSha256'] = $check.Hash
+            $caught = $false
+            try { ./scripts/Sign-Release.ps1 @arguments } catch {
+              if (!$_.Exception.Message.StartsWith($check.Message)) { throw }
+              $caught = $true
+            }
+            if (!$caught -or (Test-Path -LiteralPath $destination)) { throw 'Signing tool preflight did not refuse cleanly' }
+          }
+          Write-Host 'PASS: signing requires the expected hash and trusted Microsoft tool; no signing attempted'
+          $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+          $sdkTool = Get-ChildItem -LiteralPath $sdk -Directory -ErrorAction SilentlyContinue |
+              ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } |
+              Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -Last 1
+          if ($sdkTool) {
+            $arguments['SignTool'] = $sdkTool
+            $arguments['ExpectedSignToolSha256'] = (Get-FileHash -LiteralPath $sdkTool -Algorithm SHA256).Hash
+            $arguments['ExpectedUnsignedSha256'] = ('0' * 64)
+            $caught = $false
+            try { ./scripts/Sign-Release.ps1 @arguments } catch {
+              if (!$_.Exception.Message.StartsWith('Unsigned build hash mismatch')) { throw }
+              $caught = $true
+            }
+            if (!$caught -or (Test-Path -LiteralPath $destination)) { throw 'SDK publisher preflight test did not stop before signing' }
+            Write-Host 'PASS: installed Windows SDK SignTool passed identity preflight without executing it'
+          } else {
+            Write-Host 'SDK SignTool not found; verified negative cases only'
+          }
       - name: Render actual Windows Forms workspace for visual review
         shell: powershell
         run: |
