@@ -1,8 +1,8 @@
 [CmdletBinding()]
-param([switch]$Headless,[switch]$UiSmokeTest)
+param([switch]$Headless,[switch]$UiSmokeTest,[switch]$UiBuildTest,[switch]$UiFailureTest)
 
 $ErrorActionPreference='Stop'
-if ($Headless -and $UiSmokeTest) { throw 'Choose one builder mode.' }
+if (@(@($Headless,$UiSmokeTest,$UiBuildTest,$UiFailureTest) | Where-Object { $_.IsPresent }).Count -gt 1) { throw 'Choose one builder mode.' }
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $build=Join-Path $PSScriptRoot 'build.ps1'
 $dist=Join-Path $root 'dist'
@@ -82,7 +82,7 @@ $log.AccessibleName='Build output log'
 $layout.Controls.Add($log,0,3)
 $timer=New-Object System.Windows.Forms.Timer
 $timer.Interval=650
-$state=@{Process=$null; Stdout=$null; Stderr=$null; LogDir=$null; Verified=$false}
+$state=@{Process=$null; Stdout=$null; Stderr=$null; LogDir=$null; Verified=$false; ExitCode=$null}
 $hostExe=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $entry=$PSCommandPath
 
@@ -102,7 +102,7 @@ function Show-BuildOutput {
 
 $start.add_Click({
     if ($null -ne $state.Process) { return }
-    $start.Enabled=$false;$open.Enabled=$false;$state.Verified=$false;$log.Clear()
+    $start.Enabled=$false;$open.Enabled=$false;$state.Verified=$false;$state.ExitCode=$null;$log.Clear()
     $status.Text='Building and running offline tests...'
     try {
         if (-not (Test-Path -LiteralPath $hostExe -PathType Leaf)) { throw 'Windows PowerShell is unavailable.' }
@@ -112,6 +112,8 @@ $start.add_Click({
         $state.Stderr=Join-Path $state.LogDir 'errors.log'
         $argsLine='-NoProfile -NonInteractive -File "'+$entry+'" -Headless'
         $state.Process=Start-Process -FilePath $hostExe -ArgumentList $argsLine -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput $state.Stdout -RedirectStandardError $state.Stderr -PassThru
+        # Windows PowerShell can lose the exit code of a redirected child unless its handle is opened now.
+        try { $null=$state.Process.Handle } catch { $log.Text='Process handle not available; successful completion will require an exit code.' }
         $timer.Start()
     } catch {
         $state.Process=$null;$start.Enabled=$true
@@ -125,12 +127,18 @@ $timer.add_Tick({
     Show-BuildOutput
     if (-not $state.Process.HasExited) { return }
     $timer.Stop()
-    $code=$state.Process.ExitCode
-    $state.Process.Dispose();$state.Process=$null
+    try {
+        $state.Process.WaitForExit()
+        $state.ExitCode=$state.Process.ExitCode
+    } catch { $state.ExitCode=$null }
+    finally { $state.Process.Dispose();$state.Process=$null }
+    Show-BuildOutput
     $start.Enabled=$true;$open.Enabled=$false
     try {
-        if ($code -ne 0 -or -not (Select-String -LiteralPath $state.Stdout -SimpleMatch $verifiedMarker -Quiet)) {
-            throw 'Build failed. No new output was verified.'
+        if ($null -eq $state.ExitCode) { throw 'Build process exit status was unavailable; no result was accepted.' }
+        if ($state.ExitCode -ne 0) { throw ('Build process failed with exit code '+$state.ExitCode+'.') }
+        if (-not (Select-String -LiteralPath $state.Stdout -SimpleMatch $verifiedMarker -Quiet)) {
+            throw 'The completed build did not report verified output.'
         }
         $m=Confirm-BuildOutput
         $state.Verified=$true;$open.Enabled=$true
@@ -171,5 +179,39 @@ try {
         }
         $window.Close()
         Write-Host 'PASS: builder window opens without launching a build or enabling existing output.'
+    } elseif ($UiBuildTest -or $UiFailureTest) {
+        $held=$null;$prior=$null
+        try {
+            if ($UiFailureTest) {
+                $prior=Confirm-BuildOutput
+                $lock=Join-Path $root '.vaumis-build.lock'
+                if (!(Test-Path -LiteralPath $lock -PathType Leaf) -or ((Get-Item -LiteralPath $lock -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Build lock fixture must be a normal existing file.' }
+                $held=[IO.File]::Open($lock,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+            }
+            $window.Show()
+            [Windows.Forms.Application]::DoEvents()
+            $start.PerformClick()
+            if ($null -eq $state.Process) { throw 'Build button did not start its worker.' }
+            $clock=[Diagnostics.Stopwatch]::StartNew()
+            while ($null -ne $state.Process -and $clock.Elapsed.TotalMinutes -lt 6) {
+                [Windows.Forms.Application]::DoEvents()
+                Start-Sleep -Milliseconds 35
+            }
+            if ($null -ne $state.Process) { throw 'Builder verification timed out.' }
+            Write-Host $log.Text
+            if ($UiFailureTest) {
+                $retained=Confirm-BuildOutput
+                if ($null -eq $state.ExitCode -or $state.ExitCode -eq 0 -or $open.Enabled -or $state.Verified -or $retained.sha256 -cne $prior.sha256) {
+                    throw 'Expected failed GUI build to leave prior output intact and disabled.'
+                }
+                Write-Host 'PASS: failed GUI build reports failure and leaves the previous verified output intact.'
+            } else {
+                if ($state.ExitCode -ne 0 -or !$state.Verified -or !$open.Enabled) {
+                    throw 'Completed GUI build did not enable verified output.'
+                }
+                Write-Host 'PASS: Build button completed the real build and enabled verified output.'
+            }
+            $window.Close()
+        } finally { if ($null -ne $held) { $held.Dispose() } }
     } else { [void]$window.ShowDialog() }
 } finally { $timer.Dispose(); $window.Dispose() }

@@ -45,7 +45,10 @@ jobs:
         run: ./scripts/Build-Launcher.ps1 -UiSmokeTest
       - name: Compile, run offline tests and verify preview installation
         shell: powershell
-        run: ./scripts/Build-Launcher.ps1 -Headless
+        run: ./scripts/Build-Launcher.ps1 -UiBuildTest
+      - name: Verify builder failure preserves prior output
+        shell: powershell
+        run: ./scripts/Build-Launcher.ps1 -UiFailureTest
       - name: Reject untrusted release signing tools
         shell: powershell
         run: |
